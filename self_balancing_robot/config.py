@@ -3,9 +3,9 @@
 MODUL: DENGE ROBOTU MERKEZI KONFIGURASYONU (SSOT - CONFIG)
 ================================================================================
 Tum alt sistemlerin (Mekanik Geometri, Kaskad PID & PI Donus Kontrolcusu,
-JGB37 DC Motor & TB6612 Surucu Fizigi, MPU-6050 Sensor Fuzyonu ve Yuk Emniyeti)
-ortak fiziksel ve algoritmik parametrelerini tek bir kaynakta (Single Source of Truth)
-toplayan, harici kutuphane bagimliligi olmayan saf yaprak moduldur.
+JGB37 DC Motor & TB6612 Surucu Fizigi, MPU-6050 2-Durumlu Kalman Sensor Fuzyonu
+ve Yuk Emniyeti) ortak fiziksel ve algoritmik parametrelerini tek bir kaynakta
+(Single Source of Truth) toplayan saf yaprak moduldur.
 ================================================================================
 """
 
@@ -29,30 +29,35 @@ class MechanicsConfig:
 
 @dataclass(frozen=True)
 class ControlConfig:
-    """Kaskad PID denge, konum tutma ve diferansiyel PI donus kontrolcu sabitleri."""
+    """Kaskad PID denge, konum tutma, IMU ofset trimi ve diferansiyel PI donus sabitleri."""
 
     # Ic ve Dis Dongu Kaskad PID Kazanclari (150x100 mm & 830g Govde Optuna TPE Optimal)
     kp_volt: float = 62.7795           # Aci kazanci (V/rad) ~1.10 V/derece
     kd_volt: float = 1.0329            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
     kv_vel: float = 0.2892             # Hizdan hedef egim sonumlemesi (rad/(m/s))
-    kp_pos: float = 0.2730             # Konumdan hedef egim (rad/m) - artan kutleye karsi sert kilitleme
+    kp_pos: float = 0.2730             # Konumdan hedef egim (rad/m)
     ki_pos: float = 0.0051             # Konum integrali kazanci (rad/(m*s))
     kp_vel_drive: float = 0.2333       # Surus ani hiz hatasi hedef acisi kazanci
 
-    # Kaskad Denge Doyum ve Konum Tutma Esikleri
-    max_pitch_target: float = 0.025    # Azami hedef egim acisi (~1.43 derece)
+    # Dis Dongu Histerezis, Trim Integrali ve Doyum Sinirlari
+    ki_vel_trim: float = 0.12          # IMU ofset / surus hiz hatasi trim integrali (rad/m)
+    max_pitch_trim: float = 0.035      # Trim integrali azami ofset telafisi (~2.00 derece)
+    max_total_pitch_target: float = 0.060  # Dinamik + trim toplam hedef egim guvenlik tavani
+    max_pitch_target: float = 0.025    # Dinamik hedef egim acisi siniri (~1.43 derece)
     max_pos_int: float = 0.030         # Clamping konum integral siniri (m*s)
     hold_cmd_threshold: float = 0.01   # Durus moduna gecis komut hiz esigi (m/s)
     hold_vel_threshold: float = 0.02   # Durus moduna gecis gercek hiz esigi (m/s)
+    hold_max_pos_err: float = 0.15     # Buyuk durtme sonrasi cipa yumusak sinir mesafesi (m)
+    hold_reanchor_vel: float = 0.12    # Yumusak cipa yeniden hizalama hiz esigi (m/s)
     odometry_vel_alpha: float = 0.10   # Tekerlek odometri hizi EMA filtre katsayisi
     stiction_tanh_gain: float = 3.0    # Puruzsuz surtunme telafisi tanh egimi
     back_emf_ff_ratio: float = 0.85    # Tekerlek basina ters EMK ileri besleme orani (%85)
 
     # Enkoder Geri Beslemeli Diferansiyel PI Donus Kontrolu
-    kp_turn: float = 0.45              # Diferansiyel tekerlek hiz hatasi kazanci (V/(rad/s))
-    ki_turn: float = 2.50              # Donus integrali kazanci (V/rad)
+    kp_turn: float = 0.70              # Diferansiyel tekerlek hiz hatasi kazanci (V/(rad/s))
+    ki_turn: float = 4.00              # Donus integrali kazanci (V/rad)
     max_turn_volts: float = 3.00       # Donus icin ayrilan azami diferansiyel gerilim (V)
-    turn_integral_limit: float = 2.20  # Donus anti-windup integral ust siniri (V)
+    turn_integral_limit: float = 2.60  # Donus anti-windup integral ust siniri (V)
     turn_friction_tanh_gain: float = 6.0  # Donus Coulomb surtunme ileri besleme tanh egimi
     turn_damping_ke_ratio: float = 0.15   # Donus viskoz/EMK sonumleme ileri besleme katsayisi
 
@@ -76,18 +81,24 @@ class MotorConfig:
     viscous_friction: float = 0.0015   # Mil viskoz surtunme katsayisi (N*m/(rad/s))
     deadband_volts: float = 0.60       # Kalkis (breakaway) gerilim olu bolgesi (V)
     breakaway_omega: float = 0.15      # Statik olu bolge tekerlek acisal hiz esigi (rad/s)
-    coulomb_tanh_gain: float = 6.0     # Reduktor Coulomb surtunmesi pürüzsüz geçiş tanh katsayısı
+    coulomb_tanh_gain: float = 6.0     # Reduktor Coulomb surtunmesi puruzsuz gecis tanh katsayisi
+    zoh_friction_slope: float = 0.0055 # ZOH ayrık adim sönümleme siniri (J_wheel / dt altinda)
+    i_no_load: float = 0.12            # Tek motor aktif uyarma / cekirdek bos akim tabani (A)
     max_torque: float = 3.0            # Webots eyleyici tork tavani (N*m)
     max_pwm: float = 255.0             # ESP32 8-bit PWM tam olcek degeri
 
 
 @dataclass(frozen=True)
 class FusionConfig:
-    """MPU-6050 tamamlayici filtre (%98 Gyro + %2 Accel) ve sensor gurultu parametreleri."""
+    """MPU-6050 2-durumlu Kalman filtresi ve sensor gurultu parametreleri."""
 
-    alpha: float = 0.98                # Tamamlayici filtre jiroskop agirligi (%98)
+    alpha: float = 0.98                # Referans tamamlayici filtre jiroskop agirligi
     rate_ema_alpha: float = 0.30       # Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
     min_accel_z_g: float = 0.01        # atan2 tekillik koruma esigi (m/s^2)
+    kf_q_angle: float = 5.0e-6         # Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
+    kf_q_bias: float = 2.0e-7          # Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
+    kf_r_accel: float = 0.020          # Kalman ivmeolcer olcum varyansi (rad^2)
+    imu_height_m: float = 0.083        # MPU-6050 mil ekseninden yuksekligi (m)
     gyro_noise_std: float = 0.002      # 100 Hz jiroskop beyaz gurultu standart sapmasi (rad/s)
     accel_noise_std: float = 0.012     # 100 Hz ivmeolcer beyaz gurultu standart sapmasi (m/s^2)
 
@@ -101,7 +112,7 @@ class HomingConfig:
     beacon_half_angle_deg: float = 45.0        # Sartname Modul C: 90 derece yaklasma konisi (yarim aci 45 derece)
     receiver_fov_half_deg: float = 60.0        # Optik simulasyon kesim yarim acisi; TSOP2238 veri sayfasi garantisi degil
     max_detection_range_m: float = 0.85        # Siperlikli 38 kHz IR verici efektif algilama menzili (m)
-    dock_stop_distance_m: float = 0.065        # Frenleme baslangic mesafesi (robot frenleme sonrasi tampon temas bolgesine Y~1.43m yerlesir)
+    dock_stop_distance_m: float = 0.065        # Frenleme baslangic mesafesi (tampon temas bolgesi Y~1.43m)
     dock_align_tolerance_rad: float = 0.060    # Hizalanma tamamlanma aci toleransi (~3.4 derece)
     cruise_speed_mps: float = 0.16             # Uzak mesafe (> 30 cm) IR yaklasma hizi (m/s)
     creep_speed_mps: float = 0.08              # Yakin mesafe (<= 30 cm yaklasma bolgesi) hassas yanasma hizi (m/s)
@@ -122,7 +133,6 @@ class RobotConfig:
     fusion: FusionConfig = FusionConfig()
     homing: HomingConfig = HomingConfig()
 
-    # Geriye donuk uyumluluk ve ust seviye erisim kisayollari
     @property
     def WHEEL_RADIUS(self) -> float:
         return self.mechanics.wheel_radius

@@ -55,6 +55,15 @@ class PIDControllerTests(unittest.TestCase):
         self.assertEqual((controller.omega_left, controller.omega_right), (0.0, 0.0))
         self.assertEqual(controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01), (0.0, 0.0, 0, 0))
 
+    def test_hold_hysteresis_and_pitch_trim_learning(self):
+        controller = PIDController()
+        # Surus yokken yuksek hiz bozucusunda dahi konum tutmadan dusmemeli (histerezis)
+        for _ in range(50):
+            controller.update_odometry(-2.0, -2.0, 0.01)  # +0.085 m/s ileri suruklenme
+            controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
+        self.assertTrue(controller.is_holding_pos)
+        self.assertGreater(controller.pitch_trim, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,6 +35,8 @@ class DCMotorModel:
         deadband_volts: float = CONFIG.motor.deadband_volts,
         breakaway_omega: float = CONFIG.motor.breakaway_omega,
         coulomb_tanh_gain: float = CONFIG.motor.coulomb_tanh_gain,
+        zoh_friction_slope: float = CONFIG.motor.zoh_friction_slope,
+        i_no_load: float = CONFIG.motor.i_no_load,
         max_torque: float = CONFIG.motor.max_torque,
         max_pwm: float = CONFIG.motor.max_pwm,
     ):
@@ -58,6 +60,8 @@ class DCMotorModel:
         self.deadband_volts = deadband_volts
         self.breakaway_omega = breakaway_omega
         self.coulomb_tanh_gain = coulomb_tanh_gain
+        self.zoh_friction_slope = zoh_friction_slope
+        self.i_no_load = i_no_load
         self.max_pwm = max_pwm
 
         # Tekerlek miline indirgenmiş sabitler
@@ -111,7 +115,7 @@ class DCMotorModel:
             self.coulomb_friction * math.tanh(self.coulomb_tanh_gain * wheel_omega)
             + self.viscous_friction * wheel_omega
         )
-        zoh_cap = 0.0055 * abs(wheel_omega)
+        zoh_cap = self.zoh_friction_slope * abs(wheel_omega)
         if abs(wheel_omega) > 1e-9:
             tau_fric = tau_fric_raw * (zoh_cap / (zoh_cap + abs(tau_fric_raw)))
         else:
@@ -121,8 +125,6 @@ class DCMotorModel:
         tau_breakaway = self.kt_wheel * self.deadband_volts / r_total
         if abs(v_app) < self.deadband_volts:
             ratio = abs(v_app) / self.deadband_volts
-            # Telafisiz küçük gerilimlerde (<0.35 V) ölü bölgeyi korur,
-            # tanh telafili komutta ise sıfırdan itibaren pürüzsüz tork üretir
             tau_static = tau_gross * (ratio ** 4) * 0.35
         else:
             tau_static = math.copysign(max(0.0, abs(tau_gross) - 0.65 * tau_breakaway), tau_gross)
@@ -135,3 +137,30 @@ class DCMotorModel:
             tau_net = tau_dynamic
 
         return tau_net, i_arm
+
+    def estimate_battery_current(
+        self,
+        v_left: float,
+        i_left: float,
+        v_right: float,
+        i_right: float,
+        v_batt: float | None = None,
+        i_logic_5v: float = 0.24,
+        reg_efficiency: float = 0.82,
+        driver_efficiency: float = 0.82,
+    ) -> float:
+        """
+        12V batarya barasından çekilen gerçekçi toplam akımı (A) kestirir.
+        Lojik kat (ESP32+Wi-Fi/ESP-NOW+sensörler @ XL4016 %82 verim), TB6612FNG
+        anahtarlama/iletim kayıpları ve aktif motordaki boşta uyarma/çekirdek
+        akımını (`i_no_load`) birlikte hesaplar.
+        """
+        vb = self.v_battery if v_batt is None or v_batt <= 0 else v_batt
+        # 5V lojik hattı (ESP32 + MPU-6050 + TSOP2238 + Enkoderler) + XL4016 kaybı
+        i_logic_bus = (5.0 * i_logic_5v / max(0.1, reg_efficiency)) / vb
+        # TB6612 + PWM sürücü güç katı + aktif motor uyarma/demir/fırça kayıpları
+        p_mot = (abs(v_left * i_left) + abs(v_right * i_right)) / max(0.1, driver_efficiency)
+        active_left = abs(v_left) / vb
+        active_right = abs(v_right) / vb
+        i_mot_bus = p_mot / vb + self.i_no_load * (0.4 + active_left + active_right)
+        return i_logic_bus + i_mot_bus

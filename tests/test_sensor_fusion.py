@@ -45,6 +45,15 @@ class SensorFusionTests(unittest.TestCase):
         pitch_comp, _ = fusion.update(0.0, 2.0, 9.81, 0.01, linear_accel_y=2.0)
         self.assertAlmostEqual(pitch_comp, 0.0, places=6)
 
+    def test_lever_arm_tangential_compensation(self):
+        fusion = SensorFusion()
+        fusion.update(0.0, 0.0, 9.81, 0.01)
+        # Yuksek acisal ivme (10 rad/s^2 -> alpha_est = 3 rad/s^2 ilk adimda, L=0.083 m)
+        # tegetsel ivmesi (-L * alpha) ivmeolcer Y eksenini eksi ceker; telafi egimi temiz tutar
+        for _ in range(10):
+            pitch, _ = fusion.update(0.1, -fusion.imu_height_m * 10.0, 9.81, 0.01)
+        self.assertLess(abs(pitch), 0.05)
+
 
 if __name__ == "__main__":
     unittest.main()

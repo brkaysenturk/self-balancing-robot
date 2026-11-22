@@ -58,6 +58,8 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(controller.KP_POS, CONFIG.control.kp_pos, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KI_POS, CONFIG.control.ki_pos, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KP_VEL_DRIVE, CONFIG.control.kp_vel_drive, abs_tol=1e-6))
+        self.assertTrue(math.isclose(controller.KI_VEL_TRIM, CONFIG.control.ki_vel_trim, abs_tol=1e-6))
+        self.assertTrue(math.isclose(controller.MAX_PITCH_TRIM, CONFIG.control.max_pitch_trim, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.MAX_PITCH_TARGET, CONFIG.control.max_pitch_target, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.MAX_POS_INT, CONFIG.control.max_pos_int, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KP_TURN, CONFIG.control.kp_turn, abs_tol=1e-6))
@@ -76,12 +78,18 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(motor.coulomb_friction, CONFIG.motor.coulomb_friction, abs_tol=1e-6))
         self.assertTrue(math.isclose(motor.viscous_friction, CONFIG.motor.viscous_friction, abs_tol=1e-6))
         self.assertTrue(math.isclose(motor.deadband_volts, CONFIG.motor.deadband_volts, abs_tol=1e-6))
+        self.assertTrue(math.isclose(motor.zoh_friction_slope, CONFIG.motor.zoh_friction_slope, abs_tol=1e-6))
+        self.assertTrue(math.isclose(motor.i_no_load, CONFIG.motor.i_no_load, abs_tol=1e-6))
         self.assertTrue(math.isclose(motor.max_torque, CONFIG.motor.max_torque, abs_tol=1e-6))
 
-        # 4. Tamamlayici Filtre (SensorFusion) SSOT
+        # 4. Kalman Sensor Fuzyonu (SensorFusion) SSOT
         self.assertTrue(math.isclose(fusion.alpha, CONFIG.fusion.alpha, abs_tol=1e-6))
         self.assertTrue(math.isclose(fusion.rate_ema_alpha, CONFIG.fusion.rate_ema_alpha, abs_tol=1e-6))
         self.assertTrue(math.isclose(fusion.min_accel_z_g, CONFIG.fusion.min_accel_z_g, abs_tol=1e-6))
+        self.assertTrue(math.isclose(fusion.kf_q_angle, CONFIG.fusion.kf_q_angle, abs_tol=1e-9))
+        self.assertTrue(math.isclose(fusion.kf_q_bias, CONFIG.fusion.kf_q_bias, abs_tol=1e-9))
+        self.assertTrue(math.isclose(fusion.kf_r_accel, CONFIG.fusion.kf_r_accel, abs_tol=1e-6))
+        self.assertTrue(math.isclose(fusion.imu_height_m, CONFIG.fusion.imu_height_m, abs_tol=1e-6))
 
         # 5. Ozel RobotConfig ile motor parametrelerinin PIDController'a aktarimi
         custom_cfg = RobotConfig(motor=MotorConfig(v_battery=11.1))

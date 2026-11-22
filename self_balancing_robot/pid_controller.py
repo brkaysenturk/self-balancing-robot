@@ -3,8 +3,8 @@
 MODUL: KASKAD PID DENGE VE DIFERANSIYEL PI DONUS KONTROLCUSU (PID CONTROLLER)
 ================================================================================
 Ic dongude 100 Hz aci PD kontrolu ile denge gerilimi ureten, dis dongude
-hiz hatasi ve konum PI ile hedef egim acisi belirleyen, enkoder geri beslemeli
-denge oncelikli PI donus ve ters EMK ileri beslemesi iceren kontrol katmanidir.
+histerezisli konum/hiz kaskadi ve surekli trim integraliyle hedef egim acisi
+belirleyen, enkoder geri beslemeli denge oncelikli PI donus kontrol katmanidir.
 ================================================================================
 """
 
@@ -38,6 +38,8 @@ class PIDController:
             deadband_volts=cfg.motor.deadband_volts,
             breakaway_omega=cfg.motor.breakaway_omega,
             coulomb_tanh_gain=cfg.motor.coulomb_tanh_gain,
+            zoh_friction_slope=cfg.motor.zoh_friction_slope,
+            i_no_load=cfg.motor.i_no_load,
             max_torque=cfg.motor.max_torque,
             max_pwm=cfg.motor.max_pwm,
         )
@@ -49,10 +51,15 @@ class PIDController:
         self.KP_POS: float = cfg.control.kp_pos
         self.KI_POS: float = cfg.control.ki_pos
         self.KP_VEL_DRIVE: float = cfg.control.kp_vel_drive
+        self.KI_VEL_TRIM: float = cfg.control.ki_vel_trim
         self.MAX_PITCH_TARGET: float = cfg.control.max_pitch_target
+        self.MAX_PITCH_TRIM: float = cfg.control.max_pitch_trim
+        self.MAX_TOTAL_PITCH_TARGET: float = cfg.control.max_total_pitch_target
         self.MAX_POS_INT: float = cfg.control.max_pos_int
         self.hold_cmd_threshold: float = cfg.control.hold_cmd_threshold
         self.hold_vel_threshold: float = cfg.control.hold_vel_threshold
+        self.hold_max_pos_err: float = cfg.control.hold_max_pos_err
+        self.hold_reanchor_vel: float = cfg.control.hold_reanchor_vel
         self.odometry_vel_alpha: float = cfg.control.odometry_vel_alpha
         self.stiction_tanh_gain: float = cfg.control.stiction_tanh_gain
         self.back_emf_ff_ratio: float = cfg.control.back_emf_ff_ratio
@@ -78,6 +85,8 @@ class PIDController:
         self.robot_pos: float = 0.0
         self.target_pos: float = 0.0
         self.pos_integral: float = 0.0
+        self.pitch_trim: float = 0.0
+        self.last_pitch_target: float = 0.0
         self.filtered_vel: float = 0.0
         self.is_holding_pos: bool = True
         self.hold_blend: float = 1.0
@@ -129,35 +138,85 @@ class PIDController:
             else float(v_battery_meas)
         )
 
-        # 1. Dış Döngü: Sürekli LQI Harmanlamalı Konum / Hız Hedef Eğim Açısı
-        if (
+        # 1. Dış Döngü: Histerezisli Konum/Hız Kaskadı + Sürekli Trim İntegrali
+        cmd_is_zero = (
             abs(desired_v) < self.hold_cmd_threshold
             and abs(target_velocity) < self.hold_vel_threshold
-            and abs(self.filtered_vel) < self.hold_vel_threshold
-        ):
+        )
+        if cmd_is_zero and (self.is_holding_pos or abs(self.filtered_vel) < self.hold_vel_threshold):
             if not self.is_holding_pos:
                 self.is_holding_pos = True
                 self.target_pos = self.robot_pos
                 self.pos_integral = 0.0
 
-            self.hold_blend = min(1.0, self.hold_blend + dt / 0.25)
             pos_err = self.robot_pos - self.target_pos
-            self.pos_integral = clamp(self.pos_integral + pos_err * dt, -self.MAX_POS_INT, self.MAX_POS_INT)
+            if abs(pos_err) > self.hold_max_pos_err or abs(self.filtered_vel) > self.hold_reanchor_vel:
+                self.target_pos = self.robot_pos
+                self.pos_integral = 0.0
+                pos_err = 0.0
+
+            self.hold_blend = min(1.0, self.hold_blend + dt / 0.25)
+            self.pos_integral = clamp(
+                self.pos_integral + pos_err * dt, -self.MAX_POS_INT, self.MAX_POS_INT
+            )
             hold_pitch = (
                 (self.KP_POS * pos_err)
                 + (self.KI_POS * self.pos_integral)
                 + (self.KV_VEL * self.filtered_vel)
             )
             drive_pitch = -self.KP_VEL_DRIVE * (target_velocity - self.filtered_vel)
-            raw_target = self.hold_blend * hold_pitch + (1.0 - self.hold_blend) * drive_pitch
-            pitch_target = clamp(raw_target, -self.MAX_PITCH_TARGET, self.MAX_PITCH_TARGET)
+            dyn_pitch = clamp(
+                self.hold_blend * hold_pitch + (1.0 - self.hold_blend) * drive_pitch,
+                -self.MAX_PITCH_TARGET,
+                self.MAX_PITCH_TARGET,
+            )
+
+            # IMU montaj ofseti / CoM kaymasını sıfır kalıcı konum hatasıyla telafi et
+            # Şiddetli darbe (yüksek açı veya yüksek açısal hız) sırasında trim sarmalanmaz
+            trim_err = pos_err
+            quasi_steady = abs(pitch_angle) < 0.045 and abs(filtered_rate) < 0.25
+            if quasi_steady and (
+                abs(self.last_pitch_target) < self.MAX_TOTAL_PITCH_TARGET - 1e-4
+                or trim_err * self.pitch_trim < 0.0
+            ):
+                self.pitch_trim = clamp(
+                    self.pitch_trim + self.KI_VEL_TRIM * trim_err * dt,
+                    -self.MAX_PITCH_TRIM,
+                    self.MAX_PITCH_TRIM,
+                )
+            pitch_target = clamp(
+                dyn_pitch + self.pitch_trim,
+                -self.MAX_TOTAL_PITCH_TARGET,
+                self.MAX_TOTAL_PITCH_TARGET,
+            )
         else:
             self.is_holding_pos = False
             self.hold_blend = 0.0
             self.target_pos = self.robot_pos
             self.pos_integral = 0.0
+
             vel_err = target_velocity - self.filtered_vel
-            pitch_target = -clamp(self.KP_VEL_DRIVE * vel_err, -self.MAX_PITCH_TARGET, self.MAX_PITCH_TARGET)
+            dyn_pitch = -clamp(
+                self.KP_VEL_DRIVE * vel_err, -self.MAX_PITCH_TARGET, self.MAX_PITCH_TARGET
+            )
+            # Hız rampası oturduktan sonra kalıcı hız hatasını kapatmak için trim integrali
+            trim_err = self.filtered_vel - target_velocity
+            ramp_settled = abs(target_velocity - desired_v) < 0.005 and abs(vel_err) < 0.05
+            if ramp_settled and (
+                abs(self.last_pitch_target) < self.MAX_TOTAL_PITCH_TARGET - 1e-4
+                or trim_err * self.pitch_trim < 0.0
+            ):
+                self.pitch_trim = clamp(
+                    self.pitch_trim + 2.0 * self.KI_VEL_TRIM * trim_err * dt,
+                    -self.MAX_PITCH_TRIM,
+                    self.MAX_PITCH_TRIM,
+                )
+            pitch_target = clamp(
+                dyn_pitch + self.pitch_trim,
+                -self.MAX_TOTAL_PITCH_TARGET,
+                self.MAX_TOTAL_PITCH_TARGET,
+            )
+        self.last_pitch_target = pitch_target
 
         # 2. İç Döngü: Gerilim PD Denge Kontrolü + Türevden Ayrıştırılmış Sürtünme Telafisi
         pitch_error = pitch_angle - pitch_target
@@ -220,6 +279,8 @@ class PIDController:
         self.robot_pos = 0.0
         self.target_pos = 0.0
         self.pos_integral = 0.0
+        self.pitch_trim = 0.0
+        self.last_pitch_target = 0.0
         self.filtered_vel = 0.0
         self.is_holding_pos = True
         self.hold_blend = 1.0

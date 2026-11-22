@@ -47,6 +47,13 @@ class MotorModelTests(unittest.TestCase):
         self.assertGreater(free.compute_torque(12.0, 0.0)[1], 1.0)
         self.assertEqual(limited.compute_torque(12.0, 0.0)[1], 1.0)
 
+    def test_estimate_battery_current_accounts_for_logic_and_no_load(self):
+        motor = DCMotorModel()
+        idle_i = motor.estimate_battery_current(0.0, 0.0, 0.0, 0.0)
+        drive_i = motor.estimate_battery_current(3.0, 0.5, 3.0, 0.5)
+        self.assertGreater(idle_i, 0.15)
+        self.assertGreater(drive_i, idle_i)
+
 
 if __name__ == "__main__":
     unittest.main()
