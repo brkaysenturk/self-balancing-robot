@@ -6,6 +6,6 @@
     "self_balancing_robot",
     "webots/controllers/webots_main"
   ],
-  "reportMissingImports": "none",
-  "typeCheckingMode": "off"
+  "reportMissingImports": "warning",
+  "typeCheckingMode": "basic"
 }

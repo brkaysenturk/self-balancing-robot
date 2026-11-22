@@ -57,8 +57,8 @@ def draw_plate(ax, title, subtitle, features):
     # Plate Centerlines (dashed)
     ax.plot([ox, ox + 150], [oy + 50, oy + 50], color="#9ca3af", lw=0.5, ls="--")
     ax.plot([ox + 75, ox + 75], [oy, oy + 100], color="#9ca3af", lw=0.5, ls="--")
-    ax.text(ox + 75, oy - 4, "ON / FORWARD (Y+)", ha="center", va="top", fontsize=8, fontweight="bold")
-    ax.text(ox + 75, oy + 104, "ARKA / REAR (Y-)", ha="center", va="bottom", fontsize=8, color="#6b7280")
+    ax.text(ox + 75, oy - 4, "ARKA / REAR (Y-)", ha="center", va="top", fontsize=8, color="#6b7280")
+    ax.text(ox + 75, oy + 104, "ON / FORWARD (Y+)", ha="center", va="bottom", fontsize=8, fontweight="bold")
 
     # Draw features
     # Note: CAD coordinates origin is rear-left (y=0 rear, y=100 front)
@@ -127,7 +127,6 @@ def get_layer_features():
         {"name": "TB6612FNG Surucu", "layer": "REFERENCE", "x": 64, "y": 39, "width": 22, "height": 22},
         {"name": "Sarj Pedi (+)", "layer": "REFERENCE", "x": 52.5, "y": 91, "width": 15, "height": 6},
         {"name": "Sarj Pedi (-)", "layer": "REFERENCE", "x": 82.5, "y": 91, "width": 15, "height": 6},
-        {"name": "TCRT5000 Sensor Karti", "layer": "REFERENCE", "x": 67.5, "y": 88, "width": 15, "height": 11},
     ]
 
     # Layer 2: Guc (Power)
@@ -147,19 +146,18 @@ def get_layer_features():
     l3 = tij_holes + [cable_duct] + [
         {"name": "MPU-6050 (Merkez X=0, Y=0)", "layer": "REFERENCE", "x": 65, "y": 42.5, "width": 20, "height": 15},
         {"name": "ESP32 + Klemens Shield", "layer": "REFERENCE", "x": 42.5, "y": 62, "width": 65, "height": 28},
-        {"name": "Sol TSOP2238", "layer": "REFERENCE", "x": 32.5, "y": 95, "width": 6, "radius": 3},
-        {"name": "Sag TSOP2238", "layer": "REFERENCE", "x": 117.5, "y": 95, "width": 6, "radius": 3},
+        {"name": "Sol TSOP2238", "layer": "REFERENCE", "x": 32.5, "y": 100, "width": 3, "radius": 1.5},
+        {"name": "Sag TSOP2238", "layer": "REFERENCE", "x": 117.5, "y": 100, "width": 3, "radius": 1.5},
     ]
 
     # Layer 4: Tavan / Ilac (Top)
-    l4 = tij_holes + [
-        {"name": "Kablo Bacasi (20x15 Mini)", "layer": "CUT_HOLES", "x": 65, "y": 15, "width": 20, "height": 15},
+    l4 = tij_holes + [cable_duct] + [
         {"name": "Aspirin/Parol Ilac Yuvasi (80x26)", "layer": "POCKET", "x": 35, "y": 37, "width": 80, "height": 26},
         {"name": "Durum LED (5mm)", "layer": "CUT_HOLES", "x": 75, "y": 92, "width": 5.0, "radius": 2.5},
     ]
 
     return [
-        ("KATMAN 1: TABAN / MOTOR VE SURUCU", "Motor braketleri, TB6612FNG surucu, sarj pedleri ve TCRT5000", l1),
+        ("KATMAN 1: TABAN / MOTOR VE SURUCU", "Motor braketleri, TB6612FNG surucu ve sarj pedleri", l1),
         ("KATMAN 2: GUC VE ENERJI DAGITIM", "3S batarya, XL4016 regulator, Mini PDB, KCD11 switch ve sigorta", l2),
         ("KATMAN 3: KONTROL VE ALGILAMA", "ESP32 klemens shield, MPU-6050 merkez IMU ve 2x TSOP2238", l3),
         ("KATMAN 4: TAVAN VE ILAC YUVASI", "Standart 80x26 mm ilac kutusu yuvasi ve durum/sarj LED'i", l4),

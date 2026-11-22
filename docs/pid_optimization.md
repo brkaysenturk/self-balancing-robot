@@ -1,9 +1,9 @@
 # PID ayarı: doğrudan Webots
 
-Mevcut aktif kazançlar `self_balancing_robot/pid_controller.py` içinde korunur:
-`KP_VOLT = 60.7944`, `KD_VOLT = 1.2985`, `KV_VEL = 0.2952`,
-`KP_POS = 0.1000`, `KI_POS = 0.0104`, `KP_VEL_DRIVE = 0.2486`.
-Dönüş kazançları `KP_TURN = 0.20`, `KI_TURN = 1.0` olarak kalır.
+Mevcut aktif kazançlar `self_balancing_robot/config.py` (SSOT) içinde korunur ve `PIDController` tarafından okunur:
+`KP_VOLT = 62.7795`, `KD_VOLT = 1.0329`, `KV_VEL = 0.2892`,
+`KP_POS = 0.2730`, `KI_POS = 0.0051`, `KP_VEL_DRIVE = 0.2333`.
+Dönüş kazançları `KP_TURN = 0.45`, `KI_TURN = 2.50`, `MAX_TURN_VOLTS = 3.00 V` olarak kalır.
 
 ## Kullanım
 

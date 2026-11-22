@@ -25,12 +25,13 @@ Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disi
 | :--- | :--- | :--- | :--- |
 | **Modül A (Statik Denge)** | Dış destek olmadan 30 saniye dik denge ve harici 1.5 N darbe sönümleme | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid.py`) |
 | **Modül B (Sürüş & Duruş)** | 0.8 m – 1.2 m mesafe katetme, 3 sn hareketsiz duruş ve geri sürüş | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid_driving.py`) |
-| **Modül B (Giyilebilir Eldiven)** | ESP32 + MPU-6050 ile ESP-NOW üzerinden kablosuz el jesti kontrolü | **GELİŞTİRİLİYOR** | `esp32/glove/` FreeRTOS firmware |
-| **Modül C (Otonom IR Yanaşma)** | 38 kHz IR verici feneri ve 2x TSOP2238 yerleşimiyle ideal optik/geometrik yanaşma | **SİMÜLASYON; DONANIM BEKLİYOR** | Webots R2025a (`tests/test_simulation_ir_homing.py`) |
+| **Modül B (Giyilebilir Eldiven)** | ESP32 + MPU-6050 ile ESP-NOW üzerinden kablosuz el jesti kontrolü | **KAPSAM DIŞI / PLANLAMA** | Robot alıcısı hazır (`esp32/robot/`); eldiven donanımı takım kapsamında harici |
+| **ESP32 Robot Firmware** | FreeRTOS çift çekirdekli 100 Hz PID, sensör füzyonu ve 4 durumlu IR homing | **YAZILIM HAZIR; DONANIM BEKLİYOR** | `esp32/robot/` ve `component_test/` |
+| **Modül C (Otonom IR Yanaşma)** | 38 kHz IR verici feneri, 2x TSOP2238 ve TCRT5000 ile 4 durumlu sensör tabanlı yanaşma | **SİMÜLASYON DOĞRULANDI; DONANIM BEKLİYOR** | Webots R2025a (`tests/test_simulation_ir_homing.py`) |
 | **Modül D (Şarj Göstergesi)** | Fiziksel temasla şarj başlangıcı/ayrılış durum LED'i | **DONANIM ŞEMASI HAZIR** | Katman 4 durum LED devresi |
 | **Modül E (İlaç Kutusu Taşıma)** | Standart kapalı karton ilaç (Aspirin) kutusunun düşmeden taşınması | **DOĞRULANDI** | Katman 4 dinamik hazne + yerel eksen denetimi |
-| **DC Motor Tork/PWM Modeli** | TB6612 PWM, JGB37 Ters-EMK, armatür direnci ve fiziksel temasla kayma ölçümü | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid.py`) |
-| **Modül 5.2 (Mobil Doğrulama)** | Telefon kamerasıyla süre, eğim ve konum ölçüm arayüzü | **PLANLAMA AŞAMASINDA** | `app/` mobil değerlendirme uygulaması |
+| **DC Motor Tork/PWM Modeli** | TB6612 PWM, JGB37 Ters-EMK, armatür direnci ve sürekli kalkış ölü bölgesi | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid.py`) |
+| **Modül 5.2 (Mobil Doğrulama)** | Telefon kamerasıyla süre, eğim ve konum ölçüm arayüzü | **PLANLAMA AŞAMASINDA** | Harici değerlendirme arayüzü |
 
 
 ---
@@ -56,7 +57,7 @@ Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disi
 
 Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı olan ilacı tek bir hareketle güvenle ulaştırır:
 
-1. **Dengeler (Modül A):** Dış destek almadan dik konumda aktif dengesini sağlar; harici 4.0 N itme darbelerinde devrilmeden 1.5 saniyede dik konuma geri döner.
+1. **Dengeler (Modül A):** Dış destek almadan dik konumda aktif dengesini sağlar; otomatik regresyon testlerinde 1.5 N (80 ms) ve etkileşimli `P` tuşu testinde 4.0 N harici itme darbelerinde devrilmeden dik konuma geri döner.
 2. **Yönlendirilir (Modül B):** Hastanın veya refakatçinin giydiği kablosuz kontrol eldivenindeki eğim komutlarıyla (İleri, Geri, Sola Dön, Sağa Dön, Dur) 1 metre menzilde sarsıntısız seyreder.
 3. **Taşır (Modül E):** Şartname Madde 5.3'e uygun standart kapalı bir karton ilaç (Aspirin / Parol) kutusunu Katman 4 üzerindeki düşme önleyici kaset yuvasında güvenle taşır.
 4. **Homing ve Docking (Modül C):** Görev bitiminde 30 cm yarıçaplı yaklaşma bölgesinden 38 kHz diferansiyel IR nirengisiyle şarj istasyonunu bulur, hizalanır ve yanaşır.
@@ -137,10 +138,10 @@ Sistem dört ana katmandan oluşur. Üst katmanlar stratejik referans üretir, a
 ### Güç Dağıtım Hattı
 
 - **12V Ham Batarya Hattı:** Batarya (+) ➔ Katman 2 Sigorta (3A) ➔ KCD11 Switch ➔ Katman 1 TB6612 `VM` pini & Katman 2 XL4016 `IN(+)`.
-- **5V Lojik Hattı:** XL4016 5.0V çıkışı ➔ Katman 3 ESP32 `VIN` pini, TB6612 `VCC` pini ve Manyetik Enkoder beslemeleri.
-- **3.3V Sensör Hattı:** ESP32 dahili 3.3V LDO ➔ MPU-6050 `VCC` ve TSOP2238 `VS` (pin 2; pin 3 GND, pin 1 OUT). Besleme uygunluğu satın alınan parçanın veri sayfası revizyonuyla doğrulanmalıdır.
+- **5V Güç Hattı:** XL4016 5.0V çıkışı ➔ Katman 3 ESP32 `VIN` pini.
+- **3.3V Lojik & Sensör Hattı:** ESP32 dahili 3.3V LDO ➔ MPU-6050 `VCC`, TB6612 `VCC`, Manyetik Enkoder beslemeleri (ESP32 GPIO 34/35/36/39 pinleri 5V dayanımlı olmadığı için 3.3V zorunludur) ve TSOP2238 `VS` (pin 2; pin 3 GND, pin 1 OUT). Besleme uygunluğu satın alınan parçanın veri sayfası revizyonuyla doğrulanmalıdır.
 
-**IR donanım sınırı:** TSOP2238 dijital burst alıcısıdır; analog şiddet/RSSI üretmez. `ir_homing.py` optik şiddeti ve konum/yön bilgisini simüle eder. Verici burst üretimi, gerçek GPIO okuması, konum kestirimi ve elektriksel şarj doğrulaması henüz donanımda doğrulanmamıştır.
+**IR donanım mimarisi ve sınırı:** Robotta 2x TSOP2238 dijital burst alıcısı, şarj istasyonunda ise ortasında 28 mm mat siyah Dekota ışık ayırıcı bölme (`DOCK_IR_SEPTUM`, `Z = 168 mm` yüksekliğinde) bulunan **2x 38 kHz IR LED** (Sol `%12.5` kısa burst, Sağ `%27.5` uzun burst, Orta Koridor `%40` birleşik burst) kullanılır. Robot yan bölgedeyken koridor ofsetiyle (`corridor_bias = +/- 0.48`) orta koridora kesintisiz S-eğrisi çizer, orta koridora girdiğinde ofseti sıfırlayarak huniye dik yerleşir (`SCAN -> ALIGN -> APPROACH -> CREEP -> DOCK`). Gerçek burst zamanlaması ve elektriksel şarj doğrulaması donanımda sınanmayı beklemektedir.
 
 ### EMI İzolasyon Kararı
 
@@ -178,8 +179,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla yap�
 ## 8. Doğrulama ve Simülasyon Testleri
 
 ```bash
-pytest                                # Tüm 34 testi (30 birim + 4 Webots simülasyon) koşar
-pytest -m "not simulation"            # Yalnızca 30 birim testini hızlıca (0.3 sn) koşar
+pytest                                # Tüm 36 testi (32 birim + 4 Webots simülasyon) koşar
+pytest -m "not simulation"            # Yalnızca 32 birim testini hızlıca (0.3 sn) koşar
 python tests/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları
 python tests/test_simulation_pid_driving.py
 python tests/test_simulation_pid_turning.py
@@ -253,25 +254,23 @@ self_balancing_robot/
 │   │   ├── simulation_runner.py          # İzole Webots fizik koşucusu ve puanlayıcısı
 │   │   ├── pid_candidate_params.json     # Tam hassasiyetli referans aday kazançları
 │   │   └── pid_optuna_results.json       # Çok tohumlu doğrulama ve karşılaştırma özeti
-│   └── figures/python/                   # 300 DPI Webots doğrulama figürleri (python_fig1 - python_fig5)
-├── app/                                  # Şartname 5.2 Mobil / Kamera değerlendirme uygulaması
+│   └── figures/python/                   # 300 DPI Webots doğrulama figürleri (python_fig1 - python_fig8, before_after_comparison)
+├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Dokümantasyon ve şartnameler
 │   ├── specs/                            # Şartname, akademik takvim ve tanıtım PDF'leri
 │   ├── reports/                          # FR-1558 yönetim planı ve proje raporları
-│   ├── cad/                              # Lazer kesim DXF ve teknik SVG şablonları
+│   ├── cad/                              # Lazer kesim DXF, teknik SVG ve A4 PDF şablonları
 │   ├── assets/                           # Mimari şemalar, renderlar ve flowchartlar
 │   ├── voltage_model.md                  # DC motor ve TB6612 gerilim/tork modeli varsayımları
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
-│   ├── robot/                            # Denge robotu FreeRTOS/PID firmware'i
-│   └── glove/                            # Kontrol eldiveni ESP-NOW firmware'i
+│   └── robot/                            # Denge robotu FreeRTOS/PID/IR Homing firmware'i
 ├── logs/                                 # Tarihli telemetri, doğrulama ve deney kayıtları
-│   ├── telemetry/pid_balance/             # Webots varsayılan çalışma telemetrisi
+│   ├── telemetry/pid_balance/            # Webots varsayılan çalışma telemetrisi
 │   ├── validation/                       # Test telemetrisi ve evaluation CSV'leri
 │   ├── pid_tuning/optimization/          # Tarihli Optuna aramaları ve raporları
 │   ├── pid_tuning/validation/driving/    # Tarihli sürüş doğrulamaları
-│   ├── pid_tuning/validation/turning/   # Tarihli dönüş doğrulamaları
-│   └── voltage_optuna/                    # Eski gerilim optimizasyon deneyleri
+│   └── pid_tuning/validation/turning/    # Tarihli dönüş doğrulamaları
 ├── self_balancing_robot/                 # Bağımsız çekirdek robot yazılım paketi
 │   ├── __init__.py                       # Paket dışa aktarımları
 │   ├── config.py                         # SSOT merkezi konfigürasyon (CONFIG / RobotConfig)
@@ -283,7 +282,7 @@ self_balancing_robot/
 ├── tests/                                # Pytest birim testleri ve Webots doğrulama testleri
 ├── webots/                               # Webots R2025a dijital ikiz ortamı
 │   ├── worlds/webots_self_balancing_robot.wbt  # Dijital ikiz simülasyon dünyası
-│   └── controllers/webots_main/          # Üretim kodunu çalıştıran Webots kontrolcü adaptörü
+│   └── controllers/                      # Webots adaptörleri (webots_main/ ve ir_beacon/)
 ├── pyproject.toml                        # Paket ve pytest yapılandırması
 ├── setup_env.bat                         # venv oluşturma ve pyproject.toml bağımlılık kurulumu
 ├── pyrightconfig.json                    # Pyright tip ve modül yolu yapılandırması

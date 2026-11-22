@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-22
+
+### Added
+- **Dual-Beam 2x 38 kHz IR LED & 28 mm Matte Black Septum S-Curve Homing:** Added `ir_emitter_left` (`%12.5` short burst), `ir_emitter_right` (`%27.5` long burst), and 28 mm matte black optical divider (`DOCK_IR_SEPTUM`, `Z = 168 mm`) in Webots (`webots/worlds/webots_self_balancing_robot.wbt`, `webots/controllers/ir_beacon/ir_beacon.py`) with synchronized distance-free `corridor_bias` (`+/- 0.48`) continuous S-curve guidance and instant zero-velocity dock locking across Python (`self_balancing_robot/ir_homing.py`) and ESP32 C++ (`esp32/robot/src/ir_homing.cpp`, `esp32/robot/src/main.cpp`).
+- **Specification Floor Markers & Bench Test Suite:** Added Modül A/B/C floor reference markers (`DEF SPEC_FLOOR_MARKERS`, `0.80-1.20 m` target zone, `30 cm / +/-45°` approach cone, and 3 test spots) in Webots, plus standalone ESP32 bench verification firmware in `component_test/`.
+- **Expanded 300 DPI Validation & Comparison Figure Suite:** Added `python_fig6_ir_homing_2d_scurve_map.png` (top-down 2D S-curve & optical corridor map), `python_fig7_power_budget_and_current_safety.png` (current, TB6612/3A fuse margins, and 3S 2000 mAh runtime), `python_fig8_robustness_domain_randomization.png` (10.5V low battery, +10% mass, +1.0° IMU offset), and `before_after_comparison.png`.
+- **Strict Collision-Free Docking Assertions:** Upgraded `tests/test_simulation_ir_homing.py` with peak bumper clearance (`max_front_y <= 1.448 m`), funnel lateral corridor (`|X| <= 1.40 cm`), and final alignment (`|Yaw| <= 6.0 deg`) checks across 3 poses (left diagonal, right boundary, and +80° blind scan).
+
+### Fixed
+- **50 Hz Limit-Cycle Chatter & Stiction Discontinuity:** Added implicit-ZOH friction cap (`zoh_cap = 0.0055 * |omega|`) and quartic breakaway deadband curve in `DCMotorModel`, continuous `hold_blend` LQI transition, decoupled `0.75x` stiction `tanh`, and live `v_battery_meas` PWM scaling in `PIDController` (Python & ESP32 C++).
+- **2-State `[pitch, gyro_bias]` Sensor Fusion:** Added online gyro bias estimation, wheel linear acceleration (`linear_accel_y`) compensation, and Cauchy innovation gating in `SensorFusion` (Python & ESP32 C++), reducing 1.5 N push estimation error by 92.5% (`1.34° -> 0.10°`).
+- **SSOT Motor Propagation & Controller Cleanup:** Forwarded `cfg.motor` parameters to `DCMotorModel` inside `PIDController.__init__`, removed unused `last_u_*` attributes and duplicate `headroom` computation, and added a custom-`RobotConfig` propagation assertion in `tests/test_config_consistency.py`.
+- **Plotting, CAD PDF & Documentation Alignment:** Fixed Fig 5 mirror-inversion (`robot_yaw_rad`), 2D front-edge distance calculation, and Fig 3 target yaw rate label in `plot_tuned_system.py`; fixed inverted Front/Rear labels and layer geometry mismatches in `generate_printable_pdf.py`; created `analysis/README.md`; synchronized 3.3 V logic/encoder wiring, gain docs, `sistem_mimarisi.svg`, and relative links.
+
+## [1.0.0] - 2026-11-01
+
 ### Fixed
 - **Chassis M4 rod standardization:** Standardized chassis through-cut holes to Ø4.4 mm (radius 2.2 mm) for M4 stainless steel threaded rods (gijon), updated CAD generator (`docs/cad/generate_chassis.py`), regenerated SVG/DXF templates, updated `tests/test_chassis_geometry.py`, and updated Webots cylinder radius to 0.0020 m.
 - **E-stop threshold alignment:** Aligned fall protection tilt limit in `self_balancing_robot/config.py` and documentation to 36.0 degrees, matching system architecture and flowchart specifications.

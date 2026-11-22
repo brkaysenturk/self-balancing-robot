@@ -11,19 +11,21 @@ Varsayımlar: 12 V sabit batarya, 4.2 ohm armatür, 0.5 ohm sürücü yolu, 30:1
 
 Patinaj sınırı motor torkunu kırpmaz. Kaymayı Webots temas modeli hesaplar. 3 N*m Webots eyleyici tavanıdır; nominal motor torku veya güvenli sürekli çalışma değeri değildir. Olağan çalışma bu tavanın altında kalmalıdır.
 
-Sıfır gerilim, modelde kısa devre frenini temsil eder; serbest dönüş değildir. Endüktans, PWM anahtarlama dalgalanması, batarya çökmesi, termal koruma ve çift yönlü redüktör verimi ayrıntılı modellenmez. Çok küçük hızda kullanılan ölü bölge, tam bir statik sürtünme çözümü değildir.
+Sıfır gerilim, modelde kısa devre frenini temsil eder; serbest dönüş değildir. Endüktans, PWM anahtarlama dalgalanması, batarya çökmesi, termal koruma ve çift yönlü redüktör verimi ayrıntılı modellenmez. Çok küçük hızda (`abs(wheel_omega) < breakaway_omega`) kullanılan ölü bölge, ani basamak sıçramasını önlemek için statik kesme bölgesi ile dinamik Coulomb/viskoz sürtünme arasında sürekli doğrusal harmanlama (continuous breakaway blending) uygular; tam bir statik sürtünme modeli değildir.
 
 ## Kontrol
 
-Açı PD gerilim üretir. `PIDController.compute`, `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Hız hatası kazancı 0.2486 rad/(m/s), duruş hız sönümlemesi 0.2952 rad/(m/s), konum tutmaya geçiş eşiği 0.02 m/s. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
+Açı PD gerilim üretir. `PIDController.compute`, `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Aktif SSOT (`self_balancing_robot/config.py`) kazançları: `KP_VOLT = 62.7795`, `KD_VOLT = 1.0329`, `KV_VEL = 0.2892 rad/(m/s)`, `KP_POS = 0.2730 rad/m`, `KI_POS = 0.0051 rad/(m*s)`, `KP_VEL_DRIVE = 0.2333 rad/(m/s)`, konum tutmaya geçiş eşiği `0.02 m/s`. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
+
+`SensorFusion.update`, tekerlek odometrisinden kestirilen yatay doğrusal ivmeyi (`linear_accel_y`) ivmeölçer okumasından çıkarır ve yüksek açısal hız veya darbe anlarında yenilik kapısı (innovation gating) ile ivmeölçer ağırlığını dinamik olarak düşürerek darbe sırasındaki ters işaretli açı kestirim hatasını azaltır.
 
 ## Doğrulama
 
 ### Dönüş kontrolü
 
-Gerilim kontrolcüsünde dönüş komutu artık sabit diferansiyel gerilim olarak uygulanmaz. Komut, iki tekerleğin yarı hız farkını hedefler; enkoderlerden ölçülen yarı hız farkı PI geri beslemesiyle izlenir. `TURN_SPEED = 1.2 rad/s`, mevcut geometride yaklaşık 0.537 rad/s (31 derece/saniye) gövde dönüş hedefidir. Geçişlerde anlık hız bu hedefi aşabilir.
+Gerilim kontrolcüsünde dönüş komutu artık sabit diferansiyel gerilim olarak uygulanmaz. Komut, iki tekerleğin yarı hız farkını hedefler; enkoderlerden ölçülen yarı hız farkı PI geri beslemesiyle izlenir. `TURN_SPEED = 1.2 rad/s`, mevcut 190 mm iz genişliğinde yaklaşık 0.537 rad/s (31 derece/saniye) gövde dönüş hedefidir. Geçişlerde anlık hız bu hedefi aşabilir.
 
-Diferansiyel gerilim 2 V ile sınırlıdır; denge çıkışı doyuma yaklaşınca dönüşe ayrılan gerilim azalır. İntegral doyumda büyütülmez ve duruşta sıfırlanır. Dönüş kazançları `KP_TURN = 0.20`, `KI_TURN = 1.0` değerleridir; bunlar düz sürüş Optuna aramasından elde edilmiş kazançlar değildir.
+Diferansiyel gerilim `MAX_TURN_VOLTS = 3.00 V` ile sınırlıdır; denge çıkışı doyuma yaklaşınca dönüşe ayrılan gerilim azalır. İntegral doyumda büyütülmez ve duruşta sıfırlanır. Aktif dönüş kazançları `KP_TURN = 0.45`, `KI_TURN = 2.50` değerleridir; bunlar düz sürüş Optuna aramasından elde edilmiş kazançlar değildir.
 
 `python tests/test_simulation_pid_turning.py` izole bir projede iki gürültü tohumu ile sol/sağ dönüşü, duruşu, kutu güvenliğini ve kaymayı kontrol eder. Bu test düz sürüş sırasında eşzamanlı dönüş veya gerçek donanım doğrulaması değildir.
 

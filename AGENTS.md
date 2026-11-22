@@ -88,13 +88,13 @@
 ### 4.1. Güç Dağıtım Hattı
 
 - **Ana Batarya Hattı (12V Ham Güç):**
-  - Batarya (+) ➔ Katman 4 Sigorta (3A) ➔ KCD11 Switch ➔ Katman 1 TB6612 `VM` pini & Katman 2 XL4015 `IN(+)`.
+  - Batarya (+) ➔ Katman 2 Sigorta (3A) ➔ KCD11 Switch ➔ Katman 1 TB6612 `VM` pini & Katman 2 XL4016 `IN(+)`.
   - Kablo: 0.50 mm² veya 22 AWG çok damarlı montaj teli.
   - Batarya soketi: Kablolu XT60 Erkek (10 cm silikon kablolu).
-- **5V Lojik Hattı (XL4015 Step-Down Çıkışı):**
-  - XL4015 5.0V çıkışı ➔ Katman 3 ESP32 `VIN` pini, TB6612 `VCC` pini ve Manyetik Enkoder beslemeleri.
-- **3.3V Sensör Hattı (ESP32 Dahili LDO):**
-  - ESP32 3.3V ➔ MPU-6050 `VCC`, TSOP2238 `VS` (pin 2; pin 3 GND, pin 1 OUT). 3.3 V uygunluğu alınan parçanın veri sayfası revizyonuyla doğrulanmalıdır.
+- **5V Güç Hattı (XL4016 Step-Down Çıkışı):**
+  - XL4016 5.0V çıkışı ➔ Katman 3 ESP32 `VIN` pini.
+- **3.3V Lojik & Sensör Hattı (ESP32 Dahili LDO):**
+  - ESP32 3.3V ➔ MPU-6050 `VCC`, TB6612 `VCC`, Manyetik Enkoder beslemeleri (ESP32 GPIO 34/35/36/39 pinleri 5V dayanımlı olmadığı için 3.3V zorunludur) ve TSOP2238 `VS` (pin 2; pin 3 GND, pin 1 OUT). 3.3 V uygunluğu alınan parçanın veri sayfası revizyonuyla doğrulanmalıdır.
 
 ### 4.2. TB6612 Taban Katmanı Kararı (EMI İzolasyonu)
 
@@ -153,8 +153,8 @@ self_balancing_robot/
 │   │   ├── simulation_runner.py          # İzole Webots fizik koşucusu ve puanlayıcısı
 │   │   ├── pid_candidate_params.json     # Tam hassasiyetli referans aday kazançları
 │   │   └── pid_optuna_results.json       # Çok tohumlu doğrulama ve karşılaştırma özeti
-│   └── figures/python/                   # 300 DPI Webots doğrulama figürleri (python_fig1 - python_fig4)
-├── app/                                  # Şartname 5.2 Mobil / Kamera Değerlendirme Uygulaması
+│   └── figures/python/                   # 300 DPI Webots doğrulama figürleri (python_fig1 - python_fig8, before_after_comparison)
+├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Proje dokümantasyonu ve şartnameler
 │   ├── specs/                            # Resmi şartname, takvim ve tanıtım PDF'leri
 │   ├── reports/                          # FR-1558 yönetim planı ve proje raporları
@@ -163,8 +163,7 @@ self_balancing_robot/
 │   ├── voltage_model.md                  # DC motor ve TB6612 gerilim/tork modeli varsayımları
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
-│   ├── robot/                            # İki tekerlekli robot FreeRTOS/PID kontrol firmware'i
-│   └── glove/                            # Giyilebilir kontrol eldiveni ESP-NOW firmware'i
+│   └── robot/                            # İki tekerlekli robot FreeRTOS/PID/IR Homing firmware'i
 ├── logs/                                 # Telemetri CSV ve test günlükleri
 ├── self_balancing_robot/                 # Bağımsız çekirdek robot yazılım paketi
 │   ├── __init__.py                       # Paket dışa aktarımları
@@ -177,7 +176,7 @@ self_balancing_robot/
 ├── tests/                                # Pytest / unittest birim ve Webots doğrulama testleri
 ├── webots/                               # Webots R2025a dijital ikiz ortamı
 │   ├── worlds/webots_self_balancing_robot.wbt  # Dijital ikiz simülasyon dünyası
-│   └── controllers/webots_main/          # Üretim kodunu çalıştıran Webots kontrolcü adaptörü
+│   └── controllers/                      # Webots adaptörleri (webots_main/ ve ir_beacon/)
 ├── pyproject.toml                        # Paket ve pytest yapılandırması
 ├── setup_env.bat                         # Python sanal ortamı ve pyproject bağımlılık kurulumu
 ├── pyrightconfig.json                    # Pyright tip ve modül yolu yapılandırması
@@ -221,19 +220,19 @@ self_balancing_robot/
 - **Kayıtlar ve Belgeler:** Tam katsayılar ve son test özeti `analysis/controllers/pid/` altında ([pid_candidate_params.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_candidate_params.json), [pid_optuna_results.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_optuna_results.json)) korunur. Model varsayımları [voltage_model.md](file:///c:/YTU/self-balancing-robot/docs/voltage_model.md) ve optimizasyon yöntemi [pid_optimization.md](file:///c:/YTU/self-balancing-robot/docs/pid_optimization.md) belgelerindedir.
 - **Teleoperasyon Tuşları:** W/S ileri/geri, A/D dönüş, Space frenleme, P dış dürtme, R fizik ve kontrolcü sıfırlamasıdır. İtme sonrası eski konuma dönmek zorunlu değildir.
 
-### IR Alıcısı Donanım Kararı ve Simülasyon Sınırı
+### IR Alıcı-Verici Donanım Kararı (2x TSOP2238 + Ortası Siyah Bölmeli 2x 38 kHz IR LED) ve Simülasyon Sınırı
 
-- **Seçilen parça: 2x TSOP2238 (38 kHz, AGC2).** CAD, mimari görseli, kod ve belgelerde bu parça esas alınır. TSOP38438 (AGC4) pin 2/3 sırası ve gövdesi farklı olduğundan doğrudan ikame değildir.
-- **Dijital çıkış:** TSOP2238 analog şiddet/RSSI vermez; burst zarfını aktif düşük dijital çıkışla iletir. Verici kesintisiz taşıyıcı yerine uygun burst/boşluk deseni kullanmalıdır.
-- **Simülasyon sınırı:** `ir_homing.py` sürekli optik model değerlerini ve geometrik konum/yön bilgilerini hesaplar; gerçek TSOP GPIO sürücüsü ve konum kestirimi içermez. TCRT5000 bayrağı ve `docked` da geometriktir; elektriksel temas/şarj doğrulaması değildir. Mevcut yanaşma testleri donanım başarısını kanıtlamaz.
+- **Seçilen parçalar: Robotta 2x TSOP2238 (38 kHz, AGC2) + İstasyonda Ortası Mat Siyah Bölmeli 2x 38 kHz IR LED.** CAD, mimari görseli, kod ve belgelerde bu yapı esas alınır. TSOP38438 (AGC4) pin 2/3 sırası ve gövdesi farklı olduğundan doğrudan ikame değildir.
+- **Çift Hüzmeli Optik Koridor (Dual-Beam Septum & `corridor_bias`):** İstasyon üzerindeki 2 adet 38 kHz IR LED (`X = +/- 12 mm`, `Z = 168 mm` Katman 3 ile Katman 4 arasındaki açıklıkta), aralarındaki 28 mm mat siyah Dekota bölme (`DOCK_IR_SEPTUM`) ile fiziksel olarak ayrılır; Sol LED `%12.5` kısa burst, Sağ LED `%27.5` uzun burst ile nöbetleşe sürülür. Robot yalnız Sol LED'i gördüğünde (`+%12.5`) `+0.48` koridor ofsetiyle sağa, yalnız Sağ LED'i gördüğünde (`%27.5`) `-0.48` koridor ofsetiyle sola yönelir; iki LED'in kesiştiği orta koridora (`%40` toplam duty, `X = 0`) girdiğinde ofset sıfırlanır ve kesintisiz S-eğrisini tamamlayarak huniye dik girer.
+- **Simülasyon sınırı:** Webots dünyasında `tcrt5000`, `tsop_left`, `tsop_right` ve istasyondaki çift IR verici (`ir_beacon`) etkinleştirilmiş olup `IRHomingController` 5 durumlu durum makinesiyle (`SCAN -> ALIGN -> APPROACH -> CREEP -> DOCK`) çalışır. Gerçek TSOP GPIO burst zamanlaması ve elektriksel şarj doğrulaması donanımda ayrıca sınanmalıdır.
 - **CAD sınırı:** SVG alıcı daireleri yerleşim işaretidir. SVG ve DXF aynı milimetre geometrisinden üretilir. REFERENCE katmanı kesilmez; güncel tutucu/optik pencere imalatı için doğrulanmış değildir.
 
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
-- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla 34 testin tamamı koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 30 birim testi 0.3 saniyede tamamlanır.
+- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla 36 testin tamamı koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 32 birim testi 0.3 saniyede tamamlanır.
 - **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
 - **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
 - **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.
-- **IR Alıcı-Verici İstasyona Yanaşma Testi ([test_simulation_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_ir_homing.py)):** 30 cm yaklaşma konisi içinden 2x TSOP2238 alıcı ve 38 kHz IR verici fener nirengisiyle hizalanıp istasyon şarj tamponu temas bölgesinde (Y = 1.420 - 1.453 m) otonom duruş.
+- **IR Alıcı-Verici İstasyona Yanaşma Testi ([test_simulation_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_ir_homing.py)):** 30 cm yaklaşma konisi içinden 3 farklı başlangıçla (sol çapraz, sağ sınır, +80 derece kör tarama) 2x TSOP2238 + 2x 38 kHz IR LED & 28 mm siyah bölme S-eğrisi nirengisiyle çarpışmasız yanaşma (`max_front_y <= 1.448 m`, huni içi `|X| <= 1.40 cm`, son `|Yaw| <= 6.0 derece`).
 - **Birim Testleri:** [test_config_consistency.py](file:///c:/YTU/self-balancing-robot/tests/test_config_consistency.py), [test_dc_motor_model.py](file:///c:/YTU/self-balancing-robot/tests/test_dc_motor_model.py), [test_sensor_fusion.py](file:///c:/YTU/self-balancing-robot/tests/test_sensor_fusion.py), [test_pid_controller.py](file:///c:/YTU/self-balancing-robot/tests/test_pid_controller.py), [test_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/test_ir_homing.py) ve [test_pid_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/test_pid_optimizer.py).
 - **Telemetri ve Kutu Denetimi:** Eğim telemetrisinde `pitch_deg` gerçek fizik açısı, `pitch_est_deg` tamamlayıcı filtre kestirimidir. Gerilim komut sütunları volt birimindedir (`cmd_left_volts`, `cmd_right_volts`). Kutu güvenliği robotun yerel ekseninde denetlenir. Eşzamanlı sürüş/dönüş ve gerçek donanım bu testlerle doğrulanmış sayılmaz.

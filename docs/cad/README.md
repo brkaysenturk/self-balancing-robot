@@ -1,8 +1,8 @@
 # Şasi çizimleri ve kesim kılavuzu — 150 × 100 mm
 
-[SVG şablonu](/C:/YTU/self-balancing-robot/docs/cad/pleksi_kesim_sablonu.svg) ve
-[DXF çizimi](/C:/YTU/self-balancing-robot/docs/cad/pleksi_katmanlari.dxf),
-[generate_chassis.py](/C:/YTU/self-balancing-robot/docs/cad/generate_chassis.py)
+[SVG şablonu](pleksi_kesim_sablonu.svg) ve
+[DXF çizimi](pleksi_katmanlari.dxf),
+[generate_chassis.py](generate_chassis.py)
 ile aynı milimetre geometrisinden üretilir. Eski 135 × 95 mm DXF değiştirilmiştir.
 
 ```text

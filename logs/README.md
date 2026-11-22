@@ -12,7 +12,6 @@ Bu klasördeki CSV dosyaları test ve simülasyon telemetrisidir. Bunlar yeniden
 - `pid_tuning/validation/driving/`: Tarihli ileri/geri sürüş doğrulamaları.
 - `pid_tuning/validation/turning/`: Tarihli PI dönüş doğrulamaları.
 - Deneylerin iç dosyaları, deneme kodu tarafından kullanıldığı için ad ve yapıları korunur.
-- `voltage_optuna/`: Önceki gerilim optimizasyonu ve ham deney kayıtları.
 
 Yeni doğrulama çıktıları `validation/<test>/<tarih-saat>/` düzenine yazılır.
 Loglar silinmez veya sonraki koşularla üzerine yazılmaz.
