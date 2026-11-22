@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from self_balancing_robot import CONFIG, IRHomingController
+from self_balancing_robot.ir_homing import IRReading
 
 
 class IRHomingTests(unittest.TestCase):
@@ -100,6 +101,85 @@ class IRHomingTests(unittest.TestCase):
         self.assertFalse(docked_scan)
         self.assertEqual(v_scan, 0.0)
         self.assertAlmostEqual(abs(turn_scan), CONFIG.homing.search_turn_rate, places=6)
+
+    def test_observe_webots_receivers_decodes_beacon_packets_without_ground_truth(self):
+        class _FakeReceiver:
+            def __init__(self, packets):
+                self._pkts = list(packets)
+
+            def getQueueLength(self):
+                return len(self._pkts)
+
+            def getBytes(self):
+                return self._pkts[0][0]
+
+            def getSignalStrength(self):
+                return self._pkts[0][1]
+
+            def getEmitterDirection(self):
+                return self._pkts[0][2]
+
+            def nextPacket(self):
+                self._pkts.pop(0)
+
+        homing = IRHomingController()
+        homing.start()
+        # Sol bolge: yalniz L paketi -> pozitif corridor_bias (+0.48'e dogru)
+        left_only = homing.observe_webots_receivers(
+            _FakeReceiver([(b"L", 4.0, [0.95, 0.1, 0.0])]),
+            _FakeReceiver([(b"L", 4.0, [0.90, 0.1, 0.0])]),
+            tcrt5000_raw=0.0,
+        )
+        self.assertTrue(left_only.sees_left_led)
+        self.assertFalse(left_only.sees_right_led)
+        self.assertGreater(left_only.corridor_bias, 0.0)
+
+        # Orta koridor: hem L hem R paketi -> corridor_bias 0'a sonumlenir
+        for _ in range(25):
+            center = homing.observe_webots_receivers(
+                _FakeReceiver([(b"L", 16.0, [0.98, 0.0, 0.0]), (b"R", 16.0, [0.98, 0.0, 0.0])]),
+                _FakeReceiver([(b"L", 16.0, [0.98, 0.0, 0.0]), (b"R", 16.0, [0.98, 0.0, 0.0])]),
+                tcrt5000_raw=1100.0,
+            )
+        self.assertTrue(center.sees_left_led and center.sees_right_led)
+        self.assertLess(abs(center.corridor_bias), 0.05)
+        self.assertFalse(center.tcrt5000_triggered)
+
+        # TCRT5000 gercekci 2.5 cm esigi (>= 1800 ADC) ile kenetlenme tetiklenir
+        near_dock = homing.observe_webots_receivers(
+            _FakeReceiver([(b"L", 16.0, [0.98, 0.0, 0.0]), (b"R", 16.0, [0.98, 0.0, 0.0])]),
+            _FakeReceiver([(b"L", 16.0, [0.98, 0.0, 0.0]), (b"R", 16.0, [0.98, 0.0, 0.0])]),
+            tcrt5000_raw=1800.0,
+        )
+        self.assertTrue(near_dock.tcrt5000_triggered)
+
+    def test_single_eye_align_does_not_deadlock_with_corridor_bias(self):
+        homing = IRHomingController()
+        homing.start()
+        # Tarama sonrasi yalniz sol goz Sol LED'i yakaladiginda ir_diff=-1.0, corridor_bias=+0.65
+        # Eski formulde 0.55*(-1.0) + 0.85*(+0.65) = +0.0025 ile yerinde kilitleniyordu.
+        reading = IRReading(
+            ir_left=0.40,
+            ir_right=0.0,
+            ir_diff=-1.0,
+            ir_sum=0.40,
+            distance_m=0.55,
+            bearing_rad=-0.55,
+            heading_error_rad=-0.55,
+            lateral_error_m=0.0,
+            in_cone=True,
+            tcrt5000_triggered=False,
+            left_seen=True,
+            right_seen=False,
+            corridor_bias=0.65,
+            sees_left_led=True,
+            sees_right_led=False,
+        )
+        v_cmd, turn_cmd, docked = homing.compute_commands(reading)
+        self.assertFalse(docked)
+        self.assertEqual(homing.state, "ALIGN")
+        self.assertAlmostEqual(v_cmd, 0.0, places=5)
+        self.assertLess(turn_cmd, -0.5)
 
 
 if __name__ == "__main__":

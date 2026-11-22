@@ -93,7 +93,7 @@ DEF cdtp_balance_robot Robot {
       translation -0.0425 0.050 0.088
       rotation 0 0 1 1.8325957
       type "infra-red"
-      aperture 2.86
+      aperture 2.10
       channel 1
     }
     Receiver {
@@ -101,7 +101,7 @@ DEF cdtp_balance_robot Robot {
       translation 0.0425 0.050 0.088
       rotation 0 0 1 1.3089969
       type "infra-red"
-      aperture 2.86
+      aperture 2.10
       channel 1
     }
     DistanceSensor {
@@ -113,10 +113,11 @@ DEF cdtp_balance_robot Robot {
       aperture 0.30
       lookupTable [
         0 4095 0
-        0.005 3500 0.005
-        0.025 1800 0.01
-        0.065 200 0.01
-        0.080 0 0
+        0.003 3900 0.005
+        0.012 3000 0.01
+        0.025 1800 0.015
+        0.035 150 0.01
+        0.045 0 0
       ]
     }
 
@@ -467,9 +468,9 @@ DEF cdtp_balance_robot Robot {
       ]
     }
 
-    # ESP32 38-Pin Vidalı Terminal Shield & ESP32-WROOM (Katman 3 Ön Bölge)
+    # ESP32 38-Pin Vidalı Terminal Shield & ESP32-WROOM (Katman 3 Ön Bölge - CAD ile uyumlu)
     Transform {
-      translation 0 0.022 0.092
+      translation 0 0.026 0.092
       children [
         Shape {
           appearance PBRAppearance {
@@ -477,7 +478,7 @@ DEF cdtp_balance_robot Robot {
             roughness 0.35
           }
           geometry Box {
-            size 0.065 0.038 0.012
+            size 0.065 0.028 0.012
           }
         }
       ]
@@ -792,7 +793,7 @@ DEF ir_dock_station Robot {
         USE DOCK_STRAIGHT_RAIL
       ]
     }
-    # 38 kHz Kızılötesi (IR) Verici Emitter Düğümleri (Çift Hüzmeli Sol/Sağ + Merkez Aktif Verici)
+    # 38 kHz Kızılötesi (IR) Verici Emitter Düğümleri (Çift Hüzmeli Sol/Sağ Kanal 1 + Yedek Merkez Kanal 2)
     Emitter {
       name "ir_emitter"
       translation 0 0.012 0.168
@@ -800,24 +801,24 @@ DEF ir_dock_station Robot {
       type "infra-red"
       aperture 2.38
       range 2.5
-      channel 1
+      channel 2
     }
     Emitter {
       name "ir_emitter_left"
       translation -0.012 0.012 0.168
-      rotation 0 0 1 -1.7104227
+      rotation 0.000000 0.259684 -0.965694 1.942796
       type "infra-red"
-      aperture 1.40
-      range 2.5
+      aperture 1.36
+      range 1.2
       channel 1
     }
     Emitter {
       name "ir_emitter_right"
       translation 0.012 0.012 0.168
-      rotation 0 0 1 -1.4311700
+      rotation 0.000000 0.259684 -0.965694 1.198797
       type "infra-red"
-      aperture 1.40
-      range 2.5
+      aperture 1.36
+      range 1.2
       channel 1
     }
 

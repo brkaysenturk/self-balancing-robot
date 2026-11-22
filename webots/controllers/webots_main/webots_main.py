@@ -100,7 +100,7 @@ def main() -> None:
     log_path = os.environ.get("PID_LOG_PATH")
     if not log_path:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        log_path = str(project_root / "logs" / f"pid_{timestamp}.csv")
+        log_path = str(project_root / "logs" / "telemetry" / "pid_balance" / f"pid_{timestamp}.csv")
     telemetry = TelemetryLogger(filename=log_path, command_unit="volts")
 
     evaluation_file = None
@@ -366,24 +366,14 @@ def main() -> None:
                     reset_requested = True
                 key = keyboard.getKey()
 
-            # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C)
+            # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C - Yalnızca Sensör Verisi)
             if homing.active and dock_node is not None:
-                homing.update_odometry(filtered_vel, gyro_vals[2], dt)
-                rob_pos = robot_node.getPosition()
-                dock_pos = dock_node.getPosition()
-                beacon_xy = (dock_pos[0], dock_pos[1] + 0.012)
+                homing.update_odometry(gyro_vals[2], dt)
                 tcrt_val = tcrt5000.getValue() if tcrt5000 else None
-                fallback_reading = homing.read_receivers(
-                    robot_xy=(rob_pos[0], rob_pos[1]),
-                    robot_yaw_rad=imu_rpy[2],
-                    beacon_xy=beacon_xy,
-                    tcrt5000_raw=tcrt_val,
-                )
                 ir_reading = homing.observe_webots_receivers(
                     tsop_left,
                     tsop_right,
                     tcrt5000_raw=tcrt_val,
-                    fallback_reading=fallback_reading,
                 )
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
                 set_status_led("DOCKED" if is_docked else "HOMING")
@@ -395,23 +385,17 @@ def main() -> None:
                             f"TCRT5000: {'AKTIF' if ir_reading.tcrt5000_triggered else '---'} | "
                             "LED: PARLAK YESIL (Istasyona Kenetlendi)"
                         )
-                    elif not ir_reading.in_cone:
-                        print(
-                            f"[IR SINIR DISI] Mesafe: {ir_reading.distance_m * 100:5.1f} cm | "
-                            f"Yanal Sapma: {ir_reading.lateral_error_m * 100:+5.1f} cm | "
-                            "Robot +/-45 deg IR konisi disinda!"
-                        )
                     elif ir_reading.ir_sum < 1e-3:
                         print(
-                            f"[IR TARAMA (SCAN)] Mesafe: {ir_reading.distance_m * 100:5.1f} cm | "
-                            f"Robot oldugu yerde donerek 38 kHz IR isigini ariyor ({desired_turn:+.2f} rad/s)..."
+                            f"[IR TARAMA (SCAN)] Robot oldugu yerde donerek 38 kHz IR isigini ariyor "
+                            f"({desired_turn:+.2f} rad/s)..."
                         )
                     else:
                         print(
-                            f"[IR HOMING] Mesafe: {ir_reading.distance_m * 100:5.1f} cm | "
-                            f"Aci: {math.degrees(ir_reading.bearing_rad):+5.1f} deg | "
+                            f"[IR HOMING] Durum: {homing.state} | "
+                            f"Mesafe(est): {ir_reading.distance_m * 100:5.1f} cm | "
                             f"IR(L/R): {ir_reading.ir_left:.2f}/{ir_reading.ir_right:.2f} | "
-                            f"TCRT5000: {'AKTIF' if ir_reading.tcrt5000_triggered else '---'} | "
+                            f"LED(L/R): {int(ir_reading.sees_left_led)}/{int(ir_reading.sees_right_led)} | "
                             f"Komut(v/w): {desired_v:+.2f} m/s, {desired_turn:+.2f} rad/s"
                         )
             else:
