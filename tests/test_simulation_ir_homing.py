@@ -69,28 +69,50 @@ def run_single_pose(pose_str: str, steps: int = 2400) -> None:
     tail_rows = [r for r in rows if float(r["time"]) >= (steps * 0.01 - 2.5)]
     tail_vel = max(abs(float(r["velocity"])) for r in tail_rows)
     final_y = float(rows[-1]["position"])
+    final_x = float(rows[-1]["position_x"])
+    final_yaw_deg = abs(float(rows[-1]["yaw"])) * 180.0 / 3.141592653589793
     final_front_y = final_y + CONFIG.homing.receiver_forward_offset_m
-
-    # İstasyon dayanak tamponu ön yüzü Y = 1.453 m'dir.
-    # d <= 0.065 m (Y = 1.397 m) frenleme başlangıcı sonrası robot hız sönümleyerek
-    # şarj tamponu temas bölgesine (Y = 1.420 - 1.453 m) oturur.
-    print(
-        f"[{pose_str}] Son Ön Kenar Y: {final_front_y:.3f} m (Şarj Tampon Temas Bölgesi: 1.420 - 1.453 m) | "
-        f"Son 2.5s Azami Hız: {tail_vel:.4f} m/s"
+    max_front_y = max(float(r["position"]) + CONFIG.homing.receiver_forward_offset_m for r in rows)
+    max_abs_x_in_funnel = max(
+        (
+            abs(float(r["position_x"]))
+            for r in rows
+            if float(r["position"]) + CONFIG.homing.receiver_forward_offset_m >= 1.380
+        ),
+        default=0.0,
     )
-    assert 1.415 <= final_front_y <= 1.453, (
+
+    # İstasyon dayanak tamponu ön yüzü Y = 1.453 m, iç düz mavi kılavuz açıklığı +/- 81 mm
+    # (75 mm yarı-şasi genişliği çıkarıldığında yanal çarpışmasız koridor |X| <= 0.012 m).
+    print(
+        f"[{pose_str}] Son Ön Y: {final_front_y:.3f} m | Tepe Ön Y: {max_front_y:.3f} m (< 1.448 m) | "
+        f"Huni İçi Max |X|: {max_abs_x_in_funnel * 100:.2f} cm (< 1.40 cm) | "
+        f"Son |X|: {abs(final_x) * 100:.2f} cm | Son |Yaw|: {final_yaw_deg:.1f} deg | "
+        f"Son 2.5s Hız: {tail_vel:.4f} m/s"
+    )
+    assert 1.418 <= final_front_y <= 1.448, (
         f"Yanaşma duruş konumu şarj tamponu temas bölgesi dışında: {final_front_y:.3f} m"
+    )
+    assert max_front_y <= 1.448, (
+        f"İstasyon tamponuna çarpma tespit edildi! Tepe Ön Kenar Y: {max_front_y:.4f} m (Sınır: 1.448 m)"
+    )
+    assert max_abs_x_in_funnel <= 0.014, (
+        f"Mavi yan kılavuzlara çarpma tespit edildi! Huni içi Max |X|: {max_abs_x_in_funnel * 100:.2f} cm (Sınır: 1.40 cm)"
+    )
+    assert final_yaw_deg <= 6.0, (
+        f"Robot istasyonda çapraz kaldı! Son |Yaw|: {final_yaw_deg:.2f} deg (Sınır: 6.0 deg)"
     )
     assert tail_vel < 0.04, f"İstasyonda duruş hızı sönümlenmedi: {tail_vel:.4f} m/s"
 
 
 def run_homing_test() -> None:
-    # 1. Senaryo: Sol-yakın açılı yaklaşma (X = -10 cm, Y = 1.12 m, yaw = -12.6 deg)
+    # 1. Senaryo: Sol-yakın açılı yaklaşma (X = -10 cm, Y = 1.12 m, yaw = -12.6 deg) -> S-eğrisi
     run_single_pose("-0.10,1.12,-0.22", steps=2200)
-    # 2. Senaryo: Sağ sınır yaklaşması (30 cm koni içi sağ sınır: X = +14 cm, Y = 1.12 m, yaw = +16 deg)
+    # 2. Senaryo: Sağ sınır yaklaşması (X = +14 cm, Y = 1.12 m, yaw = +16 deg) -> S-eğrisi
     run_single_pose("0.14,1.12,0.28", steps=2600)
-    # 3. Senaryo: Yana/arkaya dönük başlangıç (yaw = +80 deg, IR görüş dışı) -> Olduğu yerde tarama (Scan) yapıp yanaşma
-    run_single_pose("0.0,1.15,1.40", steps=2600)
+    # 3. Senaryo: Yana/arkaya dönük ve yanal kaçık başlangıç (X = -12 cm, Y = 1.15 m, yaw = +80 deg)
+    # -> Olduğu yerde tarama (Scan) yapıp ardından S-eğrisi çizerek yanaşma
+    run_single_pose("-0.12,1.15,1.40", steps=2600)
     print("\n[BASARILI] Tüm 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma Testleri Tamamlandı!")
 
 

@@ -26,15 +26,15 @@ from controller import Keyboard, Supervisor
 
 # Proje kokunu ve venv site-packages'i sys.path'e ekle (Webots dahili Python korumasi)
 project_root = Path(__file__).resolve().parents[3]
-package_dir = project_root / "self_balancing_robot"
 venv_site = project_root / "venv" / "Lib" / "site-packages"
 
-for p in (str(project_root), str(package_dir), str(venv_site)):
+for p in (str(project_root), str(venv_site)):
     if p not in sys.path and Path(p).exists():
         sys.path.insert(0, p)
 
 from self_balancing_robot import (
     CONFIG,
+    DCMotorModel,
     IRHomingController,
     PIDController,
     SensorFusion,
@@ -87,6 +87,16 @@ def main() -> None:
     homing = IRHomingController(cfg)
     motor_model = controller.motor
 
+    domain_v_batt = float(os.environ.get("DOMAIN_V_BATTERY", str(cfg.motor.v_battery)))
+    domain_mass_scale = float(os.environ.get("DOMAIN_MASS_SCALE", "1.0"))
+    domain_pitch_offset_rad = math.radians(float(os.environ.get("DOMAIN_PITCH_OFFSET_DEG", "0.0")))
+    domain_encoder_ppr = float(os.environ.get("DOMAIN_ENCODER_PPR", "0.0"))
+    physical_motor = (
+        DCMotorModel(v_battery=domain_v_batt)
+        if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
+        else motor_model
+    )
+
     log_path = os.environ.get("PID_LOG_PATH")
     if not log_path:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -104,6 +114,7 @@ def main() -> None:
             "left_volts", "right_volts", "box_dropped", "rate",
             "omega", "torque", "accel_y", "accel_z",
             "slip_speed", "yaw_rate", "yaw_target", "position",
+            "position_x", "yaw", "cmd_target",
         ])
 
     keyboard = robot.getKeyboard()
@@ -128,7 +139,23 @@ def main() -> None:
     left_encoder.enable(timestep)
     right_encoder.enable(timestep)
 
+    tcrt5000 = robot.getDevice("tcrt5000")
+    if tcrt5000:
+        tcrt5000.enable(timestep)
+    tsop_left = robot.getDevice("tsop_left")
+    if tsop_left:
+        tsop_left.enable(timestep)
+    tsop_right = robot.getDevice("tsop_right")
+    if tsop_right:
+        tsop_right.enable(timestep)
+
     robot_node = robot.getSelf()
+    if abs(domain_mass_scale - 1.0) > 1e-6:
+        physics_field = robot_node.getField("physics")
+        physics_node = physics_field.getSFNode() if physics_field else None
+        mass_field = physics_node.getField("mass") if physics_node else None
+        if mass_field:
+            mass_field.setSFFloat(mass_field.getSFFloat() * domain_mass_scale)
     wheel_nodes = [robot.getFromDef("pid_left_wheel"), robot.getFromDef("pid_right_wheel")]
     init_trans = robot_node.getField("translation").getSFVec3f()
     init_rot = robot_node.getField("rotation").getSFRotation()
@@ -175,6 +202,8 @@ def main() -> None:
 
     last_left_pos = 0.0
     last_right_pos = 0.0
+    prev_raw_vel = 0.0
+    linear_accel_est = 0.0
     first_step = True
     step_count = 0
     sim_time = 0.0
@@ -206,16 +235,31 @@ def main() -> None:
 
             gyro_vals = gyro.getValues()
             accel_vals = accel.getValues()
+            raw_ay = accel_vals[1]
+            raw_az = accel_vals[2]
+            if abs(domain_pitch_offset_rad) > 1e-9:
+                c_off = math.cos(domain_pitch_offset_rad)
+                s_off = math.sin(domain_pitch_offset_rad)
+                raw_ay, raw_az = (
+                    raw_ay * c_off + raw_az * s_off,
+                    -raw_ay * s_off + raw_az * c_off,
+                )
             # Yapay sensör gürültüsü yalnız simülasyon adaptöründe üretilir; filtre saf örnek alır.
             gyro_x = gyro_vals[0] + random.gauss(0.0, cfg.fusion.gyro_noise_std)
-            accel_y = accel_vals[1] + random.gauss(0.0, cfg.fusion.accel_noise_std)
-            accel_z = accel_vals[2] + random.gauss(0.0, cfg.fusion.accel_noise_std)
+            accel_y = raw_ay + random.gauss(0.0, cfg.fusion.accel_noise_std)
+            accel_z = raw_az + random.gauss(0.0, cfg.fusion.accel_noise_std)
             left_pos = left_encoder.getValue()
             right_pos = right_encoder.getValue()
+            if domain_encoder_ppr > 0.0:
+                tick_rad = (2.0 * math.pi) / domain_encoder_ppr
+                left_pos = round(left_pos / tick_rad) * tick_rad
+                right_pos = round(right_pos / tick_rad) * tick_rad
 
             if first_step:
                 last_left_pos = left_pos
                 last_right_pos = right_pos
+                prev_raw_vel = 0.0
+                linear_accel_est = 0.0
                 fusion.update(gyro_x, accel_y, accel_z, dt)
                 first_step = False
                 continue
@@ -226,12 +270,20 @@ def main() -> None:
             last_left_pos = left_pos
             last_right_pos = right_pos
 
+            # Tekerlek odometrisinden filtrelenmiş doğrusal ivme kestirimi
+            raw_wheel_vel = -0.5 * (omega_left + omega_right) * cfg.mechanics.wheel_radius
+            raw_linear_accel = (raw_wheel_vel - prev_raw_vel) / dt
+            prev_raw_vel = raw_wheel_vel
+            linear_accel_est = 0.80 * linear_accel_est + 0.20 * raw_linear_accel
+
             # Gerçek ve kestirim eğim açıları
             imu_rpy = imu.getRollPitchYaw()
             true_pitch_rad = imu_rpy[0]
             true_pitch_deg = math.degrees(true_pitch_rad)
 
-            pitch_angle, filtered_rate = fusion.update(gyro_x, accel_y, accel_z, dt)
+            pitch_angle, filtered_rate = fusion.update(
+                gyro_x, accel_y, accel_z, dt, linear_accel_y=linear_accel_est
+            )
             pitch_deg = math.degrees(pitch_angle)
             pitch_rate_dps = math.degrees(filtered_rate)
 
@@ -316,13 +368,22 @@ def main() -> None:
 
             # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C)
             if homing.active and dock_node is not None:
+                homing.update_odometry(filtered_vel, gyro_vals[2], dt)
                 rob_pos = robot_node.getPosition()
                 dock_pos = dock_node.getPosition()
                 beacon_xy = (dock_pos[0], dock_pos[1] + 0.012)
-                ir_reading = homing.read_receivers(
+                tcrt_val = tcrt5000.getValue() if tcrt5000 else None
+                fallback_reading = homing.read_receivers(
                     robot_xy=(rob_pos[0], rob_pos[1]),
                     robot_yaw_rad=imu_rpy[2],
                     beacon_xy=beacon_xy,
+                    tcrt5000_raw=tcrt_val,
+                )
+                ir_reading = homing.observe_webots_receivers(
+                    tsop_left,
+                    tsop_right,
+                    tcrt5000_raw=tcrt_val,
+                    fallback_reading=fallback_reading,
                 )
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
                 set_status_led("DOCKED" if is_docked else "HOMING")
@@ -372,11 +433,13 @@ def main() -> None:
                 homing.stop()
                 target_velocity = 0.0
                 turn_command = 0.0
+                prev_raw_vel = 0.0
+                linear_accel_est = 0.0
                 box_dropped = False
                 continue
 
-            # Devrilme emniyet kesicisi
-            if abs(true_pitch_deg) > cfg.mechanics.fall_limit_deg:
+            # Devrilme emniyet kesicisi (gerçek ve kestirim açıların ikisi de denetlenir)
+            if max(abs(true_pitch_deg), abs(pitch_deg)) > cfg.mechanics.fall_limit_deg:
                 left_motor.setTorque(0.0)
                 right_motor.setTorque(0.0)
                 print(f"[EMNIYET] Robot devrildi! Egim: {true_pitch_deg:.1f} deg. Tork sifirlandi.")
@@ -385,23 +448,33 @@ def main() -> None:
                     break
                 continue
 
-            vel_alpha = cfg.control.cmd_vel_alpha
-            turn_alpha = cfg.control.cmd_turn_alpha
-            target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
-            turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
+            if homing.active and homing.docked:
+                target_velocity = 0.0
+                turn_command = 0.0
+            else:
+                vel_alpha = cfg.control.cmd_vel_alpha
+                turn_alpha = cfg.control.cmd_turn_alpha
+                target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
+                turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
 
             # Kontrolcü Gerilim / PWM Hesaplaması
             _, _, pwm_left, pwm_right = controller.compute(
-                pitch_angle, filtered_rate, target_velocity, desired_v, turn_command, dt
+                pitch_angle,
+                filtered_rate,
+                target_velocity,
+                desired_v,
+                turn_command,
+                dt,
+                v_battery_meas=domain_v_batt,
             )
 
-            # Sürücüye gönderilen nicemlenmiş 8-bit PWM karşılığı gerilim
-            v_left = motor_model.pwm_to_voltage(pwm_left)
-            v_right = motor_model.pwm_to_voltage(pwm_right)
+            # Sürücüye gönderilen nicemlenmiş 8-bit PWM karşılığı fiziksel motor gerilimi
+            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=domain_v_batt)
+            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=domain_v_batt)
 
             # DC Motor Fizik Modeli: Gerilim ve açısal hızdan tekerlek torku üretimi
-            tau_left, i_left = motor_model.compute_torque(v_left, omega_left)
-            tau_right, _ = motor_model.compute_torque(v_right, omega_right)
+            tau_left, i_left = physical_motor.compute_torque(v_left, omega_left)
+            tau_right, _ = physical_motor.compute_torque(v_right, omega_right)
 
             # Harici bozucu dürtme kuvveti
             if push_remaining_steps > 0:
@@ -449,12 +522,13 @@ def main() -> None:
                 yaw_target = (
                     -2.0 * cfg.mechanics.wheel_radius / cfg.mechanics.track_width * turn_command
                 )
+                rob_pos_eval = robot_node.getPosition()
                 evaluation_writer.writerow([
                     step_count,
                     sim_time,
                     true_pitch_deg,
                     forward_velocity,
-                    desired_v,
+                    target_velocity,
                     v_left,
                     v_right,
                     int(box_dropped),
@@ -466,7 +540,10 @@ def main() -> None:
                     slip_speed,
                     velocity[5],
                     yaw_target,
-                    robot_node.getPosition()[1],
+                    rob_pos_eval[1],
+                    rob_pos_eval[0],
+                    imu_rpy[2],
+                    desired_v,
                 ])
 
             # Konsol bilgilendirmesi (200 ms periyotla)

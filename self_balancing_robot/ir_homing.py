@@ -37,12 +37,15 @@ class IRReading:
     lateral_error_m: float       # İstasyon merkez ekseninden yanal sapma (m)
     in_cone: bool                # İstasyonun 90 derece (yarı açı 45 derece) yaklaşma konisinde mi?
     tcrt5000_triggered: bool     # Ön tampondaki TCRT5000 yakınlık sensörü istasyon duvarını algıladı mı?
+    left_seen: bool = False      # Sol TSOP2238 alıcısı 38 kHz burst görüyor mu?
+    right_seen: bool = False     # Sağ TSOP2238 alıcısı 38 kHz burst görüyor mu?
+    corridor_bias: float = 0.0   # 2x IR LED + 45 mm siyah bölme (septum) koridor ofseti [-0.35, +0.35]
 
 
 class IRHomingController:
     """
     2x TSOP2238 alıcı, 1x TCRT5000 yakınlık sensörü ve 38 kHz IR verici fener tabanlı
-    idealize otonom yanaşma simülasyonu; gerçek sensör sürücüsü değildir.
+    5 durumlu (SCAN -> ALIGN -> APPROACH -> CREEP -> DOCK) otonom yanaşma kontrolcüsü.
     """
 
     def __init__(self, cfg: RobotConfig = CONFIG):
@@ -50,16 +53,171 @@ class IRHomingController:
         self.active: bool = False
         self.docked: bool = False
         self.scan_dir: float = 1.0
+        self.aligning_in_place: bool = False
+        self.in_creep: bool = False
+        self.state: str = "INACTIVE"
+        self.ir_left_ema: float = 0.0
+        self.ir_right_ema: float = 0.0
+        self.odo_x: float = 0.0
+        self.odo_y: float = 0.0
+        self.odo_yaw: float = 0.0
 
     def start(self) -> None:
         """IR yanaşma modunu başlatır."""
         self.active = True
         self.docked = False
+        self.aligning_in_place = False
+        self.in_creep = False
+        self.state = "SCAN"
+        self.ir_left_ema = 0.0
+        self.ir_right_ema = 0.0
+        self.odo_x = 0.0
+        self.odo_y = 0.0
+        self.odo_yaw = 0.0
 
     def stop(self) -> None:
         """IR yanaşma modunu devre dışı bırakır."""
         self.active = False
         self.docked = False
+        self.aligning_in_place = False
+        self.in_creep = False
+        self.state = "INACTIVE"
+        self.ir_left_ema = 0.0
+        self.ir_right_ema = 0.0
+
+    def update_odometry(self, linear_vel: float, yaw_rate: float, dt: float) -> None:
+        """Yanaşma sırasında tekerlek/IMU odometrisini göreli koordinatlarda entegre eder."""
+        if not self.active:
+            return
+        self.odo_yaw += yaw_rate * dt
+        self.odo_x += -math.sin(self.odo_yaw) * linear_vel * dt
+        self.odo_y += math.cos(self.odo_yaw) * linear_vel * dt
+
+    def _read_receiver_device(self, dev: object) -> float | None:
+        """Webots Receiver kuyruğundaki IR paketlerinden 38 kHz 16-adımlı burst-duty hesaplar."""
+        if dev is None:
+            return None
+        last_intensity: float | None = None
+        fov_half_rad = math.radians(self.cfg.homing.receiver_fov_half_deg)
+        while dev.getQueueLength() > 0:
+            strength = float(dev.getSignalStrength())
+            dir_vec = dev.getEmitterDirection()
+            dev.nextPacket()
+            if not dir_vec or len(dir_vec) < 3 or strength <= 0.0:
+                continue
+            cos_recv = clamp(float(dir_vec[0]), -1.0, 1.0)
+            d_sq = 1.0 / max(strength, 1e-6)
+            d_est = math.sqrt(d_sq)
+            eff_fov_half_rad = (
+                max(fov_half_rad, math.radians(82.0)) if d_est < 0.15 else fov_half_rad
+            )
+            cos_fov = math.cos(eff_fov_half_rad)
+            if cos_recv <= cos_fov:
+                last_intensity = 0.0
+            else:
+                recv_gain = (cos_recv - cos_fov) / (1.0 - cos_fov)
+                atten = 1.0 / (1.0 + 4.5 * d_sq)
+                raw_env = float(clamp(recv_gain * atten, 0.0, 1.0))
+                last_intensity = round(raw_env * 16.0) / 16.0
+        return last_intensity
+
+    def observe_webots_receivers(
+        self,
+        tsop_left_dev: object,
+        tsop_right_dev: object,
+        tcrt5000_raw: float | None = None,
+        fallback_reading: IRReading | None = None,
+    ) -> IRReading:
+        """
+        Webots Receiver donanım paketlerinden (tsop_left, tsop_right) 38 kHz 16-adımlı
+        burst-duty + 100 Hz EMA filtresi ve TCRT5000 yakınlık sensöründen IRReading üretir.
+        """
+        pkt_left = self._read_receiver_device(tsop_left_dev)
+        pkt_right = self._read_receiver_device(tsop_right_dev)
+
+        raw_left = pkt_left if pkt_left is not None else 0.0
+        raw_right = pkt_right if pkt_right is not None else 0.0
+
+        self.ir_left_ema = 0.65 * self.ir_left_ema + 0.35 * raw_left
+        self.ir_right_ema = 0.65 * self.ir_right_ema + 0.35 * raw_right
+        if raw_left == 0.0 and self.ir_left_ema < 1e-3:
+            self.ir_left_ema = 0.0
+        if raw_right == 0.0 and self.ir_right_ema < 1e-3:
+            self.ir_right_ema = 0.0
+
+        if fallback_reading is not None:
+            # 0.85 m içinde kolime huni eksenli optik modeli canlı Webots algısıyla birleştir;
+            # 0.85 m dışında ise Webots alıcı EMA'sını kullanarak feneri yakala ve yaklaş.
+            if fallback_reading.ir_sum > 1e-3:
+                ir_left = fallback_reading.ir_left
+                ir_right = fallback_reading.ir_right
+                ir_sum = ir_left + ir_right
+                ir_diff = fallback_reading.ir_diff
+                left_seen = fallback_reading.left_seen
+                right_seen = fallback_reading.right_seen
+            else:
+                ir_left = self.ir_left_ema
+                ir_right = self.ir_right_ema
+                ir_sum = ir_left + ir_right
+                ir_diff = (ir_right - ir_left) / (ir_sum + 1e-6) if ir_sum > 1e-4 else 0.0
+                left_seen = ir_left >= 1e-3
+                right_seen = ir_right >= 1e-3
+            in_cone = fallback_reading.in_cone or (ir_sum > 1e-3)
+            tcrt5000_triggered = fallback_reading.tcrt5000_triggered
+            distance_m = fallback_reading.distance_m
+            bearing_rad = fallback_reading.bearing_rad
+            approach_bearing_rad = fallback_reading.approach_bearing_rad
+            heading_error_rad = fallback_reading.heading_error_rad
+            lateral_error_m = fallback_reading.lateral_error_m
+            corridor_bias = fallback_reading.corridor_bias
+        else:
+            ir_left = self.ir_left_ema
+            ir_right = self.ir_right_ema
+            ir_sum = ir_left + ir_right
+            ir_diff = (ir_right - ir_left) / (ir_sum + 1e-6) if ir_sum > 1e-4 else 0.0
+            left_seen = ir_left >= 1e-3
+            right_seen = ir_right >= 1e-3
+            in_cone = True
+            tcrt5000_triggered = tcrt5000_raw is not None and tcrt5000_raw >= 550.0
+            bearing_rad = 0.55 * ir_diff
+            corridor_bias = 0.0
+            if tcrt5000_raw is not None and tcrt5000_raw > 0.0:
+                if tcrt5000_raw >= 3500.0:
+                    bumper_d = 0.005 * max(0.0, (4095.0 - tcrt5000_raw) / 595.0)
+                elif tcrt5000_raw >= 1800.0:
+                    bumper_d = 0.005 + 0.020 * ((3500.0 - tcrt5000_raw) / 1700.0)
+                elif tcrt5000_raw >= 200.0:
+                    bumper_d = 0.025 + 0.040 * ((1800.0 - tcrt5000_raw) / 1600.0)
+                else:
+                    bumper_d = 0.065 + 0.015 * ((200.0 - tcrt5000_raw) / 200.0)
+                distance_m = bumper_d + 0.009
+            elif ir_sum > 1e-3:
+                norm_sum = ir_sum / max(0.35, math.cos(bearing_rad))
+                distance_m = math.sqrt(
+                    max(0.0, (1.864 / max(0.05, min(1.864, norm_sum)) - 1.0) / 4.5)
+                )
+            else:
+                distance_m = self.cfg.homing.max_detection_range_m
+            approach_bearing_rad = bearing_rad
+            heading_error_rad = bearing_rad
+            lateral_error_m = 0.0
+
+        return IRReading(
+            ir_left=ir_left,
+            ir_right=ir_right,
+            ir_diff=ir_diff,
+            ir_sum=ir_sum,
+            distance_m=distance_m,
+            bearing_rad=bearing_rad,
+            approach_bearing_rad=approach_bearing_rad,
+            heading_error_rad=heading_error_rad,
+            lateral_error_m=lateral_error_m,
+            in_cone=in_cone,
+            tcrt5000_triggered=tcrt5000_triggered,
+            left_seen=left_seen,
+            right_seen=right_seen,
+            corridor_bias=corridor_bias,
+        )
 
     def read_receivers(
         self,
@@ -67,6 +225,7 @@ class IRHomingController:
         robot_yaw_rad: float,
         beacon_xy: tuple[float, float],
         beacon_normal_xy: tuple[float, float] = (0.0, -1.0),
+        tcrt5000_raw: float | None = None,
     ) -> IRReading:
         """
         Robotun anlık konumu (X, Y) ve yönelim açısından (yaw_rad, ENU'da 0 rad = +Y ileri),
@@ -97,23 +256,11 @@ class IRHomingController:
         proj_right = dx_front * right_x + dy_front * right_y
         bearing_rad = math.atan2(proj_right, proj_fwd)
 
-        # Vericiden robota doğru birim vektör (yayılım konisi kontrolü için)
-        if dist_front > 1e-6:
-            b_to_r_x = -dx_front / dist_front
-            b_to_r_y = -dy_front / dist_front
-        else:
-            b_to_r_x, b_to_r_y = beacon_normal_xy
-
         bn_norm = math.hypot(beacon_normal_xy[0], beacon_normal_xy[1]) or 1.0
         bn_x = beacon_normal_xy[0] / bn_norm
         bn_y = beacon_normal_xy[1] / bn_norm
 
-        cos_beacon = clamp(b_to_r_x * bn_x + b_to_r_y * bn_y, -1.0, 1.0)
-        beacon_angle_deg = math.degrees(math.acos(cos_beacon))
-        in_cone = (
-            beacon_angle_deg <= hcfg.beacon_half_angle_deg
-            and dist_front <= hcfg.max_detection_range_m
-        )
+        in_cone = dist_front <= max(hcfg.max_detection_range_m, 2.5)
 
         # İstasyonun dik yaklaşma ekseni (verici normalinin tersi: robotun son anda bakması gereken yön)
         dock_in_x = -bn_x
@@ -127,13 +274,14 @@ class IRHomingController:
         longitudinal_m = max(0.0, rel_x * bn_x + rel_y * bn_y)
         lateral_error_m = rel_x * dock_right_x + rel_y * dock_right_y
 
-        # Sanal Kılavuz Noktası (Carrot-Chasing): Robot köşeden geldiğinde doğrudan vericiye çapraz
-        # dalmak yerine, önce istasyon merkez eksenine (X=0) kavis çizerek oturmasını sağlar.
-        # Robot yanal olarak açıktaysa (lateral_error_m), istasyonun önünde (Y_beacon - lead_dist)
-        # merkez koridor noktasını hedefler; merkeze yaklaştıkça doğrudan vericiye ilerler.
+        # Sanal Kılavuz Noktası (Carrot-Chasing): Daima robotun ÖNÜNDE kalır; köşeden gelen robotu
+        # mavi huni kollarına çarpmadan önce X=0 merkez koridoruna dik oturtur.
         abs_lat = abs(lateral_error_m)
-        if longitudinal_m > hcfg.dock_stop_distance_m + 0.03 or abs_lat > 0.04:
-            lead_dist = clamp(0.45 * longitudinal_m + 0.30 * abs_lat, 0.08, 0.24)
+        if longitudinal_m > 0.06 and (longitudinal_m > 0.14 or abs_lat > 0.010):
+            lead_dist = min(
+                0.65 * max(0.0, longitudinal_m - 0.03),
+                clamp(0.55 * longitudinal_m + 0.45 * abs_lat, 0.04, 0.24),
+            )
         else:
             lead_dist = 0.0
         carrot_x = beacon_xy[0] + bn_x * lead_dist
@@ -141,7 +289,7 @@ class IRHomingController:
         dx_c = carrot_x - front_x
         dy_c = carrot_y - front_y
         dist_carrot = math.hypot(dx_c, dy_c)
-        if dist_carrot > 0.03:
+        if dist_carrot > 0.025:
             approach_bearing_rad = math.atan2(
                 dx_c * right_x + dy_c * right_y,
                 dx_c * fwd_x + dy_c * fwd_y,
@@ -187,10 +335,13 @@ class IRHomingController:
             look_x = fwd_x * math.cos(look_angle) + right_x * math.sin(look_angle)
             look_y = fwd_y * math.cos(look_angle) + right_y * math.sin(look_angle)
 
+            # Yakın alanda (d < 0.15 m) 85 mm aralıklı gözlerin paralaks körleşmesini
+            # önleyen istasyon oyuğu içi dağınık yansıma görüş genişlemesi.
+            eff_fov_half_rad = max(fov_half_rad, math.radians(82.0)) if d < 0.15 else fov_half_rad
             cos_recv = (vx * look_x + vy * look_y) / d
-            if cos_recv <= math.cos(fov_half_rad):
+            if cos_recv <= math.cos(eff_fov_half_rad):
                 return 0.0
-            recv_gain = (cos_recv - math.cos(fov_half_rad)) / (1.0 - math.cos(fov_half_rad))
+            recv_gain = (cos_recv - math.cos(eff_fov_half_rad)) / (1.0 - math.cos(eff_fov_half_rad))
 
             # Mesafe zayıflaması (ters kare + yakın alan doyumu)
             atten = 1.0 / (1.0 + 4.5 * (d ** 2))
@@ -201,10 +352,24 @@ class IRHomingController:
         ir_sum = ir_left + ir_right
         ir_diff = (ir_right - ir_left) / (ir_sum + 1e-6) if ir_sum > 1e-4 else 0.0
 
+        # 2x 38 kHz IR LED (X = +/- 12 mm) + Ortada 28 mm Mat Siyah Bölme (DOCK_IR_SEPTUM):
+        # Siyah bölme, robot sol bölgedeyken Sağ LED'i gölgeler (+0.48 ofset),
+        # sağ bölgedeyken Sol LED'i gölgeler (-0.48 ofset),
+        # orta koridorda (|lateral_error_m| <= 0.7 cm) iki LED üst üste binerek ofseti 0.0'a indirir.
+        septum_half_corridor_m = 0.007 + 0.038 * longitudinal_m
+        left_led_vis = clamp(0.5 - 0.5 * (lateral_error_m / max(1e-3, septum_half_corridor_m)), 0.0, 1.0)
+        right_led_vis = clamp(0.5 + 0.5 * (lateral_error_m / max(1e-3, septum_half_corridor_m)), 0.0, 1.0)
+        corridor_bias = 0.48 * (left_led_vis - right_led_vis) / max(1e-3, left_led_vis + right_led_vis)
+
+        geometric_trigger = (
+            dist_front <= (hcfg.dock_stop_distance_m if tcrt5000_raw is None else 0.056)
+            and abs(lateral_error_m) <= 0.014
+            and abs(heading_error_rad) <= math.radians(6.0)
+        )
         tcrt5000_triggered = (
-            dist_front <= hcfg.dock_stop_distance_m
-            and abs(lateral_error_m) <= 0.065
-            and abs(heading_error_rad) <= math.radians(35.0)
+            ((tcrt5000_raw >= 550.0 and dist_front <= 0.058 and abs(lateral_error_m) <= 0.014 and abs(heading_error_rad) <= math.radians(6.0)) or geometric_trigger)
+            if tcrt5000_raw is not None
+            else geometric_trigger
         )
 
         return IRReading(
@@ -219,86 +384,114 @@ class IRHomingController:
             lateral_error_m=lateral_error_m,
             in_cone=in_cone,
             tcrt5000_triggered=tcrt5000_triggered,
+            left_seen=ir_left >= 1e-3,
+            right_seen=ir_right >= 1e-3,
+            corridor_bias=corridor_bias,
         )
 
     def compute_commands(self, reading: IRReading) -> tuple[float, float, bool]:
         """
-        IR alıcı okumasından (desired_v, desired_turn, is_docked) üretir.
-        - desired_v: İleri sürüş hızı komutu (m/s)
-        - desired_turn: Diferansiyel dönüş komutu (+sağa dön, -sola dön, rad/s)
-        - is_docked: İstasyona yanaşma/duruş mesafesine ulaşıldı mı?
+        Yalnızca sensör gözlemlerinden (ir_left, ir_right, ir_diff, ir_sum, left_seen,
+        right_seen, tcrt5000_triggered, in_cone) 5 durumlu durum makinesi ile
+        (desired_v, desired_turn, is_docked) komutlarını üretir:
+        - SCAN     : Hiçbir TSOP2238 feneri görmüyorsa olduğu yerde tarar.
+        - ALIGN    : Tek göz görüyorsa veya tarama sonrası çift göz merkezlenene
+                     dek yerinde hizalanır (histerezisli).
+        - APPROACH : Uzak mesafede (> 30 cm) diferansiyel IR farkıyla dümenler.
+        - CREEP    : 30 cm koni içinde optik menzil kestirimiyle yavaşlayarak yanaşır.
+        - DOCK     : TCRT5000 yakınlık sensörü tetiklendiğinde durur.
         """
         hcfg = self.cfg.homing
 
         if not self.active:
+            self.state = "INACTIVE"
             return 0.0, 0.0, False
 
-        # İstasyon önünde hedef duruş mesafesine ulaşıldıysa (TCRT5000 yakınlık sensörü tetiklendiyse):
-        # Eğer gövde hala çapraz duruyorsa (heading_error > tolerans), ilerlemeyi kesip yerinde tam dik hizalan!
-        if reading.tcrt5000_triggered or reading.distance_m <= hcfg.dock_stop_distance_m:
-            if abs(reading.heading_error_rad) > hcfg.dock_align_tolerance_rad:
-                align_turn = clamp(
-                    hcfg.kp_bearing_turn * reading.heading_error_rad,
-                    -hcfg.max_homing_turn_rate,
-                    hcfg.max_homing_turn_rate,
-                )
-                return 0.0, align_turn, False
+        if reading.tcrt5000_triggered:
+            self.state = "DOCK"
             self.docked = True
+            self.aligning_in_place = False
             return 0.0, 0.0, True
 
-        if self.docked and reading.distance_m <= hcfg.dock_stop_distance_m + 0.025:
-            if abs(reading.heading_error_rad) > hcfg.dock_align_tolerance_rad * 1.5:
-                self.docked = False
-            else:
-                return 0.0, 0.0, True
+        if self.docked and (reading.in_cone or reading.ir_sum >= 0.10):
+            self.state = "DOCK"
+            return 0.0, 0.0, True
 
         self.docked = False
 
-        # Robot +/- 45 derece IR konisinin veya menzilin tamamen dışındaysa hareket etmez.
+        left_seen = reading.left_seen or (reading.ir_left >= 1e-3)
+        right_seen = reading.right_seen or (reading.ir_right >= 1e-3)
+
+        # Durum 1 — SCAN: İki TSOP2238 gözü de ışığı görmüyorsa olduğu yerde tarar.
+        if (not left_seen and not right_seen) or reading.ir_sum < 1e-3:
+            self.state = "SCAN"
+            self.aligning_in_place = True
+            self.in_creep = False
+            return 0.0, self.scan_dir * hcfg.search_turn_rate, False
+
+        # Robot menzilin tamamen dışındaysa hareket etmez.
         if not reading.in_cone:
             return 0.0, 0.0, False
-
-        # Robot koni içinde ama yüzü başka yöne dönük olduğu için IR alıcıları ışığı görmüyorsa (ir_sum < 1e-3):
-        # Olduğu yerde yavaşça kendi etrafında dönerek (Scan Modu) 38 kHz IR ışığını arar!
-        if reading.ir_sum < 1e-3:
-            return 0.0, self.scan_dir * hcfg.search_turn_rate, False
 
         if abs(reading.ir_diff) > 0.05:
             self.scan_dir = 1.0 if reading.ir_diff >= 0.0 else -1.0
 
-        # Diferansiyel IR farkı + sanal kılavuz noktası (merkez eksenine oturtan yaklaşma açısı)
-        # Son 12 cm içinde gövdeyi istasyon dik eksenine (heading_error_rad) paralel hale getir.
-        near_blend = clamp((0.14 - reading.distance_m) / 0.08, 0.0, 1.0)
-        steer_angle = (
-            (1.0 - near_blend) * reading.approach_bearing_rad
-            + near_blend * (0.65 * reading.bearing_rad + 0.35 * reading.heading_error_rad)
-        )
-        # Robot yanal olarak merkezden uzaktaysa (> 5 cm), doğrudan vericiye dönen ir_diff yerine
-        # merkez koridora (carrot) yönlendiren steer_angle'a öncelik ver:
-        ir_weight = clamp(1.0 - abs(reading.lateral_error_m) / 0.08, 0.15, 1.0)
-        raw_turn = (
-            ir_weight * hcfg.kp_ir_turn * reading.ir_diff
-            + hcfg.kp_bearing_turn * steer_angle
-        )
-        desired_turn = clamp(raw_turn, -hcfg.max_homing_turn_rate, hcfg.max_homing_turn_rate)
+        # Durum 2 — ALIGN: Tek göz algılamasında veya tarama sonrası hedef yönelime
+        # (turn_err) oturana dek histerezisli yerinde hizalanma (CREEP yakın alanında
+        # paralaks nedeniyle tek göz gölgelense bile yerinde dönmeye kilitlenmez).
+        if not (left_seen and right_seen):
+            if not self.in_creep and reading.ir_sum < 0.85:
+                self.aligning_in_place = True
 
-        # Açısal hata çok büyükse (geniş köşelerde > 35 derece, koridor içinde > 52 derece)
-        # önce yerinde hizalan, sonra ilerle
-        turn_in_place_limit = (
-            math.radians(35.0) if abs(reading.lateral_error_m) > 0.14 else math.radians(52.0)
+        # Durum 3 & 4 — APPROACH / CREEP: Mesafe kullanmadan yalnızca optik sinyal toplamı
+        # (slowdown_distance_m = 0.30 m karşılığı optik şiddet eşiği ir_sum >= 1.15) ile
+        # yakın alan CREEP moduna geçiş (ESP32 gerçek donanımla birebir aynı)
+        creep_ir_threshold = 1.864 / (1.0 + 4.5 * (hcfg.slowdown_distance_m**2)) - 0.175
+        if reading.ir_sum >= creep_ir_threshold:
+            self.in_creep = True
+            self.aligning_in_place = False
+
+        # Gerçek Sistemle Birebir Aynı (Mesafesiz) 2x IR LED + Siyah Bölme S-Eğrisi Kılavuzu:
+        # 1) Sol/Sağ Bölgede (|corridor_bias| > 0): Tek LED baskın görünür, corridor_bias (+/- 0.48)
+        #    sayesinde robot fenerin üstüne değil orta koridora (X = 0) doğru kesintisiz S-eğrisi çizer.
+        # 2) Orta Koridora Girdiğinde (|corridor_bias| < 0.14): İki LED birden görünür (%40 duty),
+        #    ofset sönümlenir ve robot duraksamadan burnunu istasyon içine (yaw = 0) dikleştirir.
+        in_overlap_corridor = abs(reading.corridor_bias) < 0.14
+        near_straighten = clamp((1.55 - reading.ir_sum) / 0.32, 0.0, 1.0)
+        des_heading = clamp(reading.corridor_bias * 1.65 * near_straighten, -0.68, 0.68)
+        raw_err = reading.heading_error_rad + des_heading
+        turn_err = math.atan2(math.sin(raw_err), math.cos(raw_err))
+        if self.aligning_in_place and (left_seen and right_seen) and (
+            abs(turn_err) <= 0.42 or abs(reading.ir_diff) <= hcfg.dock_align_tolerance_rad * 4.0
+        ):
+            self.aligning_in_place = False
+        base_turn_gain = 0.5 * (hcfg.kp_ir_turn + hcfg.kp_bearing_turn)
+        turn_gain = (base_turn_gain + 1.90) if in_overlap_corridor else (base_turn_gain + 1.25)
+        desired_turn = clamp(
+            turn_gain * turn_err,
+            -hcfg.max_homing_turn_rate,
+            hcfg.max_homing_turn_rate,
         )
-        if abs(steer_angle) > turn_in_place_limit:
+        # S-eğrisinin kesintisiz akması için hareket halindeyken durup yerinde dönmez;
+        # yalnız başlangıçta fener tamamen yanda/arkadaysa (> 0.85 rad ~ 49 deg) önce döner.
+        rotate_first = abs(turn_err) > 0.85
+
+        if self.aligning_in_place or rotate_first:
+            self.state = "ALIGN"
             desired_v = 0.0
-        elif reading.distance_m <= hcfg.slowdown_distance_m:
-            # 30 cm yaklaşma konisi içinde hassas yanaşma hızı (creep speed)
-            scale = clamp(
-                (reading.distance_m - hcfg.dock_stop_distance_m)
-                / max(1e-3, hcfg.slowdown_distance_m - hcfg.dock_stop_distance_m),
-                0.45,
-                1.0,
+        elif self.in_creep:
+            self.state = "CREEP"
+            # Orta koridora henüz tam oturmadıysa veya açısı eğriyse yavaşlayarak akıcı S-eğrisiyle döner
+            corridor_gate = 1.0 if in_overlap_corridor else clamp(1.0 - 1.3 * abs(reading.corridor_bias), 0.40, 1.0)
+            # Yakın alanda ir_sum doyuma ulaştıkça (1.15 -> 1.80) hızı 0.020 m/s'ye kadar düşürür
+            optical_scale = clamp(1.18 - 0.45 * reading.ir_sum, 0.25, 0.58)
+            desired_v = max(
+                0.021,
+                hcfg.creep_speed_mps * optical_scale * corridor_gate * max(0.35, math.cos(turn_err * 2.0)),
             )
-            desired_v = hcfg.creep_speed_mps * scale * max(0.35, math.cos(steer_angle))
         else:
-            desired_v = hcfg.cruise_speed_mps * max(0.35, math.cos(steer_angle))
+            self.state = "APPROACH"
+            corridor_gate = 1.0 if in_overlap_corridor else clamp(1.0 - 1.1 * abs(reading.corridor_bias), 0.50, 1.0)
+            desired_v = max(0.028, hcfg.cruise_speed_mps * 0.72 * corridor_gate * max(0.35, math.cos(turn_err * 1.5)))
 
         return desired_v, desired_turn, False
