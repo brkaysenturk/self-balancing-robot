@@ -97,113 +97,108 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
         "turns": (2200, "200:A,700:SPACE,1000:D,1500:SPACE", ""),
     }
 
-    old_scenarios = simulation.SCENARIOS
-    simulation.SCENARIOS = scenarios
-    try:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            out = Path(tmp_dir) / "webots_plots"
-            runner = simulation.Runner(out, webots_exe, 1295)
-            cost, metrics = runner.evaluate(params, "nominal", [42])
-            if cost >= 1e6:
-                raise RuntimeError(f"Webots senaryo kosusu basarisiz: {metrics}")
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        out = Path(tmp_dir) / "webots_plots"
+        runner = simulation.Runner(out, webots_exe, 1295)
+        cost, metrics = runner.evaluate(params, "nominal", [42], scenarios=scenarios)
+        if cost >= 1e6:
+            raise RuntimeError(f"Webots senaryo kosusu basarisiz: {metrics}")
 
-            traces: dict[str, dict[str, dict[str, np.ndarray]]] = {}
-            for name in scenarios:
-                run_dir = out / "nominal" / f"seed_42_{name}"
-                traces[name] = {
-                    "eval": load_csv_columns(run_dir / "evaluation.csv"),
-                    "telem": load_csv_columns(run_dir / "telemetry.csv"),
-                }
+        traces: dict[str, dict[str, dict[str, np.ndarray]]] = {}
+        for name in scenarios:
+            run_dir = out / "nominal" / f"seed_42_{name}"
+            traces[name] = {
+                "eval": load_csv_columns(run_dir / "evaluation.csv"),
+                "telem": load_csv_columns(run_dir / "telemetry.csv"),
+            }
 
-            def _run_custom_webots(
-                tag: str,
-                port: int,
-                steps: int,
-                extra_env: dict[str, str],
-            ) -> dict[str, dict[str, np.ndarray]]:
-                run_dir = out / "nominal" / tag
-                run_dir.mkdir(parents=True, exist_ok=True)
-                env = os.environ.copy()
-                env.update(
-                    PYTHONUTF8="1",
-                    PID_RANDOM_SEED="42",
-                    PID_LOG_PATH=str(run_dir / "telemetry.csv"),
-                    PID_EVALUATION_PATH=str(run_dir / "evaluation.csv"),
-                    WEBOTS_TEST_STEPS=str(steps),
-                )
-                env.pop("TEST_INIT_POSE", None)
-                env.pop("TEST_DRIVE_COMMANDS", None)
-                env.pop("TEST_PUSH_COMMANDS", None)
-                env.pop("DOMAIN_V_BATTERY", None)
-                env.pop("DOMAIN_MASS_SCALE", None)
-                env.pop("DOMAIN_PITCH_OFFSET_DEG", None)
-                env.update(extra_env)
-                subprocess.run(
-                    [
-                        webots_exe,
-                        f"--port={port}",
-                        "--minimize",
-                        "--mode=fast",
-                        "--stdout",
-                        "--stderr",
-                        str(runner.world),
-                    ],
-                    cwd=runner.project,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=75,
-                    check=True,
-                )
-                return {
-                    "eval": load_csv_columns(run_dir / "evaluation.csv"),
-                    "telem": load_csv_columns(run_dir / "telemetry.csv"),
-                }
+        def _run_custom_webots(
+            tag: str,
+            port: int,
+            steps: int,
+            extra_env: dict[str, str],
+        ) -> dict[str, dict[str, np.ndarray]]:
+            run_dir = out / "nominal" / tag
+            run_dir.mkdir(parents=True, exist_ok=True)
+            env = os.environ.copy()
+            env.update(
+                PYTHONUTF8="1",
+                PID_RANDOM_SEED="42",
+                PID_LOG_PATH=str(run_dir / "telemetry.csv"),
+                PID_EVALUATION_PATH=str(run_dir / "evaluation.csv"),
+                WEBOTS_TEST_STEPS=str(steps),
+            )
+            env.pop("TEST_INIT_POSE", None)
+            env.pop("TEST_DRIVE_COMMANDS", None)
+            env.pop("TEST_PUSH_COMMANDS", None)
+            env.pop("DOMAIN_V_BATTERY", None)
+            env.pop("DOMAIN_MASS_SCALE", None)
+            env.pop("DOMAIN_PITCH_OFFSET_DEG", None)
+            env.update(extra_env)
+            subprocess.run(
+                [
+                    webots_exe,
+                    f"--port={port}",
+                    "--minimize",
+                    "--mode=fast",
+                    "--stdout",
+                    "--stderr",
+                    str(runner.world),
+                ],
+                cwd=runner.project,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=75,
+                check=True,
+            )
+            return {
+                "eval": load_csv_columns(run_dir / "evaluation.csv"),
+                "telem": load_csv_columns(run_dir / "telemetry.csv"),
+            }
 
-            # 4. Senaryo: 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma (3 Farklı Konum)
-            traces["homing"] = _run_custom_webots(
-                "seed_42_homing",
-                1296,
-                2200,
-                {"TEST_INIT_POSE": "-0.10,1.12,-0.22", "TEST_DRIVE_COMMANDS": "100:H"},
-            )
-            traces["homing_right"] = _run_custom_webots(
-                "seed_42_homing_right",
-                1297,
-                2600,
-                {"TEST_INIT_POSE": "0.14,1.12,0.28", "TEST_DRIVE_COMMANDS": "100:H"},
-            )
-            traces["homing_scan"] = _run_custom_webots(
-                "seed_42_homing_scan",
-                1298,
-                2600,
-                {"TEST_INIT_POSE": "-0.12,1.15,1.40", "TEST_DRIVE_COMMANDS": "100:H"},
-            )
+        # 4. Senaryo: 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma (3 Farklı Konum)
+        traces["homing"] = _run_custom_webots(
+            "seed_42_homing",
+            1296,
+            2200,
+            {"TEST_INIT_POSE": "-0.10,1.12,-0.22", "TEST_DRIVE_COMMANDS": "100:H"},
+        )
+        traces["homing_right"] = _run_custom_webots(
+            "seed_42_homing_right",
+            1297,
+            2600,
+            {"TEST_INIT_POSE": "0.14,1.12,0.28", "TEST_DRIVE_COMMANDS": "100:H"},
+        )
+        traces["homing_scan"] = _run_custom_webots(
+            "seed_42_homing_scan",
+            1298,
+            2600,
+            {"TEST_INIT_POSE": "-0.12,1.15,1.40", "TEST_DRIVE_COMMANDS": "100:H"},
+        )
 
-            # 5. Senaryo: Gürbüzlük / Domain Randomization (Düşük Pil, +10% Kütle, +1° IMU Ofset)
-            traces["rob_low_batt"] = _run_custom_webots(
-                "seed_42_rob_low_batt",
-                1299,
-                2200,
-                {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_V_BATTERY": "10.5"},
-            )
-            traces["rob_heavy_mass"] = _run_custom_webots(
-                "seed_42_rob_heavy_mass",
-                1300,
-                2200,
-                {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_MASS_SCALE": "1.10"},
-            )
-            traces["rob_imu_offset"] = _run_custom_webots(
-                "seed_42_rob_imu_offset",
-                1301,
-                2200,
-                {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_PITCH_OFFSET_DEG": "1.0"},
-            )
-            return traces
-    finally:
-        simulation.SCENARIOS = old_scenarios
+        # 5. Senaryo: Gürbüzlük / Domain Randomization (Düşük Pil, +10% Kütle, +1° IMU Ofset)
+        traces["rob_low_batt"] = _run_custom_webots(
+            "seed_42_rob_low_batt",
+            1299,
+            2200,
+            {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_V_BATTERY": "10.5"},
+        )
+        traces["rob_heavy_mass"] = _run_custom_webots(
+            "seed_42_rob_heavy_mass",
+            1300,
+            2200,
+            {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_MASS_SCALE": "1.10"},
+        )
+        traces["rob_imu_offset"] = _run_custom_webots(
+            "seed_42_rob_imu_offset",
+            1301,
+            2200,
+            {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_PITCH_OFFSET_DEG": "1.0"},
+        )
+        return traces
 
 
 def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) -> Path:
@@ -267,15 +262,15 @@ def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) ->
     # Panel 4: TB6612 Motor Gerilimi ve Tekerlek Torku
     ax = axes[3]
     ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.3, label="TB6612 Motor Gerilimi (V)")
-    ax.axhline(CONFIG.motor.v_battery, color=COLOR_ACCENT, ls="--", lw=0.8, alpha=0.6, label="+/-12V Doyum Sınırı")
-    ax.axhline(-CONFIG.motor.v_battery, color=COLOR_ACCENT, ls="--", lw=0.8, alpha=0.6)
+    v_lim = min(13.5, max(2.5, float(np.max(np.abs(ev["left_volts"]))) * 1.35))
+    ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.8)
     ax.set_ylabel("Motor Gerilimi (V)", fontweight="bold")
     ax.set_xlabel("Zaman (saniye)", fontweight="bold")
     ax.set_title(
-        f"Kaskad PD Gerilim Komutu (KP_VOLT={CONFIG.control.kp_volt:.2f}, KD_VOLT={CONFIG.control.kd_volt:.2f}) | İlaç Kutusu Düşme: {int(np.max(ev['box_dropped']))}",
+        f"Kaskad PD Gerilim Komutu (+/-{CONFIG.motor.v_battery:.0f}V Doyum Tavanı, KP_VOLT={CONFIG.control.kp_volt:.2f}) | İlaç Kutusu Düşme: {int(np.max(ev['box_dropped']))}",
         fontsize=10,
     )
-    ax.set_ylim(-13.5, 13.5)
+    ax.set_ylim(-v_lim, v_lim)
     ax.legend(loc="upper right", fontsize=8.5)
     ax.grid(True)
 
@@ -467,7 +462,7 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
         color=COLOR_SECONDARY,
         ls="--",
         lw=1.4,
-        label=f"2-Durumlu [pitch, bias] Filtre (alpha={CONFIG.fusion.alpha:.2f})",
+        label="2-Durumlu [pitch, bias] Kalman Filtresi",
     )
     ax.set_xlabel("Zaman (saniye)", fontweight="bold")
     ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
@@ -536,21 +531,23 @@ def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
     ev = data["eval"]
     t = ev["time"]
 
-    # 2x TSOP2238 IR alıcılarının 30 cm yaklaşma konisi boyunca açısal ve mesafesel sinyal profili
+    # 2x TSOP2238 + 2x 38 kHz IR LED & 28 mm siyah bölme yanal (X) kesit profili (Y = 1.18 m)
     homing = IRHomingController()
-    bearings_deg = np.linspace(-55.0, 55.0, 300)
+    lat_cm = np.linspace(-15.0, 15.0, 300)
     ir_left_curve = []
     ir_right_curve = []
     ir_diff_curve = []
-    for b_deg in bearings_deg:
+    corridor_bias_curve = []
+    for x_c in lat_cm:
         r = homing.read_receivers(
-            robot_xy=(0.0, 1.18),
-            robot_yaw_rad=math.radians(b_deg),
+            robot_xy=(float(x_c) / 100.0, 1.18),
+            robot_yaw_rad=0.0,
             beacon_xy=(0.0, 1.462),
         )
         ir_left_curve.append(r.ir_left)
         ir_right_curve.append(r.ir_right)
         ir_diff_curve.append(r.ir_diff)
+        corridor_bias_curve.append(r.corridor_bias)
 
     if "position_x" in ev and "yaw" in ev:
         front_x = ev["position_x"] - np.sin(ev["yaw"]) * CONFIG.homing.receiver_forward_offset_m
@@ -571,17 +568,18 @@ def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
         y=0.98,
     )
 
-    # Panel (0,0): 2x TSOP2238 Sol/Sağ Alıcı Sinyal Şiddeti ve Fark Karakteristiği
+    # Panel (0,0): 2x TSOP2238 Sol/Sağ Alıcı ve 28 mm Siyah Bölme Koridor Ofseti
     ax = axes[0, 0]
-    ax.plot(bearings_deg, ir_left_curve, color=COLOR_PRIMARY, lw=1.6, label="Sol TSOP2238 Alıcı (X = -42.5 mm)")
-    ax.plot(bearings_deg, ir_right_curve, color=COLOR_SECONDARY, lw=1.6, label="Sağ TSOP2238 Alıcı (X = +42.5 mm)")
-    ax.plot(bearings_deg, ir_diff_curve, color=COLOR_ACCENT, ls="--", lw=1.5, label="Normalize Fark Sinyali (ir_diff)")
+    ax.plot(lat_cm, ir_left_curve, color=COLOR_PRIMARY, lw=1.6, label="Sol TSOP2238 (X = -42.5 mm)")
+    ax.plot(lat_cm, ir_right_curve, color=COLOR_SECONDARY, lw=1.6, label="Sağ TSOP2238 (X = +42.5 mm)")
+    ax.plot(lat_cm, ir_diff_curve, color=COLOR_ACCENT, ls="--", lw=1.5, label="Normalize Fark (ir_diff)")
+    ax.plot(lat_cm, corridor_bias_curve, color=COLOR_PURPLE, ls="-.", lw=1.5, label="28 mm Bölme Ofseti (corridor_bias)")
     ax.axvline(0.0, color=COLOR_REF, ls=":", lw=0.9)
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_xlabel("İstasyon Yönelim Açısı / Bearing (derece)", fontweight="bold")
-    ax.set_ylabel("Normalize IR Sinyal Şiddeti", fontweight="bold")
-    ax.set_title("85 mm Aralıklı Çift TSOP2238 Alıcı Diferansiyel Yönelim Karakteristiği", fontsize=10)
-    ax.legend(loc="lower right", fontsize=8.0)
+    ax.set_xlabel("Yanal Konum X (cm, Y = 1.18 m)", fontweight="bold")
+    ax.set_ylabel("Normalize IR Sinyal / Ofset", fontweight="bold")
+    ax.set_title("Çift TSOP2238 + 2x IR LED Siyah Bölme Yanal Karakteristiği", fontsize=10)
+    ax.legend(loc="upper right", fontsize=7.6)
     ax.grid(True)
 
     # Panel (0,1): İstasyona Kalan Mesafe ve Hedef Duruş
@@ -678,7 +676,7 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
         # Dış daralan ray (center +/-10.4 cm, Y=1.4025 m, length 10.5 cm, rot +/-0.3756 rad)
         cx, cy = sign * 10.4, 1.4025
         ang = sign * 0.3756
-        dx = 5.25 * math.sin(ang)
+        dx = -5.25 * math.sin(ang)
         dy = 0.0525 * math.cos(ang)
         ax_map.plot([cx - dx, cx + dx], [cy - dy, cy + dy], color="#1F77B4", lw=3.2)
         # İç düz ray (X = +/-8.5 cm, Y = 1.450..1.480 m)
@@ -750,10 +748,9 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
 
 
 def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.ndarray]]]) -> Path:
-    """Fig 7: Motor Akımı, TB6612FNG / 3A Cam Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü."""
+    """Fig 7: Model Tabanlı Motor Akımı, TB6612FNG / 3A Cam Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü."""
     motor = DCMotorModel()
     v_batt = CONFIG.motor.v_battery
-    i_logic = 0.12  # ESP32 + MPU-6050 + TSOP2238 + enkoderler (~0.12 A)
     w_over_2r = CONFIG.mechanics.track_width / (2.0 * CONFIG.mechanics.wheel_radius)
 
     def compute_electrical(ev: dict[str, np.ndarray]) -> dict[str, np.ndarray | float]:
@@ -772,9 +769,7 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
             _, i_l = motor.compute_torque(v_l, w_l)
             _, i_r = motor.compute_torque(v_r, w_r)
             i_chan_peak[k] = max(abs(i_l), abs(i_r))
-            # PWM buck beslemesinde batarya barasından çekilen ortalama akım + lojik akımı
-            p_mot = abs(v_l * i_l) + abs(v_r * i_r)
-            i_bus = i_logic + p_mot / v_batt
+            i_bus = motor.estimate_battery_current(v_l, i_l, v_r, i_r, v_batt=v_batt)
             i_batt_bus[k] = i_bus
             p_total[k] = v_batt * i_bus
         i_avg = float(np.mean(i_batt_bus))
@@ -799,8 +794,8 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
 
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.8))
     fig.suptitle(
-        "Güç Elektroniği Doğrulaması: Motor Akımı, TB6612FNG / 3A Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü",
-        fontsize=12.8,
+        "Model Tabanlı Güç Bütçesi: Motor Akımı, TB6612FNG / 3A Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü",
+        fontsize=12.6,
         fontweight="bold",
         y=0.98,
     )
@@ -898,6 +893,7 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
 
     peak_pitches = []
     tail_rms_vels = []
+    max_drifts_cm = []
     dropped_counts = []
     short_labels = ["Nominal\n(12.0 V)", "Düşük Pil\n(10.5 V)", "Ağır Gövde\n(+10% Kütle)", "IMU Ofset\n(+1.0°)"]
 
@@ -907,6 +903,7 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
         t = ev["time"][mask]
         pitch = ev["pitch"][mask]
         vel = ev["velocity"][mask]
+        pos = ev["position"][mask]
         volts = ev["left_volts"][mask]
 
         axes[0, 0].plot(t, pitch, color=col, lw=1.4, ls=ls, label=label)
@@ -916,7 +913,13 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
         peak_pitches.append(float(np.max(np.abs(pitch))))
         tail_mask = t >= 19.5
         tail_rms_vels.append(float(np.sqrt(np.mean(vel[tail_mask] ** 2))))
+        max_drifts_cm.append(float(np.max(np.abs(pos)) * 100.0))
         dropped_counts.append(int(np.max(ev["box_dropped"][mask])))
+
+    if max_drifts_cm[-1] >= 15.0:
+        raise RuntimeError(
+            f"IMU montaj ofseti (+1.0°) senaryosu konum sapma sınırı aşıldı: {max_drifts_cm[-1]:.1f} cm >= 15.0 cm"
+        )
 
     for ax in (axes[0, 0], axes[0, 1], axes[1, 0]):
         ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.0, alpha=0.7)
@@ -945,16 +948,16 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
     ax.set_xticks(x_pos)
     ax.set_xticklabels(short_labels, fontsize=8.8)
     ax.set_ylabel("Tepe Eğim Sapması (derece)", fontweight="bold")
-    ax.set_ylim(0.0, max(peak_pitches) * 1.38)
-    ax.set_title(f"Tepe Sapma ve İlaç Kutusu Emniyeti (Toplam Düşme: {sum(dropped_counts)})", fontsize=10)
-    for bar, pp, trms in zip(bars, peak_pitches, tail_rms_vels):
+    ax.set_ylim(0.0, max(peak_pitches) * 1.48)
+    axes[1, 1].set_title(f"Tepe Sapma, Max |Y| ve İlaç Kutusu Emniyeti (Toplam Düşme: {sum(dropped_counts)})", fontsize=10)
+    for bar, pp, trms, md in zip(bars, peak_pitches, tail_rms_vels, max_drifts_cm):
         ax.text(
             bar.get_x() + bar.get_width() / 2.0,
             bar.get_height() + 0.05,
-            f"{pp:.2f}°\n(RMS: {trms:.3f} m/s)",
+            f"{pp:.2f}°\n(RMS: {trms:.3f} m/s)\nMax|Y|: {md:.1f} cm",
             ha="center",
             va="bottom",
-            fontsize=8.2,
+            fontsize=7.8,
             fontweight="bold",
         )
     ax.grid(True, axis="y")

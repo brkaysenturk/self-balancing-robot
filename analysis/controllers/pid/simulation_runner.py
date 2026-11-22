@@ -146,11 +146,13 @@ class Runner:
         label: str,
         seeds: tuple[int, ...] | list[int],
         reuse_completed: bool = False,
+        scenarios: dict[str, tuple[int, str, str]] | None = None,
     ) -> tuple[float, dict]:
         all_metrics: dict[str, dict] = {}
         costs: list[float] = []
         seed_tuple = tuple(seeds)
-        if not seed_tuple or not SCENARIOS:
+        active_scenarios = SCENARIOS if scenarios is None else scenarios
+        if not seed_tuple or not active_scenarios:
             raise ValueError("At least one seed and scenario are required")
 
         for seed in seed_tuple:
@@ -159,7 +161,7 @@ class Runner:
             )
             self.world.write_text(seeded_world, encoding="utf-8")
 
-            for name, (steps, drive, push) in SCENARIOS.items():
+            for name, (steps, drive, push) in active_scenarios.items():
                 run = self.output / label / f"seed_{seed}_{name}"
                 if reuse_completed and run.exists():
                     saved = json.loads((run / "params.json").read_text(encoding="utf-8"))

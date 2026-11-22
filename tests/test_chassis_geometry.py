@@ -70,3 +70,24 @@ def test_webots_wheels_clear_full_width_base_and_match_odometry():
     assert len(widths) == 2
     for center, width in zip(centers, widths):
         assert abs(center) - width / 2 - 0.150 / 2 >= 0.0025 - 1e-9
+
+
+def test_printable_pdf_features_match_chassis_ssot():
+    chassis_mod = runpy.run_path(str(CAD / "generate_chassis.py"))
+    pdf_mod = runpy.run_path(str(CAD / "generate_printable_pdf.py"))
+
+    ssot_plates = chassis_mod["plates"]()
+    pdf_pages = pdf_mod["get_layer_features"]()
+    assert len(pdf_pages) == len(ssot_plates)
+
+    for (_, _, _, raw_features), (_, _, pdf_features) in zip(ssot_plates, pdf_pages):
+        expected = [
+            (f.layer, f.x, f.y, f.width, f.height)
+            for f in raw_features
+            if f.layer != "CUT_OUTLINE"
+        ]
+        actual = [
+            (f["layer"], f["x"], f["y"], f["width"], f["height"])
+            for f in pdf_features
+        ]
+        assert actual == expected

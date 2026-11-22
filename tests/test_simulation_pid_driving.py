@@ -27,37 +27,33 @@ def main() -> None:
     out = ROOT / "logs/pid_tuning/validation/driving" / timestamp
     out.mkdir(parents=True, exist_ok=True)
 
-    old_scenarios = simulation.SCENARIOS
-    simulation.SCENARIOS = {
+    driving_scenarios = {
         "driving": (2600, "200:W,650:SPACE,1600:S,2100:SPACE", ""),
     }
-    try:
-        controller = PIDController()
-        params = {key: getattr(controller, key) for key in KEYS}
-        runner = simulation.Runner(out, simulation.get_webots_executable(), 1291)
+    controller = PIDController()
+    params = {key: getattr(controller, key) for key in KEYS}
+    runner = simulation.Runner(out, simulation.get_webots_executable(), 1291)
 
-        cost, metrics = runner.evaluate(params, "pid", [42])
-        assert cost < 1e6, f"Simülasyon başarısız oldu: {metrics}"
+    cost, metrics = runner.evaluate(params, "pid", [42], scenarios=driving_scenarios)
+    assert cost < 1e6, f"Simülasyon başarısız oldu: {metrics}"
 
-        trace = np.genfromtxt(out / "pid/seed_42_driving/evaluation.csv", delimiter=",", names=True)
-        stop_window = (trace["time"] >= 13.0) & (trace["time"] < 16.0)
+    trace = np.genfromtxt(out / "pid/seed_42_driving/evaluation.csv", delimiter=",", names=True)
+    stop_window = (trace["time"] >= 13.0) & (trace["time"] < 16.0)
 
-        distance = float(np.mean(trace["position"][stop_window]) - trace["position"][0])
-        forward_vel = float(np.mean(trace["velocity"][(trace["time"] > 3.0) & (trace["time"] < 6.0)]))
-        reverse_vel = float(np.mean(trace["velocity"][(trace["time"] > 17.0) & (trace["time"] < 20.0)]))
+    distance = float(np.mean(trace["position"][stop_window]) - trace["position"][0])
+    forward_vel = float(np.mean(trace["velocity"][(trace["time"] > 3.0) & (trace["time"] < 6.0)]))
+    reverse_vel = float(np.mean(trace["velocity"][(trace["time"] > 17.0) & (trace["time"] < 20.0)]))
 
-        print(
-            f"Distance: {distance:.4f} m | Forward: {forward_vel:.4f} m/s | Reverse: {reverse_vel:.4f} m/s",
-            flush=True,
-        )
+    print(
+        f"Distance: {distance:.4f} m | Forward: {forward_vel:.4f} m/s | Reverse: {reverse_vel:.4f} m/s",
+        flush=True,
+    )
 
-        assert 0.8 <= distance <= 1.2, f"Mesafe şartname sınırları dışında: {distance:.4f} m"
-        assert forward_vel > 0.05 and reverse_vel < -0.05, "İleri/geri sürüş hızı yetersiz"
-        assert np.mean(np.abs(trace["velocity"][stop_window])) < 0.02, "Duruş ortalama hızı yüksek"
-        assert np.max(np.abs(trace["velocity"][stop_window])) < 0.04, "Duruş azami hızı yüksek"
-        print(f"PASS: {out}", flush=True)
-    finally:
-        simulation.SCENARIOS = old_scenarios
+    assert 0.8 <= distance <= 1.2, f"Mesafe şartname sınırları dışında: {distance:.4f} m"
+    assert forward_vel > 0.05 and reverse_vel < -0.05, "İleri/geri sürüş hızı yetersiz"
+    assert np.mean(np.abs(trace["velocity"][stop_window])) < 0.02, "Duruş ortalama hızı yüksek"
+    assert np.max(np.abs(trace["velocity"][stop_window])) < 0.04, "Duruş azami hızı yüksek"
+    print(f"PASS: {out}", flush=True)
 
 
 @pytest.mark.simulation
