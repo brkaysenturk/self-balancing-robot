@@ -89,9 +89,10 @@
 // ================================================================================
 #define HOMING_CRUISE_SPEED_MPS 0.16f       // Uzak mesafe yaklasma hizi (m/s)
 #define HOMING_CREEP_SPEED_MPS  0.08f       // Yakin mesafe (<30 cm) hassas yanasma hizi (m/s)
-#define HOMING_SEARCH_TURN_RATE 0.75f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
+#define HOMING_SEARCH_TURN_RATE 1.10f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
 #define HOMING_KP_IR_TURN       2.20f       // Diferansiyel IR sinyali donus kazanci (rad/s)
-#define HOMING_MAX_TURN_RATE    0.90f       // Yanasma sirasinda azami donus siniri (rad/s)
+#define HOMING_CORRIDOR_BIAS    0.48f       // 2x IR LED + 28 mm siyah bolme yan bolge -> orta koridor S-egrisi ofseti
+#define HOMING_MAX_TURN_RATE    1.15f       // Yanasma sirasinda azami donus siniri (rad/s)
 #define HOMING_DOCK_TIMEOUT_MS  12000       // Otonom yanasma azami guvenlik zaman asimi (ms)
 
 // ================================================================================

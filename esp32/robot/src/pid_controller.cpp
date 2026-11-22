@@ -12,6 +12,7 @@ PIDController::PIDController()
       pos_integral_(0.0f),
       turn_integral_(0.0f),
       target_pitch_(0.0f),
+      hold_blend_(1.0f),
       is_holding_pos_(true) {
 }
 
@@ -20,6 +21,7 @@ void PIDController::reset() {
     pos_integral_ = 0.0f;
     turn_integral_ = 0.0f;
     target_pitch_ = 0.0f;
+    hold_blend_ = 1.0f;
     is_holding_pos_ = true;
 }
 
@@ -34,7 +36,7 @@ void PIDController::compute(float pitch_angle_rad,
     if (!output) return;
 
     // -------------------------------------------------------------------------
-    // 1. DIS DONGU: Kaskad Konum / Hiz Hedef Egim Acisi Uretimi
+    // 1. DIS DONGU: Surekli LQI Harmanlamali Konum / Hiz Hedef Egim Acisi
     // -------------------------------------------------------------------------
     if (fabsf(desired_v_mps) < HOLD_CMD_THRESHOLD_MPS &&
         fabsf(target_velocity_mps) < HOLD_VEL_THRESHOLD_MPS &&
@@ -47,14 +49,18 @@ void PIDController::compute(float pitch_angle_rad,
             pos_integral_ = 0.0f;
         }
 
+        hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
         float pos_err = odometry.linear_position_m - target_pos_;
         pos_integral_ = clamp(pos_integral_ + pos_err * dt, -MAX_POS_INT, MAX_POS_INT);
 
-        float raw_target = (KP_POS * pos_err) + (KI_POS * pos_integral_) + (KV_VEL * odometry.filtered_vel_mps);
+        float hold_pitch = (KP_POS * pos_err) + (KI_POS * pos_integral_) + (KV_VEL * odometry.filtered_vel_mps);
+        float drive_pitch = -KP_VEL_DRIVE * (target_velocity_mps - odometry.filtered_vel_mps);
+        float raw_target = hold_blend_ * hold_pitch + (1.0f - hold_blend_) * drive_pitch;
         target_pitch_ = clamp(raw_target, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
     } else {
         // Surus modu: Hiz hatasindan dinamik govde yatma acisi uretilir
         is_holding_pos_ = false;
+        hold_blend_ = 0.0f;
         target_pos_ = odometry.linear_position_m;
         pos_integral_ = 0.0f;
 
@@ -63,16 +69,13 @@ void PIDController::compute(float pitch_angle_rad,
     }
 
     // -------------------------------------------------------------------------
-    // 2. IC DONGU: Gerilim PD Denge Kontrolu (100 Hz Refleks)
+    // 2. IC DONGU: Gerilim PD Denge Kontrolu + Turevden Ayristirilmis Surtunme Telafisi
     // -------------------------------------------------------------------------
     float pitch_error = pitch_angle_rad - target_pitch_;
-    float u_balance = (KP_VOLT * pitch_error) + (KD_VOLT * filtered_rate_rads);
-    float u_volts = u_balance;
-
-    // -------------------------------------------------------------------------
-    // 3. KALKIS VE STATIK SURTUNME TELAFISI (SMOOTH STICTION COMPENSATION)
-    // -------------------------------------------------------------------------
-    u_volts += DEADBAND_VOLTS * tanhf(STICTION_TANH_GAIN * u_volts);
+    float u_prop = KP_VOLT * pitch_error;
+    float u_stiction = 0.75f * DEADBAND_VOLTS * tanhf(STICTION_TANH_GAIN * u_prop);
+    float u_balance = u_prop + (KD_VOLT * filtered_rate_rads);
+    float u_volts = u_balance + u_stiction;
 
     // -------------------------------------------------------------------------
     // 4. ENKODER GERI BESLEMELI PI DONUS DENETIMI (DENGE ONCELIKLI)
@@ -103,7 +106,6 @@ void PIDController::compute(float pitch_angle_rad,
     }
 
     turn_volts += turn_integral_;
-    headroom = fminf(MAX_TURN_VOLTS, fmaxf(0.0f, V_BATTERY_NOMINAL - fabsf(u_volts)));
     turn_volts = clamp(turn_volts, -headroom, headroom);
 
     // Diferansiyel sol/sağ gerilim paylasimi

@@ -56,6 +56,9 @@ TaskHandle_t xTeleopTaskHandle  = NULL;
 void controlTask(void* parameter) {
     TickType_t xLastWakeTime = xTaskGetTickCount();
     const TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_PERIOD_MS); // 10 ms
+    float prev_vel_mps = 0.0f;
+    float homing_target_v = 0.0f;
+    float homing_target_turn = 0.0f;
 
     Serial.printf("[FREERTOS] 100 Hz Kontrol Task'i Core %d uzerinde baslatildi.\n", xPortGetCoreID());
 
@@ -65,45 +68,52 @@ void controlTask(void* parameter) {
 
         const float dt = CONTROL_DT_SEC; // 0.01 s
 
-        // 1. MPU-6050 I2C Burst Okuma (< 0.4 ms)
+        // 1. Manyetik Enkoder Odometri ve Tekerlek İvmesi Güncellemesi
+        encoder_reader.updateOdometry(dt, &g_odo_state);
+        const float linear_accel_y = (g_odo_state.filtered_vel_mps - prev_vel_mps) / dt;
+        prev_vel_mps = g_odo_state.filtered_vel_mps;
+
+        // 2. MPU-6050 I2C Burst Okuma (< 0.4 ms) & 2-Durumlu [pitch, gyro_bias] Sensör Füzyonu
         if (imu.readSensor(&g_imu_state)) {
-            // 2. Tamamlayıcı Filtre & Jiroskop EMA Türev Filtresi
             fusion.update(g_imu_state.raw_gx_rads,
                           g_imu_state.raw_ay_mps2,
                           g_imu_state.raw_az_mps2,
-                          dt);
+                          dt,
+                          linear_accel_y);
 
             g_imu_state.pitch_rad = fusion.getPitchRad();
             g_imu_state.pitch_deg = fusion.getPitchDeg();
             g_imu_state.pitch_rate_rads = fusion.getFilteredRateRadS();
         }
 
-        // 3. Manyetik Enkoder Odometri Güncellemesi
-        encoder_reader.updateOdometry(dt, &g_odo_state);
-
-        // 4. Sıfırlama Talebi (Klavye 'R' veya Eldiven Reset)
+        // 3. Sıfırlama Talebi (Klavye 'R' veya Eldiven Reset)
         if (robot_comm.isResetRequested()) {
             fusion.reset();
             pid_controller.reset();
             encoder_reader.reset();
             ir_homing.stopHoming();
             motor_driver.enable();
+            prev_vel_mps = 0.0f;
+            homing_target_v = 0.0f;
+            homing_target_turn = 0.0f;
             g_current_mode = MODE_BALANCING;
             robot_comm.clearResetRequest();
             Serial.println("[RESET] Robot konumu ve tum integraller sifirlandi.");
             continue;
         }
 
-        // 5. Acil Devrilme E-Stop Denetimi (|θ| > 36.0 Derece)
+        // 4. Acil Devrilme E-Stop Denetimi (|θ| > 36.0 Derece)
         if (fabsf(g_imu_state.pitch_deg) > FALL_LIMIT_DEG || robot_comm.isEstopToggled()) {
             motor_driver.emergencyStop();
             g_current_mode = MODE_ESTOP;
             continue;
         }
 
-        // 6. Otonom 38 kHz IR İstasyon Yanaşma Talebi (Klavye 'H' veya Eldiven)
+        // 5. Otonom 38 kHz IR İstasyon Yanaşma Talebi (Klavye 'H' veya Eldiven)
         if (robot_comm.isHomingRequested()) {
             ir_homing.startHoming();
+            homing_target_v = g_odo_state.filtered_vel_mps;
+            homing_target_turn = 0.0f;
             robot_comm.clearHomingRequest();
         }
 
@@ -112,20 +122,27 @@ void controlTask(void* parameter) {
         float target_v = 0.0f;
         float target_turn = 0.0f;
 
-        // 7. Mod Belirleme ve Hız/Dönüş Referansı Üretimi
+        // 6. Mod Belirleme ve Hız/Dönüş Referansı Üretimi
         if (ir_homing.isHomingActive()) {
-            // Otonom Homing Modu
+            // Otonom Homing Modu (Kenetlendiginde aninda sifir hiz kilidi ile)
             ir_homing.update(&desired_v, &desired_turn);
-            target_v = desired_v;
-            target_turn = desired_turn;
-
             if (ir_homing.isDocked()) {
+                homing_target_v = 0.0f;
+                homing_target_turn = 0.0f;
+                target_v = 0.0f;
+                target_turn = 0.0f;
                 g_current_mode = MODE_DOCKED;
             } else {
+                homing_target_v += CMD_VEL_ALPHA * (desired_v - homing_target_v);
+                homing_target_turn += CMD_TURN_ALPHA * (desired_turn - homing_target_turn);
+                target_v = homing_target_v;
+                target_turn = homing_target_turn;
                 g_current_mode = MODE_HOMING;
             }
         } else {
             // Manuel Teleoperasyon Modu (Klavye veya Eldiven)
+            homing_target_v = 0.0f;
+            homing_target_turn = 0.0f;
             robot_comm.getSmoothedCommand(dt, &target_v, &target_turn, &g_teleop_cmd);
             desired_v = g_teleop_cmd.desired_velocity;
             desired_turn = g_teleop_cmd.desired_turn;

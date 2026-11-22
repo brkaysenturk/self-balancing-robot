@@ -43,6 +43,7 @@ private:
     float pos_integral_;
     float turn_integral_;
     float target_pitch_;
+    float hold_blend_;
     bool is_holding_pos_;
 
     static float clamp(float val, float min_val, float max_val);
