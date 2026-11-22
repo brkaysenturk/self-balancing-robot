@@ -137,6 +137,11 @@ def main() -> None:
         help="New experiment directory; defaults to logs/pid_tuning/<timestamp>",
     )
     parser.add_argument("--port", type=int, default=1291)
+    parser.add_argument(
+        "--domain-randomization",
+        action="store_true",
+        help="Apply deterministic battery, mass, IMU offset and encoder quantization perturbations per seed",
+    )
     args = parser.parse_args()
 
     if args.trials < 1:
@@ -152,7 +157,12 @@ def main() -> None:
     out = (args.output or default_out).resolve()
     out.mkdir(parents=True, exist_ok=False)
 
-    runner = Runner(out, executable, args.port)
+    runner = Runner(
+        out,
+        executable,
+        args.port,
+        domain_randomization=args.domain_randomization,
+    )
     dump(out / "baseline_params.json", baseline)
     print(f"Output: {out}", flush=True)
     tune(runner, baseline, args.trials, out)

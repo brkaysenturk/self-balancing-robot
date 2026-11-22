@@ -167,6 +167,17 @@ class DirectTuningTests(unittest.TestCase):
         self.assertFalse(search.eligible({"run": {"slip_over_005_fraction": 0.06}}))
         self.assertTrue(search.eligible({"run": {"slip_over_005_fraction": 0.01}}))
 
+    def test_domain_randomization_deterministic_perturbation(self):
+        d1 = search.domain_params_for_seed(42)
+        d2 = search.domain_params_for_seed(42)
+        d3 = search.domain_params_for_seed(43)
+        self.assertEqual(d1, d2)
+        self.assertNotEqual(d1, d3)
+        self.assertTrue(10.5 <= float(d1["DOMAIN_V_BATTERY"]) <= 12.6)
+        self.assertTrue(0.88 <= float(d1["DOMAIN_MASS_SCALE"]) <= 1.12)
+        self.assertTrue(-0.6 <= float(d1["DOMAIN_PITCH_OFFSET_DEG"]) <= 0.6)
+        self.assertEqual(d1["DOMAIN_ENCODER_PPR"], "330.0")
+
 
 if __name__ == "__main__":
     unittest.main()

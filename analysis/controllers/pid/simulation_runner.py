@@ -13,6 +13,7 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -95,13 +96,32 @@ def score_trace(path: Path, steps: int) -> tuple[float, dict]:
     return cost, metrics
 
 
+def domain_params_for_seed(seed: int) -> dict[str, str]:
+    """Verilen tohum için deterministik batarya, kütle, IMU ofseti ve enkoder bozucuları üretir."""
+    rng = random.Random(int(seed) + 10007)
+    return {
+        "DOMAIN_V_BATTERY": f"{rng.uniform(10.5, 12.6):.3f}",
+        "DOMAIN_MASS_SCALE": f"{rng.uniform(0.88, 1.12):.4f}",
+        "DOMAIN_PITCH_OFFSET_DEG": f"{rng.uniform(-0.6, 0.6):.3f}",
+        "DOMAIN_ENCODER_PPR": "330.0",
+    }
+
+
 class Runner:
     """İzole bir çalışma kopyası üzerinde Webots senaryolarını çalıştırır ve puanlar."""
 
-    def __init__(self, output: Path, executable: str, port: int, reuse: bool = False):
+    def __init__(
+        self,
+        output: Path,
+        executable: str,
+        port: int,
+        reuse: bool = False,
+        domain_randomization: bool = False,
+    ):
         self.output = output
         self.executable = executable
         self.port = port
+        self.domain_randomization = domain_randomization
         self.project = output / "project"
 
         if not reuse:
@@ -169,6 +189,8 @@ class Runner:
                     TEST_DRIVE_COMMANDS=drive,
                     TEST_PUSH_COMMANDS=push,
                 )
+                if getattr(self, "domain_randomization", False):
+                    env.update(domain_params_for_seed(seed))
 
                 try:
                     result = subprocess.run(
