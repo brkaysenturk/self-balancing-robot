@@ -123,7 +123,38 @@ def run_pid_test() -> None:
     assert max(abs(r["velocity"]) for r in tail) < 0.03, "Durtme sonrasi hiz sonmedi"
     assert max(abs(r["pitch_deg"]) for r in records) < 15.0, "Asiri govde yatışı"
 
-    print("\n[BASARILI] Gerilim/PWM Tabanlı DC Motor Denge Testi (30s) Eksiksiz Tamamlandı!")
+    # Ek 4.0 N Darbe Toparlanma Testi (README interaktif P tusu darbe doğrulaması)
+    telemetry_4n_path = os.path.join(telemetry_dir, f"pid_balance_4n_{timestamp}.csv")
+    env_4n = os.environ.copy()
+    env_4n["PID_LOG_PATH"] = telemetry_4n_path
+    env_4n["WEBOTS_TEST_STEPS"] = "1000"
+    env_4n["TEST_PUSH_COMMANDS"] = "400:4.0"
+    env_4n.pop("TEST_DRIVE_COMMANDS", None)
+    res_4n = subprocess.run(
+        [webots_exe, "--port=1281", "--minimize", "--mode=fast", "--stdout", "--stderr", world_path],
+        env=env_4n,
+        capture_output=True,
+        text=True,
+        timeout=75,
+    )
+    assert res_4n.returncode == 0, f"4.0 N darbe testi hata kodu ile sonlandi: {res_4n.returncode}"
+    assert "Robot devrildi" not in res_4n.stdout, "Robot 4.0 N darbede devrildi!"
+    assert "Ilac kutusu hazneden dustu" not in res_4n.stdout, "Ilac kutusu 4.0 N darbede dustu!"
+
+    with open(telemetry_4n_path, "r", encoding="utf-8") as f_4n:
+        records_4n = [
+            {
+                "time_s": float(row["time_s"]),
+                "pitch_deg": float(row["pitch_deg"]),
+                "velocity": float(row["vel_meas_mps"]),
+            }
+            for row in csv.DictReader(f_4n)
+        ]
+    tail_4n = [r for r in records_4n if r["time_s"] >= 8.5]
+    assert tail_4n and max(abs(r["pitch_deg"]) for r in tail_4n) < 2.0, "4.0 N darbe sonrasi egim toparlanmadi"
+    assert max(abs(r["velocity"]) for r in tail_4n) < 0.05, "4.0 N darbe sonrasi hiz sonmedi"
+
+    print("\n[BASARILI] Gerilim/PWM Tabanlı DC Motor Denge (1.5 N + 4.0 N) Testi Tamamlandı!")
 
 
 @pytest.mark.simulation

@@ -66,16 +66,22 @@ class DCMotorModel:
         # Webots eyleyici tavanı (patinaj sınırı değildir; kaymayı temas fiziği çözer)
         self.max_torque = max_torque
 
-    def pwm_to_voltage(self, pwm: float, max_pwm: float | None = None) -> float:
+    def pwm_to_voltage(
+        self, pwm: float, max_pwm: float | None = None, v_battery_meas: float | None = None
+    ) -> float:
         """ESP32 PWM değerini (-255 ile +255 arası) TB6612 ortalama motor gerilimine çevirir."""
         limit = self.max_pwm if max_pwm is None else max_pwm
+        v_batt = self.v_battery if v_battery_meas is None or v_battery_meas <= 0 else v_battery_meas
         duty = clamp(pwm / limit, -1.0, 1.0)
-        return duty * self.v_battery
+        return duty * v_batt
 
-    def voltage_to_pwm(self, voltage: float, max_pwm: float | None = None) -> int:
-        """Motor gerilimini (-12V ile +12V) ESP32 8-bit işaretli PWM tam sayısına çevirir."""
+    def voltage_to_pwm(
+        self, voltage: float, max_pwm: float | None = None, v_battery_meas: float | None = None
+    ) -> int:
+        """Motor gerilimini (-V_bat ile +V_bat) ESP32 8-bit işaretli PWM tam sayısına çevirir."""
         limit = self.max_pwm if max_pwm is None else max_pwm
-        duty = clamp(voltage / self.v_battery, -1.0, 1.0)
+        v_batt = self.v_battery if v_battery_meas is None or v_battery_meas <= 0 else v_battery_meas
+        duty = clamp(voltage / v_batt, -1.0, 1.0)
         return int(round(duty * limit))
 
     def compute_torque(self, voltage: float, wheel_omega: float) -> tuple[float, float]:
@@ -91,25 +97,41 @@ class DCMotorModel:
         v_emf = self.ke_wheel * wheel_omega
 
         # 3. Net Armatür Gerilimi ve Akımı
+        r_total = self.r_armature + self.driver_resistance
         v_net = v_app - v_emf
-        i_arm = v_net / (self.r_armature + self.driver_resistance)
+        i_arm = v_net / r_total
         if self.max_current is not None:
             i_arm = clamp(i_arm, -self.max_current, self.max_current)
 
         # 4. Elektromanyetik Brüt Tork
         tau_gross = self.kt_wheel * i_arm
 
-        # 5. Redüktör İç Sürtünmesi (Coulomb + Viskoz)
-        tau_fric = (
+        # 5. Redüktör İç Sürtünmesi (Implicit ZOH Sönümleme Sınırlı Coulomb + Viskoz)
+        tau_fric_raw = (
             self.coulomb_friction * math.tanh(self.coulomb_tanh_gain * wheel_omega)
             + self.viscous_friction * wheel_omega
         )
+        zoh_cap = 0.0055 * abs(wheel_omega)
+        if abs(wheel_omega) > 1e-9:
+            tau_fric = tau_fric_raw * (zoh_cap / (zoh_cap + abs(tau_fric_raw)))
+        else:
+            tau_fric = 0.0
 
-        # 6. Net Çıkış Torku
-        tau_net = tau_gross - tau_fric
+        # 6. Net Çıkış Torku ve Pürüzsüz Stribeck/Karnopp Kalkış Ölü Bölgesi
+        tau_breakaway = self.kt_wheel * self.deadband_volts / r_total
+        if abs(v_app) < self.deadband_volts:
+            ratio = abs(v_app) / self.deadband_volts
+            # Telafisiz küçük gerilimlerde (<0.35 V) ölü bölgeyi korur,
+            # tanh telafili komutta ise sıfırdan itibaren pürüzsüz tork üretir
+            tau_static = tau_gross * (ratio ** 4) * 0.35
+        else:
+            tau_static = math.copysign(max(0.0, abs(tau_gross) - 0.65 * tau_breakaway), tau_gross)
 
-        # Statik Ölü Bölge (Breakaway threshold)
-        if abs(v_app) < self.deadband_volts and abs(wheel_omega) < self.breakaway_omega:
-            tau_net = 0.0
+        tau_dynamic = tau_gross - tau_fric
+        if abs(wheel_omega) < self.breakaway_omega:
+            blend = abs(wheel_omega) / self.breakaway_omega
+            tau_net = (1.0 - blend) * tau_static + blend * tau_dynamic
+        else:
+            tau_net = tau_dynamic
 
         return tau_net, i_arm

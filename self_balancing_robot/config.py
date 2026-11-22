@@ -108,8 +108,8 @@ class HomingConfig:
     slowdown_distance_m: float = 0.30          # Sartname 30 cm yaricapli hassas yaklasma bolgesi siniri (m)
     kp_ir_turn: float = 2.20                   # Diferansiyel IR sinyali donus kazanci (rad/s)
     kp_bearing_turn: float = 1.80              # Yonelim acisi (bearing) donus kazanci (rad/s / rad)
-    max_homing_turn_rate: float = 0.90         # IR yanasma sirasinda azami donus komutu (rad/s)
-    search_turn_rate: float = 0.75             # IR isigi gorulmediginde oldugu yerde tarama (scan) donus hizi (rad/s)
+    max_homing_turn_rate: float = 1.15         # IR yanasma sirasinda azami donus komutu (rad/s)
+    search_turn_rate: float = 1.10             # IR isigi gorulmediginde oldugu yerde tarama (scan) donus hizi (rad/s)
 
 
 @dataclass(frozen=True)

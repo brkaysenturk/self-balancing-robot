@@ -31,6 +31,20 @@ class SensorFusionTests(unittest.TestCase):
         fusion.update(0.2, 0.1, 9.81, 0.01)
         self.assertEqual(random.getstate(), state)
 
+    def test_online_gyro_bias_estimation_and_linear_accel_compensation(self):
+        fusion = SensorFusion()
+        bias = 0.015
+        for _ in range(400):
+            pitch, rate = fusion.update(bias, 0.0, 9.81, 0.01)
+        self.assertGreater(fusion.gyro_bias, 0.0)
+        self.assertLess(abs(pitch), 0.02)
+
+        # Yatay ivme (2.0 m/s^2) robot durgunken linear_accel_y ile telafi edilmelidir
+        fusion.reset()
+        fusion.update(0.0, 0.0, 9.81, 0.01)
+        pitch_comp, _ = fusion.update(0.0, 2.0, 9.81, 0.01, linear_accel_y=2.0)
+        self.assertAlmostEqual(pitch_comp, 0.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

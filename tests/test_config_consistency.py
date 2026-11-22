@@ -83,6 +83,11 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(fusion.rate_ema_alpha, CONFIG.fusion.rate_ema_alpha, abs_tol=1e-6))
         self.assertTrue(math.isclose(fusion.min_accel_z_g, CONFIG.fusion.min_accel_z_g, abs_tol=1e-6))
 
+        # 5. Ozel RobotConfig ile motor parametrelerinin PIDController'a aktarimi
+        custom_cfg = RobotConfig(motor=MotorConfig(v_battery=11.1))
+        custom_controller = PIDController(cfg=custom_cfg)
+        self.assertTrue(math.isclose(custom_controller.motor.v_battery, 11.1, abs_tol=1e-6))
+
     def test_every_config_field_is_read(self):
         """SSOT: her CONFIG alt veri sinifi alani uretim kodunda en az bir kez okunmalidir."""
         root = Path(__file__).resolve().parents[1]
