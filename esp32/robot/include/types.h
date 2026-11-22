@@ -29,14 +29,14 @@ typedef enum {
     CMD_SOURCE_AUTONOMOUS   // Otonom Homing Kontrolcusu
 } CommandSource_t;
 
-// Eldiven veya Bilgisayardan Gelen Sürüş Komut Paketi
+// Eldiven veya Bilgisayardan Gelen Surus Komut Paketi
 typedef struct {
     float desired_velocity;     // Hedef dogrusal cizgisel hiz (m/s)
     float desired_turn;         // Hedef acisal donus hizi (rad/s)
     CommandSource_t source;     // Komutun geldigi kaynak
     uint32_t last_cmd_time_ms;  // Zaman asimi emniyet damgasi
     bool estop_requested;       // Kullanici acil stop talebi
-    bool homing_requested;      // Otonom yanaşma tetikleyicisi
+    bool homing_requested;      // Otonom yanasma tetikleyicisi
     bool reset_requested;       // Sifirlama talebi
 } TeleopCommand_t;
 
@@ -53,8 +53,8 @@ typedef struct {
 
 // Tekerlek ve Odometri Durumu
 typedef struct {
-    int32_t enc_left_ticks;     // Sol enkoder toplam pulse
-    int32_t enc_right_ticks;    // Sag enkoder toplam pulse
+    int32_t enc_left_ticks;     // Sol enkoder toplam pulse (4x kuadratur)
+    int32_t enc_right_ticks;    // Sag enkoder toplam pulse (4x kuadratur)
     float omega_left_rads;      // Sol tekerlek acisal hizi (rad/s)
     float omega_right_rads;     // Sag tekerlek acisal hizi (rad/s)
     float linear_velocity_mps;  // Robot govde cizgisel hizi (m/s)
@@ -66,6 +66,7 @@ typedef struct {
 // Kaskad PID Cikis Durumu
 typedef struct {
     float pitch_target_rad;     // Dis dongu hedef yatma acisi (rad)
+    float pitch_trim_rad;       // Ogrenilmis trim / IMU ofset telafisi (rad)
     float u_balance_volts;      // Ic dongu denge gerilimi (V)
     float u_turn_volts;         // Donus gerilimi (V)
     float v_left_volts;         // Sol motor nihai gerilimi (V)
@@ -75,14 +76,4 @@ typedef struct {
     bool is_holding_position;   // Durus modunda konum kilitli mi?
 } ControllerOutput_t;
 
-// Otonom IR Istasyon Yanasma Durumu
-typedef struct {
-    bool left_ir_detected;      // Sol TSOP2238 aktif mi? (LOW = Isik var)
-    bool right_ir_detected;     // Sag TSOP2238 aktif mi?
-    bool bumper_pressed;        // Fiziksel tampon butonu temas etti mi?
-    uint32_t homing_start_ms;   // Yanasma baslama zamani
-    bool dock_completed;        // Yanasip durma tamamlandi mi?
-} HomingState_t;
-
 #endif // ROBOT_TYPES_H
-

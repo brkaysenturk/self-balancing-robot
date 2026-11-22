@@ -94,13 +94,13 @@ bool MPU6050Driver::readSensor(IMUState_t* imu_state) {
     // buffer[6..7] Sicaklik
     int16_t raw_gx = (int16_t)((buffer[8] << 8) | buffer[9]);
 
-    // Ivmeolcer donusumu: +/- 2g olcek (16384 LSB/g) -> m/s^2
-    imu_state->raw_ay_mps2 = ((float)raw_ay / 16384.0f) * GRAVITY_MSS;
+    // Ivmeolcer donusumu: +/- 2g olcek (16384 LSB/g) -> m/s^2 (IMU_PITCH_SIGN polariteli)
+    imu_state->raw_ay_mps2 = (((float)raw_ay / 16384.0f) * GRAVITY_MSS) * IMU_PITCH_SIGN;
     imu_state->raw_az_mps2 = ((float)raw_az / 16384.0f) * GRAVITY_MSS;
 
     // Jiroskop donusumu: +/- 250 deg/s (131 LSB / deg/s) -> rad/s
     float gx_rads = ((float)raw_gx / 131.0f) * DEG_TO_RAD_F;
-    imu_state->raw_gx_rads = gx_rads - gyro_x_bias_; // Ofset duzeltmesi
+    imu_state->raw_gx_rads = (gx_rads - gyro_x_bias_) * IMU_PITCH_SIGN; // Ofset & polarite duzeltmesi
 
     imu_state->imu_healthy = true;
     return true;

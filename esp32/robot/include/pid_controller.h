@@ -9,12 +9,10 @@
  * ================================================================================
  * KASKAD GERILIM/PWM PID VE PI DONUS KONTROLCUSU
  * ================================================================================
- * Webots ortaminda Optuna TPE ile 830g gozlenen kutle icin dogrulanmis cift dongulu
- * kaskad kontrol mimarisidir.
  * - Ic Dongu: 100 Hz Govde Acisi PD Denge Denetleyicisi
- * - Dis Dongu: 100 Hz Cizgisel Hiz/Konum Kaskad Egim Hedefi Ureticisi
+ * - Dis Dongu: Histerezisli Konum/Hiz Kaskadi + IMU Ofset/Hiz Trim Integrali
  * - Geri Beslemeli Donus: Enkoder diferansiyel hiz farkli PI denetimi
- * - Ileri Besleme: %85 Motor Ters EMK ve Kalkis Surtunme Telafisi
+ * - Ileri Besleme: %85 Motor Ters EMK, Kalkis Surtunme Telafisi ve V_bat Olcekleme
  * ================================================================================
  */
 
@@ -30,17 +28,20 @@ public:
                  float turn_command_rads,
                  const OdometryState_t& odometry,
                  float dt,
-                 ControllerOutput_t* output);
+                 ControllerOutput_t* output,
+                 float v_battery_meas = V_BATTERY_NOMINAL);
 
     // Kontrolcu durumunu, integralleri ve konum kilidini sifirla
     void reset();
 
     bool isHoldingPosition() const { return is_holding_pos_; }
     float getTargetPitch() const { return target_pitch_; }
+    float getPitchTrim() const { return pitch_trim_; }
 
 private:
     float target_pos_;
     float pos_integral_;
+    float pitch_trim_;
     float turn_integral_;
     float target_pitch_;
     float hold_blend_;
@@ -50,4 +51,3 @@ private:
 };
 
 #endif // PID_CONTROLLER_H
-

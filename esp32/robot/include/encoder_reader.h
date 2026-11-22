@@ -7,11 +7,11 @@
 
 /**
  * ================================================================================
- * MANYETIK ENKODER VE ODOMETRI HESAPLAYICI
+ * MANYETIK ENKODER VE 4X KUADRATUR ODOMETRI HESAPLAYICI
  * ================================================================================
- * JGB37-520 arkasindaki Hall manyetik enkoderlerin A/B fazlarini IRAM donanımsal
- * kesmeleriyle (Interrupt) sayar. 100 Hz kaskad donguye kaymasiz tekerlek acisal
- * hizlari (rad/s), govde cizgisel hizi (m/s) ve odometri konumu uretir.
+ * JGB37-520 arkasindaki Hall manyetik enkoderlerin A/B fazlarini dogrudan GPIO
+ * register okuma + 4x kuadratur CHANGE kesmeleriyle (1320 PPR) sayar.
+ * Dusuk hizlarda M/T zaman araligi kestirimi ile kuantizasyon sicramalarini azaltir.
  * ================================================================================
  */
 
@@ -32,20 +32,27 @@ public:
     int32_t getTicksL() const;
     int32_t getTicksR() const;
 
-    // Kesme fonksiyonlari tarafindan cagirilan statik sayac guncelleyiciler
-    static void IRAM_ATTR isrLeftA();
-    static void IRAM_ATTR isrRightA();
+    // 4x kuadratur CHANGE kesme fonksiyonlari
+    static void IRAM_ATTR isrLeft();
+    static void IRAM_ATTR isrRight();
 
 private:
     static volatile int32_t count_left_;
     static volatile int32_t count_right_;
+    static volatile uint8_t prev_state_left_;
+    static volatile uint8_t prev_state_right_;
+    static volatile int8_t last_dir_left_;
+    static volatile int8_t last_dir_right_;
+    static volatile uint32_t last_tick_us_left_;
+    static volatile uint32_t last_tick_us_right_;
+    static volatile uint32_t tick_dt_us_left_;
+    static volatile uint32_t tick_dt_us_right_;
+    static portMUX_TYPE isr_mux_;
 
     int32_t prev_count_left_;
     int32_t prev_count_right_;
     float filtered_vel_;
     float total_position_m_;
-    portMUX_TYPE mux_;
 };
 
 #endif // ENCODER_READER_H
-

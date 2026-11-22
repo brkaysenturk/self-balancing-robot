@@ -1,13 +1,37 @@
 #include "robot_comm.h"
 
-GlovePacket_t RobotComm::latest_glove_pkt_;
+GlovePacket_t RobotComm::latest_glove_pkt_ = {};
 volatile bool RobotComm::new_glove_pkt_received_ = false;
+portMUX_TYPE RobotComm::isr_pkt_mux_ = portMUX_INITIALIZER_UNLOCKED;
 
-void RobotComm::onDataRecv(const uint8_t* mac_addr, const uint8_t* data, int data_len) {
-    if (data_len == sizeof(GlovePacket_t)) {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+void RobotComm::onDataRecv(const esp_now_recv_info_t* recv_info, const uint8_t* data, int data_len) {
+    (void)recv_info;
+    if (data_len == (int)sizeof(GlovePacket_t)) {
+        portENTER_CRITICAL_ISR(&isr_pkt_mux_);
         memcpy(&latest_glove_pkt_, data, sizeof(GlovePacket_t));
         new_glove_pkt_received_ = true;
+        portEXIT_CRITICAL_ISR(&isr_pkt_mux_);
     }
+}
+#else
+void RobotComm::onDataRecv(const uint8_t* mac_addr, const uint8_t* data, int data_len) {
+    (void)mac_addr;
+    if (data_len == (int)sizeof(GlovePacket_t)) {
+        portENTER_CRITICAL_ISR(&isr_pkt_mux_);
+        memcpy(&latest_glove_pkt_, data, sizeof(GlovePacket_t));
+        new_glove_pkt_received_ = true;
+        portEXIT_CRITICAL_ISR(&isr_pkt_mux_);
+    }
+}
+#endif
+
+bool RobotComm::verifyChecksum(const GlovePacket_t& pkt) {
+    uint8_t expected = (uint8_t)(pkt.command_id ^
+                                 (uint8_t)pkt.hand_pitch_deg ^
+                                 (uint8_t)pkt.hand_roll_deg ^
+                                 (uint8_t)(pkt.sequence_num & 0xFFU));
+    return pkt.checksum == expected;
 }
 
 RobotComm::RobotComm()
@@ -16,10 +40,14 @@ RobotComm::RobotComm()
       smoothed_v_(0.0f),
       smoothed_turn_(0.0f),
       last_cmd_time_ms_(0),
+      last_glove_seq_(0),
+      has_glove_seq_(false),
       homing_flag_(false),
       reset_flag_(false),
       estop_flag_(false),
-      plotter_mode_(false) {
+      manual_override_flag_(false),
+      plotter_mode_(false),
+      comm_mux_(portMUX_INITIALIZER_UNLOCKED) {
 }
 
 bool RobotComm::begin(uint32_t baud_rate) {
@@ -28,7 +56,6 @@ bool RobotComm::begin(uint32_t baud_rate) {
 
     printHelpMenu();
 
-    // ESP-NOW Icin Wi-Fi Istasyon Modu (Router baglantisi gerekmez)
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
 
@@ -60,8 +87,8 @@ void RobotComm::printHelpMenu() {
     Serial.println("  [D] : Saga Donus  (+1.20 rad/s / ~31 deg/s)");
     Serial.println("  [BOSLUK / SPACE] : Dinamik Fren ve Konum Kilitleme");
     Serial.println("  [H] : Otonom 38 kHz IR Istasyon Yanasma Modu (Homing)");
-    Serial.println("  [R] : Robotu ve Tum Integralleri Sifirla (Reset)");
-    Serial.println("  [E] : E-Stop Acil Durdurma Ac/Kapat");
+    Serial.println("  [R] : Robotu ve Tum Integralleri Sifirla (E-Stop Kilidini Acar)");
+    Serial.println("  [E] : E-Stop Acil Durdurma Kilitle/Serbest Birak");
     Serial.println("  [T] : Telemetri Cikis Formatini Degistir (Okunur / Plotter)");
     Serial.println("========================================================\n");
 }
@@ -70,68 +97,105 @@ void RobotComm::update() {
     processSerialInput();
     processGlovePacket();
 
-    // Komut Zaman Asimi Emniyeti:
-    // 600 ms boyunca hicbir yeni komut gelmezse hedef hizi yumusakca sifira cek
-    if (millis() - last_cmd_time_ms_ > 600 && (raw_target_v_ != 0.0f || raw_target_turn_ != 0.0f)) {
+    // Komut Zaman Asimi Emniyeti (600 ms)
+    uint32_t now = millis();
+    portENTER_CRITICAL(&comm_mux_);
+    if (now - last_cmd_time_ms_ > 600U && (raw_target_v_ != 0.0f || raw_target_turn_ != 0.0f)) {
         raw_target_v_ = 0.0f;
         raw_target_turn_ = 0.0f;
     }
+    portEXIT_CRITICAL(&comm_mux_);
 }
 
 void RobotComm::processSerialInput() {
     while (Serial.available() > 0) {
         char ch = (char)Serial.read();
-        last_cmd_time_ms_ = millis();
+        uint32_t now = millis();
 
         switch (ch) {
             case 'w':
             case 'W':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 raw_target_v_ = DRIVE_SPEED_MPS;
                 raw_target_turn_ = 0.0f;
+                manual_override_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Ileri Surus (+0.20 m/s)");
                 break;
             case 's':
             case 'S':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 raw_target_v_ = -DRIVE_SPEED_MPS;
                 raw_target_turn_ = 0.0f;
+                manual_override_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Geri Surus (-0.20 m/s)");
                 break;
             case 'a':
             case 'A':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 raw_target_turn_ = -TURN_SPEED_RADPS;
+                manual_override_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Sola Donus (-1.20 rad/s)");
                 break;
             case 'd':
             case 'D':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 raw_target_turn_ = TURN_SPEED_RADPS;
+                manual_override_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Saga Donus (+1.20 rad/s)");
                 break;
             case ' ':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 raw_target_v_ = 0.0f;
                 raw_target_turn_ = 0.0f;
+                manual_override_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Dinamik Fren ve Konum Kilidi Aktif");
                 break;
             case 'h':
             case 'H':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 homing_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Otonom 38 kHz IR Yanasma Modu Tetiklendi");
                 break;
             case 'r':
             case 'R':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 reset_flag_ = true;
                 raw_target_v_ = 0.0f;
                 raw_target_turn_ = 0.0f;
+                estop_flag_ = false;
+                portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Sifirlama Talebi Gonderildi");
                 break;
             case 'e':
-            case 'E':
+            case 'E': {
+                bool new_estop = false;
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
                 estop_flag_ = !estop_flag_;
-                Serial.printf("[CMD] Acil E-Stop Durumu: %s\n", estop_flag_ ? "KILITLI (MOTORLAR KAPALI)" : "ACIK");
+                new_estop = estop_flag_;
+                portEXIT_CRITICAL(&comm_mux_);
+                Serial.printf("[CMD] Acil E-Stop Durumu: %s\n",
+                              new_estop ? "KILITLI (MOTORLAR KAPALI)" : "ACIK (Kilidi acmak icin R basin)");
                 break;
+            }
             case 't':
             case 'T':
                 plotter_mode_ = !plotter_mode_;
-                Serial.printf("[CMD] Telemetri Cikis Modu: %s\n", plotter_mode_ ? "Serial Plotter CSV" : "Metin");
+                Serial.printf("[CMD] Telemetri Cikis Modu: %s\n",
+                              plotter_mode_ ? "Serial Plotter CSV" : "Metin");
                 break;
             default:
                 break;
@@ -140,29 +204,51 @@ void RobotComm::processSerialInput() {
 }
 
 void RobotComm::processGlovePacket() {
-    if (!new_glove_pkt_received_) return;
+    GlovePacket_t pkt = {};
+    bool has_pkt = false;
 
-    new_glove_pkt_received_ = false;
-    last_cmd_time_ms_ = millis();
+    portENTER_CRITICAL(&isr_pkt_mux_);
+    if (new_glove_pkt_received_) {
+        pkt = latest_glove_pkt_;
+        new_glove_pkt_received_ = false;
+        has_pkt = true;
+    }
+    portEXIT_CRITICAL(&isr_pkt_mux_);
 
-    switch (latest_glove_pkt_.command_id) {
+    if (!has_pkt) return;
+    if (!verifyChecksum(pkt)) return;
+    if (has_glove_seq_ && (int32_t)(pkt.sequence_num - last_glove_seq_) <= 0) {
+        return;
+    }
+    last_glove_seq_ = pkt.sequence_num;
+    has_glove_seq_ = true;
+
+    uint32_t now = millis();
+    portENTER_CRITICAL(&comm_mux_);
+    last_cmd_time_ms_ = now;
+    switch (pkt.command_id) {
         case 0: // STOP
             raw_target_v_ = 0.0f;
             raw_target_turn_ = 0.0f;
+            manual_override_flag_ = true;
             break;
         case 1: // FWD
             raw_target_v_ = DRIVE_SPEED_MPS;
             raw_target_turn_ = 0.0f;
+            manual_override_flag_ = true;
             break;
         case 2: // REV
             raw_target_v_ = -DRIVE_SPEED_MPS;
             raw_target_turn_ = 0.0f;
+            manual_override_flag_ = true;
             break;
         case 3: // LEFT
             raw_target_turn_ = -TURN_SPEED_RADPS;
+            manual_override_flag_ = true;
             break;
         case 4: // RIGHT
             raw_target_turn_ = TURN_SPEED_RADPS;
+            manual_override_flag_ = true;
             break;
         case 5: // HOMING
             homing_flag_ = true;
@@ -170,24 +256,81 @@ void RobotComm::processGlovePacket() {
         default:
             break;
     }
+    portEXIT_CRITICAL(&comm_mux_);
 }
 
-void RobotComm::getSmoothedCommand(float dt, float* target_v, float* target_turn, TeleopCommand_t* cmd_out) {
-    // Webots ile birebir ayni komut yumusatma rampasi (EMA)
-    smoothed_v_ = (1.0f - CMD_VEL_ALPHA) * smoothed_v_ + CMD_VEL_ALPHA * raw_target_v_;
-    smoothed_turn_ = (1.0f - CMD_TURN_ALPHA) * smoothed_turn_ + CMD_TURN_ALPHA * raw_target_turn_;
+void RobotComm::getSmoothedCommand(float* target_v, float* target_turn, TeleopCommand_t* cmd_out) {
+    float rv = 0.0f;
+    float rt = 0.0f;
+    uint32_t cmd_ms = 0;
+    bool estop = false;
+    bool homing = false;
+    bool reset = false;
+
+    portENTER_CRITICAL(&comm_mux_);
+    rv = raw_target_v_;
+    rt = raw_target_turn_;
+    cmd_ms = last_cmd_time_ms_;
+    estop = estop_flag_;
+    homing = homing_flag_;
+    reset = reset_flag_;
+    portEXIT_CRITICAL(&comm_mux_);
+
+    smoothed_v_ = (1.0f - CMD_VEL_ALPHA) * smoothed_v_ + CMD_VEL_ALPHA * rv;
+    smoothed_turn_ = (1.0f - CMD_TURN_ALPHA) * smoothed_turn_ + CMD_TURN_ALPHA * rt;
 
     if (target_v) *target_v = smoothed_v_;
     if (target_turn) *target_turn = smoothed_turn_;
 
     if (cmd_out) {
-        cmd_out->desired_velocity = raw_target_v_;
-        cmd_out->desired_turn = raw_target_turn_;
-        cmd_out->last_cmd_time_ms = last_cmd_time_ms_;
-        cmd_out->estop_requested = estop_flag_;
-        cmd_out->homing_requested = homing_flag_;
-        cmd_out->reset_requested = reset_flag_;
+        cmd_out->desired_velocity = rv;
+        cmd_out->desired_turn = rt;
+        cmd_out->last_cmd_time_ms = cmd_ms;
+        cmd_out->estop_requested = estop;
+        cmd_out->homing_requested = homing;
+        cmd_out->reset_requested = reset;
     }
+}
+
+bool RobotComm::isHomingRequested() const {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = homing_flag_;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
+}
+
+void RobotComm::clearHomingRequest() {
+    portENTER_CRITICAL(&comm_mux_);
+    homing_flag_ = false;
+    portEXIT_CRITICAL(&comm_mux_);
+}
+
+bool RobotComm::isResetRequested() const {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = reset_flag_;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
+}
+
+void RobotComm::clearResetRequest() {
+    portENTER_CRITICAL(&comm_mux_);
+    reset_flag_ = false;
+    portEXIT_CRITICAL(&comm_mux_);
+}
+
+bool RobotComm::isEstopToggled() const {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = estop_flag_;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
+}
+
+bool RobotComm::consumeManualOverride() {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = manual_override_flag_;
+    manual_override_flag_ = false;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
 }
 
 void RobotComm::printTelemetry(const IMUState_t& imu,
@@ -195,7 +338,6 @@ void RobotComm::printTelemetry(const IMUState_t& imu,
                                const ControllerOutput_t& ctrl,
                                RobotMode_t mode) {
     if (plotter_mode_) {
-        // Arduino Serial Plotter Uyumlu Cikti
         Serial.printf("Pitch_Deg:%.2f,Pitch_Target:%.2f,Vel_mps:%.2f,PWM_L:%d,PWM_R:%d\n",
                       imu.pitch_deg,
                       ctrl.pitch_target_rad * 57.2957795f,
@@ -203,7 +345,6 @@ void RobotComm::printTelemetry(const IMUState_t& imu,
                       ctrl.pwm_left,
                       ctrl.pwm_right);
     } else {
-        // Okunabilir Durum Satiri (Her 50 ms)
         const char* mode_str = "DISARMED";
         switch (mode) {
             case MODE_BALANCING: mode_str = "BALANCING"; break;
@@ -227,4 +368,3 @@ void RobotComm::printTelemetry(const IMUState_t& imu,
                       ctrl.v_right_volts);
     }
 }
-

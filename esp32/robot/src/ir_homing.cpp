@@ -1,5 +1,62 @@
 #include "ir_homing.h"
 #include <math.h>
+#include <soc/gpio_struct.h>
+
+volatile uint32_t IRHomingController::fall_us_left_ = 0;
+volatile uint32_t IRHomingController::fall_us_right_ = 0;
+volatile uint32_t IRHomingController::last_l_eye_l_led_ms_ = 0;
+volatile uint32_t IRHomingController::last_l_eye_r_led_ms_ = 0;
+volatile uint32_t IRHomingController::last_r_eye_l_led_ms_ = 0;
+volatile uint32_t IRHomingController::last_r_eye_r_led_ms_ = 0;
+portMUX_TYPE IRHomingController::ir_mux_ = portMUX_INITIALIZER_UNLOCKED;
+
+namespace {
+inline uint8_t IRAM_ATTR readIrPinFast(int pin) {
+    if (pin >= 32) {
+        return (uint8_t)((GPIO.in1.val >> (pin - 32)) & 1U);
+    }
+    return (uint8_t)((GPIO.in >> pin) & 1U);
+}
+
+inline void IRAM_ATTR handlePulseEdge(uint8_t level,
+                                      uint32_t now_us,
+                                      uint32_t now_ms,
+                                      volatile uint32_t* fall_us,
+                                      volatile uint32_t* last_l_led_ms,
+                                      volatile uint32_t* last_r_led_ms) {
+    if (level == 0U) {
+        // Aktif-LOW darbe baslangici
+        *fall_us = now_us;
+        return;
+    }
+    if (*fall_us == 0U) return;
+    uint32_t width_us = now_us - *fall_us;
+    *fall_us = 0U;
+    if (width_us >= IR_LEFT_MIN_US && width_us <= IR_LEFT_MAX_US) {
+        *last_l_led_ms = now_ms;
+    } else if (width_us >= IR_RIGHT_MIN_US && width_us <= IR_RIGHT_MAX_US) {
+        *last_r_led_ms = now_ms;
+    }
+}
+} // namespace
+
+void IRAM_ATTR IRHomingController::isrLeftTSOP() {
+    uint8_t level = readIrPinFast(PIN_TSOP_LEFT);
+    uint32_t now_us = (uint32_t)esp_timer_get_time();
+    uint32_t now_ms = now_us / 1000U;
+    portENTER_CRITICAL_ISR(&ir_mux_);
+    handlePulseEdge(level, now_us, now_ms, &fall_us_left_, &last_l_eye_l_led_ms_, &last_l_eye_r_led_ms_);
+    portEXIT_CRITICAL_ISR(&ir_mux_);
+}
+
+void IRAM_ATTR IRHomingController::isrRightTSOP() {
+    uint8_t level = readIrPinFast(PIN_TSOP_RIGHT);
+    uint32_t now_us = (uint32_t)esp_timer_get_time();
+    uint32_t now_ms = now_us / 1000U;
+    portENTER_CRITICAL_ISR(&ir_mux_);
+    handlePulseEdge(level, now_us, now_ms, &fall_us_right_, &last_r_eye_l_led_ms_, &last_r_eye_r_led_ms_);
+    portEXIT_CRITICAL_ISR(&ir_mux_);
+}
 
 IRHomingController::IRHomingController()
     : state_(HOMING_STATE_INACTIVE),
@@ -8,33 +65,43 @@ IRHomingController::IRHomingController()
       search_direction_(1),
       ir_left_filt_(0.0f),
       ir_right_filt_(0.0f),
+      corridor_bias_filt_(0.0f),
       aligning_in_place_(false),
       in_creep_(false) {
 }
 
 void IRHomingController::begin() {
-    // TSOP2238 aktif-LOW dijital alicilar
     pinMode(PIN_TSOP_LEFT, INPUT_PULLUP);
     pinMode(PIN_TSOP_RIGHT, INPUT_PULLUP);
-
-    // Fiziksel tampon temas butonu (Normalde acik, temas aninda GND'ye ceker)
     pinMode(PIN_DOCK_BUMPER, INPUT_PULLUP);
-
-    // Durum ve sarj gosterge LED'i
     pinMode(PIN_STATUS_LED, OUTPUT);
     digitalWrite(PIN_STATUS_LED, LOW);
 
+    attachInterrupt(digitalPinToInterrupt(PIN_TSOP_LEFT), isrLeftTSOP, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(PIN_TSOP_RIGHT), isrRightTSOP, CHANGE);
+
     state_ = HOMING_STATE_INACTIVE;
-    Serial.println("[IR_HOMING] 38 kHz TSOP2238 alici ve tampon girisleri baslatildi");
+    Serial.println("[IR_HOMING] 38 kHz TSOP2238 darbe genisligi kesmeleri ve tampon baslatildi");
 }
 
 void IRHomingController::startHoming() {
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    portENTER_CRITICAL(&ir_mux_);
+    fall_us_left_ = 0;
+    fall_us_right_ = 0;
+    last_l_eye_l_led_ms_ = 0;
+    last_l_eye_r_led_ms_ = 0;
+    last_r_eye_l_led_ms_ = 0;
+    last_r_eye_r_led_ms_ = 0;
+    portEXIT_CRITICAL(&ir_mux_);
+
     state_ = HOMING_STATE_SCAN;
-    start_time_ms_ = millis();
-    last_seen_ir_ms_ = millis();
-    search_direction_ = 1; // Varsayilan saga tarama
+    start_time_ms_ = now_ms;
+    last_seen_ir_ms_ = now_ms;
+    search_direction_ = 1;
     ir_left_filt_ = 0.0f;
     ir_right_filt_ = 0.0f;
+    corridor_bias_filt_ = 0.0f;
     aligning_in_place_ = true;
     in_creep_ = false;
     digitalWrite(PIN_STATUS_LED, LOW);
@@ -45,6 +112,7 @@ void IRHomingController::stopHoming() {
     state_ = HOMING_STATE_INACTIVE;
     ir_left_filt_ = 0.0f;
     ir_right_filt_ = 0.0f;
+    corridor_bias_filt_ = 0.0f;
     aligning_in_place_ = false;
     in_creep_ = false;
     digitalWrite(PIN_STATUS_LED, LOW);
@@ -56,10 +124,10 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         return false;
     }
 
-    uint32_t now = millis();
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
 
     // 1. Emniyet Zaman Asimi Denetimi
-    if (now - start_time_ms_ > HOMING_DOCK_TIMEOUT_MS) {
+    if (now_ms - start_time_ms_ > HOMING_DOCK_TIMEOUT_MS) {
         Serial.println("[IR_HOMING] Emniyet zaman asimi (12s doldu)! Yanasma iptal edildi.");
         stopHoming();
         *desired_v = 0.0f;
@@ -67,91 +135,93 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         return false;
     }
 
-    // 2. Tampon Temas Denetimi (Istasyon dayanak temas bolgesi)
-    // LOW = Buton basildi / temas gerceklesti
+    // 2. Fiziksel Tampon Temas Denetimi
     if (digitalRead(PIN_DOCK_BUMPER) == LOW || state_ == HOMING_STATE_DOCK) {
         state_ = HOMING_STATE_DOCK;
         aligning_in_place_ = false;
         *desired_v = 0.0f;
         *desired_turn = 0.0f;
-        digitalWrite(PIN_STATUS_LED, HIGH); // Modul D: Sarj basladi LED'i yanar
+        digitalWrite(PIN_STATUS_LED, HIGH);
         return true;
     }
 
-    // 3. TSOP2238 Aktif-LOW Burst Duty EMA Filtrelemesi (100 Hz ornekleme)
-    const float raw_left = (digitalRead(PIN_TSOP_LEFT) == LOW) ? 1.0f : 0.0f;
-    const float raw_right = (digitalRead(PIN_TSOP_RIGHT) == LOW) ? 1.0f : 0.0f;
-    ir_left_filt_ = 0.65f * ir_left_filt_ + 0.35f * raw_left;
-    ir_right_filt_ = 0.65f * ir_right_filt_ + 0.35f * raw_right;
+    // 3. Kesmeden Gelen Son Darbe Zaman Damgalarini Atomik Olarak Oku
+    uint32_t ll_ms, lr_ms, rl_ms, rr_ms;
+    portENTER_CRITICAL(&ir_mux_);
+    ll_ms = last_l_eye_l_led_ms_;
+    lr_ms = last_l_eye_r_led_ms_;
+    rl_ms = last_r_eye_l_led_ms_;
+    rr_ms = last_r_eye_r_led_ms_;
+    portEXIT_CRITICAL(&ir_mux_);
 
+    const bool l_eye_sees_l = (ll_ms != 0U) && ((now_ms - ll_ms) <= IR_SEEN_TIMEOUT_MS);
+    const bool l_eye_sees_r = (lr_ms != 0U) && ((now_ms - lr_ms) <= IR_SEEN_TIMEOUT_MS);
+    const bool r_eye_sees_l = (rl_ms != 0U) && ((now_ms - rl_ms) <= IR_SEEN_TIMEOUT_MS);
+    const bool r_eye_sees_r = (rr_ms != 0U) && ((now_ms - rr_ms) <= IR_SEEN_TIMEOUT_MS);
+
+    const bool left_eye_seen = l_eye_sees_l || l_eye_sees_r;
+    const bool right_eye_seen = r_eye_sees_l || r_eye_sees_r;
+
+    ir_left_filt_ = 0.65f * ir_left_filt_ + 0.35f * (left_eye_seen ? 1.0f : 0.0f);
+    ir_right_filt_ = 0.65f * ir_right_filt_ + 0.35f * (right_eye_seen ? 1.0f : 0.0f);
     const float ir_sum = ir_left_filt_ + ir_right_filt_;
-    const float min_eye = fminf(ir_left_filt_, ir_right_filt_);
 
-    // Durum 1 — SCAN: Her iki gozde de burst sinyali yoksa yerinde tarama
-    if (ir_sum < 0.05f) {
+    // Durum 1 - SCAN: Hicbir TSOP2238 darbe gormuyorsa yerinde tarama
+    if (!left_eye_seen && !right_eye_seen && ir_sum < 0.05f) {
         aligning_in_place_ = true;
         in_creep_ = false;
-        if (now - last_seen_ir_ms_ > 250U) {
+        if (now_ms - last_seen_ir_ms_ > 250U) {
             state_ = HOMING_STATE_SCAN;
             *desired_v = 0.0f;
             *desired_turn = (float)search_direction_ * HOMING_SEARCH_TURN_RATE;
         } else {
-            // Kisa burst bosluklarinda son tarama yonunde yumusak donusu koru
             *desired_v = 0.0f;
             *desired_turn = (float)search_direction_ * HOMING_SEARCH_TURN_RATE * 0.5f;
         }
         return true;
     }
 
-    last_seen_ir_ms_ = now;
-    const float ir_diff = (ir_right_filt_ - ir_left_filt_) / (ir_sum + 1e-4f);
+    last_seen_ir_ms_ = now_ms;
+    const float ir_diff = (ir_right_filt_ - ir_left_filt_) / (ir_sum + 1.0e-4f);
     if (fabsf(ir_diff) > 0.05f) {
         search_direction_ = (ir_diff >= 0.0f) ? 1 : -1;
     }
 
-    // Durum 2 — ALIGN: Tek goz goruyorsa veya tarama sonrasi hedef yonelime oturana dek
-    // histerezisli yerinde hizalanma (CREEP yakin alaninda paralaks nedeniyle tek goz
-    // golgelense bile yerinde donmeye kilitlenmez)
-    if (min_eye < 0.05f) {
-        if (!in_creep_ && ir_sum < 0.75f) {
+    // Durum 2 - ALIGN: Tek goz goruyorsa veya tarama sonrası cift goz merkezlenene dek hizalan
+    if (!(left_eye_seen && right_eye_seen)) {
+        if (!in_creep_) {
             aligning_in_place_ = true;
         }
     }
 
-    if (ir_sum >= 0.75f) {
+    // Dual-Beam Septum 4-Bit Goz Bazli 5-Bolge S-Egrisi Rehberligi
+    const int l_votes = (int)l_eye_sees_l + (int)r_eye_sees_l;
+    const int r_votes = (int)l_eye_sees_r + (int)r_eye_sees_r;
+    float target_bias = 0.0f;
+    if (l_votes > r_votes) {
+        target_bias = (r_votes == 0) ? 0.65f : 0.42f;
+    } else if (r_votes > l_votes) {
+        target_bias = (l_votes == 0) ? -0.65f : -0.42f;
+    }
+    corridor_bias_filt_ = 0.65f * corridor_bias_filt_ + 0.35f * target_bias;
+    const bool in_overlap_corridor = (fabsf(corridor_bias_filt_) < 0.12f);
+
+    if (in_overlap_corridor && left_eye_seen && right_eye_seen && fabsf(ir_diff) < 0.20f) {
         in_creep_ = true;
         aligning_in_place_ = false;
     }
 
-    // Durum 3 & 4 — APPROACH / CREEP: 2x IR LED + 28 mm Siyah Bolme (Dual-Beam Septum) S-Egrisi Yonlendirmesi
-    // - Sol Bolge (Yalniz Sol LED ~%12.5 duty -> ort. duty < 0.20): +HOMING_CORRIDOR_BIAS (+0.48, saga/ortaya kir)
-    // - Sag Bolge (Yalniz Sag LED ~%27.5 duty -> ort. duty 0.20..0.34): -HOMING_CORRIDOR_BIAS (-0.48, sola/ortaya kir)
-    // - Orta Koridor (Iki LED ust uste ~%40 duty -> ort. duty >= 0.34): corridor_bias -> 0.0 (duz iceri gir)
-    const float mean_duty = 0.5f * ir_sum;
-    float raw_bias = 0.0f;
-    if (mean_duty < 0.20f) {
-        raw_bias = +HOMING_CORRIDOR_BIAS;
-    } else if (mean_duty < 0.34f) {
-        raw_bias = -HOMING_CORRIDOR_BIAS;
-    } else {
-        raw_bias = 0.0f;
-    }
-
-    // Yakin alanda (mean_duty >= 0.34) koridor ofsetini yumusakca sonumleyerek
-    // robotun huni agzina girmeden once tam diklesmesini (ir_diff -> 0) saglar.
-    float near_straighten = (0.42f - mean_duty) / 0.12f;
-    if (near_straighten < 0.0f) near_straighten = 0.0f;
-    if (near_straighten > 1.0f) near_straighten = 1.0f;
-    const float corridor_bias = raw_bias * near_straighten;
-    const bool in_overlap_corridor = (fabsf(corridor_bias) < 0.14f);
-
-    const float steering_err = ir_diff + corridor_bias;
-    const float turn_err = 0.55f * steering_err;
-    if (aligning_in_place_ && min_eye >= 0.05f && (fabsf(turn_err) <= 0.42f || fabsf(ir_diff) <= 0.28f)) {
+    const float turn_err = aligning_in_place_
+        ? (1.20f * ir_diff)
+        : (in_overlap_corridor
+            ? (1.35f * ir_diff)
+            : (0.55f * ir_diff + 0.85f * corridor_bias_filt_));
+    if (aligning_in_place_ && left_eye_seen && right_eye_seen &&
+        (fabsf(turn_err) <= 0.42f || fabsf(ir_diff) <= 0.28f)) {
         aligning_in_place_ = false;
     }
 
-    const float turn_gain = in_overlap_corridor ? (HOMING_KP_IR_TURN + 2.10f) : (HOMING_KP_IR_TURN + 1.45f);
+    const float turn_gain = in_overlap_corridor ? (HOMING_KP_IR_TURN + 1.90f) : (HOMING_KP_IR_TURN + 1.25f);
     float raw_turn = turn_gain * turn_err;
     if (raw_turn > HOMING_MAX_TURN_RATE) {
         raw_turn = HOMING_MAX_TURN_RATE;
@@ -160,28 +230,29 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     }
 
     const bool rotate_first = (fabsf(turn_err) > 0.85f);
+    const bool centerline_straighten = (in_overlap_corridor && in_creep_ && fabsf(ir_diff) > 0.09f);
 
     if (aligning_in_place_ || rotate_first) {
         state_ = HOMING_STATE_ALIGN;
         *desired_v = 0.0f;
         *desired_turn = raw_turn;
+    } else if (centerline_straighten) {
+        state_ = HOMING_STATE_CREEP;
+        *desired_v = 0.0f;
+        *desired_turn = raw_turn;
     } else if (in_creep_) {
         state_ = HOMING_STATE_CREEP;
-        float corridor_gate = in_overlap_corridor ? 1.0f : (1.0f - 1.3f * fabsf(corridor_bias));
-        if (corridor_gate < 0.40f) corridor_gate = 0.40f;
+        float corridor_gate = in_overlap_corridor ? 1.0f : (1.0f - 1.3f * fabsf(corridor_bias_filt_));
+        if (corridor_gate < 0.32f) corridor_gate = 0.32f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
-        float optical_scale = 1.18f - 0.90f * mean_duty;
-        if (optical_scale < 0.25f) optical_scale = 0.25f;
-        if (optical_scale > 0.58f) optical_scale = 0.58f;
-
-        const float v_cmd = HOMING_CREEP_SPEED_MPS * optical_scale * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
-        *desired_v = fmaxf(0.021f, v_cmd);
+        const float v_cmd = HOMING_CREEP_SPEED_MPS * 0.39f * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
+        *desired_v = fmaxf(0.020f, v_cmd);
         *desired_turn = raw_turn;
     } else {
         state_ = HOMING_STATE_APPROACH;
-        float corridor_gate = in_overlap_corridor ? 1.0f : (1.0f - 1.1f * fabsf(corridor_bias));
-        if (corridor_gate < 0.50f) corridor_gate = 0.50f;
+        float corridor_gate = in_overlap_corridor ? 1.0f : (1.0f - 1.1f * fabsf(corridor_bias_filt_));
+        if (corridor_gate < 0.35f) corridor_gate = 0.35f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
         const float v_cmd = HOMING_CRUISE_SPEED_MPS * 0.72f * corridor_gate * fmaxf(0.35f, cosf(turn_err * 1.5f));
@@ -191,4 +262,3 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
 
     return true;
 }
-

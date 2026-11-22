@@ -10,6 +10,7 @@ float PIDController::clamp(float val, float min_val, float max_val) {
 PIDController::PIDController()
     : target_pos_(0.0f),
       pos_integral_(0.0f),
+      pitch_trim_(0.0f),
       turn_integral_(0.0f),
       target_pitch_(0.0f),
       hold_blend_(1.0f),
@@ -19,6 +20,7 @@ PIDController::PIDController()
 void PIDController::reset() {
     target_pos_ = 0.0f;
     pos_integral_ = 0.0f;
+    pitch_trim_ = 0.0f;
     turn_integral_ = 0.0f;
     target_pitch_ = 0.0f;
     hold_blend_ = 1.0f;
@@ -32,40 +34,82 @@ void PIDController::compute(float pitch_angle_rad,
                             float turn_command_rads,
                             const OdometryState_t& odometry,
                             float dt,
-                            ControllerOutput_t* output) {
+                            ControllerOutput_t* output,
+                            float v_battery_meas) {
     if (!output) return;
 
+    const float v_batt = (v_battery_meas > 0.5f) ? v_battery_meas : V_BATTERY_NOMINAL;
+    const float vel = odometry.filtered_vel_mps;
+
     // -------------------------------------------------------------------------
-    // 1. DIS DONGU: Surekli LQI Harmanlamali Konum / Hiz Hedef Egim Acisi
+    // 1. DIS DONGU: Histerezisli Konum/Hiz Kaskadi + Surekli Trim Integrali
+    //    Donanim eksen kurali: +pitch = one yatma, +v = ileri hareket.
     // -------------------------------------------------------------------------
-    if (fabsf(desired_v_mps) < HOLD_CMD_THRESHOLD_MPS &&
-        fabsf(target_velocity_mps) < HOLD_VEL_THRESHOLD_MPS &&
-        fabsf(odometry.filtered_vel_mps) < HOLD_VEL_THRESHOLD_MPS) {
-        
-        // Durus modu: Robot oldugu noktaya koordinat cipasi atarak konumunu kilitler
+    const bool cmd_is_zero = (fabsf(desired_v_mps) < HOLD_CMD_THRESHOLD_MPS &&
+                              fabsf(target_velocity_mps) < HOLD_VEL_THRESHOLD_MPS);
+
+    if (cmd_is_zero && (is_holding_pos_ || fabsf(vel) < HOLD_VEL_THRESHOLD_MPS)) {
         if (!is_holding_pos_) {
             is_holding_pos_ = true;
             target_pos_ = odometry.linear_position_m;
             pos_integral_ = 0.0f;
         }
 
-        hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
+        // Buyuk darbe aninda cipa sert geri cekme yapmasin diye yumusak yeniden cipala
         float pos_err = odometry.linear_position_m - target_pos_;
+        if (fabsf(pos_err) > HOLD_MAX_POS_ERR_M || fabsf(vel) > HOLD_REANCHOR_VEL_MPS) {
+            target_pos_ = odometry.linear_position_m;
+            pos_integral_ = 0.0f;
+            pos_err = 0.0f;
+        }
+
+        hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
         pos_integral_ = clamp(pos_integral_ + pos_err * dt, -MAX_POS_INT, MAX_POS_INT);
 
-        float hold_pitch = (KP_POS * pos_err) + (KI_POS * pos_integral_) + (KV_VEL * odometry.filtered_vel_mps);
-        float drive_pitch = -KP_VEL_DRIVE * (target_velocity_mps - odometry.filtered_vel_mps);
-        float raw_target = hold_blend_ * hold_pitch + (1.0f - hold_blend_) * drive_pitch;
-        target_pitch_ = clamp(raw_target, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
+        // Ileri kaydiysa (pos_err > 0) geri donmek icin arkaya yat (-pitch)
+        float hold_pitch = -((KP_POS * pos_err) + (KI_POS * pos_integral_) + (KV_VEL * vel));
+        // Ileri hizlanmak icin (target_v > vel) one yat (+pitch)
+        float drive_pitch = KP_VEL_DRIVE * (target_velocity_mps - vel);
+        float dyn_pitch = clamp(
+            hold_blend_ * hold_pitch + (1.0f - hold_blend_) * drive_pitch,
+            -MAX_PITCH_TARGET_RAD,
+            MAX_PITCH_TARGET_RAD
+        );
+
+        // IMU ofset / CoM sapmasi telafisi (siddetli darbe sirasinda sarmalanmaz)
+        float trim_err = -pos_err;
+        bool quasi_steady = (fabsf(pitch_angle_rad) < 0.045f && fabsf(filtered_rate_rads) < 0.25f);
+        if (quasi_steady &&
+            (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
+             trim_err * pitch_trim_ < 0.0f)) {
+            pitch_trim_ = clamp(
+                pitch_trim_ + KI_VEL_TRIM * trim_err * dt,
+                -MAX_PITCH_TRIM_RAD,
+                MAX_PITCH_TRIM_RAD
+            );
+        }
+        target_pitch_ = clamp(dyn_pitch + pitch_trim_, -MAX_TOTAL_PITCH_TARGET_RAD, MAX_TOTAL_PITCH_TARGET_RAD);
     } else {
-        // Surus modu: Hiz hatasindan dinamik govde yatma acisi uretilir
         is_holding_pos_ = false;
         hold_blend_ = 0.0f;
         target_pos_ = odometry.linear_position_m;
         pos_integral_ = 0.0f;
 
-        float vel_err = target_velocity_mps - odometry.filtered_vel_mps;
-        target_pitch_ = -clamp(KP_VEL_DRIVE * vel_err, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
+        float vel_err = target_velocity_mps - vel;
+        float dyn_pitch = clamp(KP_VEL_DRIVE * vel_err, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
+
+        // Hiz rampasi oturduktan sonra kalici hiz hatasini sifirlamak icin trim integrali
+        bool ramp_settled = (fabsf(target_velocity_mps - desired_v_mps) < 0.005f && fabsf(vel_err) < 0.05f);
+        if (ramp_settled &&
+            (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
+             vel_err * pitch_trim_ < 0.0f)) {
+            pitch_trim_ = clamp(
+                pitch_trim_ + 2.0f * KI_VEL_TRIM * vel_err * dt,
+                -MAX_PITCH_TRIM_RAD,
+                MAX_PITCH_TRIM_RAD
+            );
+        }
+        target_pitch_ = clamp(dyn_pitch + pitch_trim_, -MAX_TOTAL_PITCH_TARGET_RAD, MAX_TOTAL_PITCH_TARGET_RAD);
     }
 
     // -------------------------------------------------------------------------
@@ -78,10 +122,11 @@ void PIDController::compute(float pitch_angle_rad,
     float u_volts = u_balance + u_stiction;
 
     // -------------------------------------------------------------------------
-    // 4. ENKODER GERI BESLEMELI PI DONUS DENETIMI (DENGE ONCELIKLI)
+    // 3. ENKODER GERI BESLEMELI PI DONUS DENETIMI (DENGE ONCELIKLI)
+    //    +turn_command = saga donus -> sol teker ileri (+), sag teker geri (-)
     // -------------------------------------------------------------------------
     const float total_resistance = R_ARMATURE + DRIVER_RESISTANCE;
-    float headroom = fminf(MAX_TURN_VOLTS, fmaxf(0.0f, V_BATTERY_NOMINAL - fabsf(u_volts)));
+    float headroom = fminf(MAX_TURN_VOLTS, fmaxf(0.0f, v_batt - fabsf(u_volts)));
     float target_turn = clamp(turn_command_rads, -TURN_SPEED_RADPS, TURN_SPEED_RADPS);
 
     float friction_ff = COULOMB_FRICTION_NM * total_resistance / KT_WHEEL;
@@ -92,7 +137,6 @@ void PIDController::compute(float pitch_angle_rad,
                        friction_ff * tanhf(TURN_FRICTION_TANH_GAIN * target_turn) +
                        damping_ff * target_turn;
 
-    // Denge doyumuna gore sartli anti-windup integrali
     if (fabsf(target_turn) < 0.001f) {
         turn_integral_ = 0.0f;
     } else {
@@ -108,28 +152,28 @@ void PIDController::compute(float pitch_angle_rad,
     turn_volts += turn_integral_;
     turn_volts = clamp(turn_volts, -headroom, headroom);
 
-    // Diferansiyel sol/sağ gerilim paylasimi
-    float v_left = clamp(u_volts - turn_volts, -V_BATTERY_NOMINAL, V_BATTERY_NOMINAL);
-    float v_right = clamp(u_volts + turn_volts, -V_BATTERY_NOMINAL, V_BATTERY_NOMINAL);
+    // Diferansiyel sol/sag gerilim paylasimi
+    float v_left = clamp(u_volts + turn_volts, -v_batt, v_batt);
+    float v_right = clamp(u_volts - turn_volts, -v_batt, v_batt);
 
     // -------------------------------------------------------------------------
-    // 5. TEKERLEK BASINA %85 TERS EMK ILERI BESLEMESI (BACK-EMF FEEDFORWARD)
+    // 4. TEKERLEK BASINA %85 TERS EMK ILERI BESLEMESI (BACK-EMF FEEDFORWARD)
     // -------------------------------------------------------------------------
     v_left = clamp(v_left + BACK_EMF_FF_RATIO * KE_WHEEL * odometry.omega_left_rads,
-                   -V_BATTERY_NOMINAL, V_BATTERY_NOMINAL);
+                   -v_batt, v_batt);
     v_right = clamp(v_right + BACK_EMF_FF_RATIO * KE_WHEEL * odometry.omega_right_rads,
-                    -V_BATTERY_NOMINAL, V_BATTERY_NOMINAL);
+                    -v_batt, v_batt);
 
     // -------------------------------------------------------------------------
-    // 6. GERILIM -> 8-BIT PWM DONUSUMU (-255 ... +255)
+    // 5. GERILIM -> 8-BIT PWM DONUSUMU (CANLI BATARYA GERILIMI OLCEKLEMELI)
     // -------------------------------------------------------------------------
-    float duty_l = clamp(v_left / V_BATTERY_NOMINAL, -1.0f, 1.0f);
-    float duty_r = clamp(v_right / V_BATTERY_NOMINAL, -1.0f, 1.0f);
+    float duty_l = clamp(v_left / v_batt, -1.0f, 1.0f);
+    float duty_r = clamp(v_right / v_batt, -1.0f, 1.0f);
     int16_t pwm_l = (int16_t)roundf(duty_l * (float)MAX_PWM_VALUE);
     int16_t pwm_r = (int16_t)roundf(duty_r * (float)MAX_PWM_VALUE);
 
-    // Cikti yapisini doldur
     output->pitch_target_rad = target_pitch_;
+    output->pitch_trim_rad = pitch_trim_;
     output->u_balance_volts = u_balance;
     output->u_turn_volts = turn_volts;
     output->v_left_volts = v_left;
@@ -138,4 +182,3 @@ void PIDController::compute(float pitch_angle_rad,
     output->pwm_right = pwm_r;
     output->is_holding_position = is_holding_pos_;
 }
-

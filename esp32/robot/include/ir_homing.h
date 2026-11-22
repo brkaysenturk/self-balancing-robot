@@ -9,55 +9,55 @@
  * ================================================================================
  * OTONOM 38 KHZ IR ISTASYON YANASMA DENETLEYICISI (MODUL C)
  * ================================================================================
- * Katman 3 on kenarindaki 85 mm aralikli 2x TSOP2238 IR alicilarindan gelen aktif-LOW
- * burst sinyallerini ve istasyondaki 2x 38 kHz IR LED + 28 mm mat siyah bolme
- * (Dual-Beam Septum) koridor duty oranini okur.
- * - Sinyal yoksa: Oldugu yerde 1.10 rad/s radar taramasi (Search Scan)
- * - Sinyal yakalanirsa: Kesintisiz S-egrisi (corridor_bias) ve diferansiyel nirengi ile istasyona yonelme
- * - Istasyon tamponuna temas edilirse: Motorlari aninda durdurur ve Sarj LED'ini yakar
+ * 2x TSOP2238 alici uzerinden CHANGE donanim kesmesi ile mikrosaniye darbe
+ * genisligini olcer (Sol LED: 400-900 us, Sag LED: 1100-1700 us). 100 Hz
+ * ornekleme hatasina (aliasing) dusmeden Sol / Sag / Orta koridor ayrimi yapar.
  * ================================================================================
  */
 
 typedef enum {
     HOMING_STATE_INACTIVE = 0,
-    HOMING_STATE_SCAN,          // Istasyon fenerini yerinde tarama
-    HOMING_STATE_ALIGN,         // Tek goz veya tarama sonrasi yerinde hizalanma
-    HOMING_STATE_APPROACH,      // Uzak mesafe diferansiyel IR yaklasma
-    HOMING_STATE_CREEP,         // Yakin mesafe hassas yaklasma
-    HOMING_STATE_DOCK           // Istasyona kenetlendi, sarj basladi
+    HOMING_STATE_SCAN,
+    HOMING_STATE_ALIGN,
+    HOMING_STATE_APPROACH,
+    HOMING_STATE_CREEP,
+    HOMING_STATE_DOCK
 } HomingInternalState_t;
 
 class IRHomingController {
 public:
     IRHomingController();
 
-    // IR GPIO pinlerini ve tampon switch girisini baslatir
     void begin();
-
-    // Otonom yanasma modunu baslat
     void startHoming();
-
-    // Otonom modu iptal et
     void stopHoming();
-
-    // 100 Hz periyotta yanasma mantigini isletir
-    // Donus: desired_v (m/s) ve desired_turn (rad/s) komutlarini gunceller
     bool update(float* desired_v, float* desired_turn);
 
     bool isHomingActive() const { return state_ != HOMING_STATE_INACTIVE; }
     bool isDocked() const { return state_ == HOMING_STATE_DOCK; }
     HomingInternalState_t getState() const { return state_; }
 
+    static void IRAM_ATTR isrLeftTSOP();
+    static void IRAM_ATTR isrRightTSOP();
+
 private:
+    static volatile uint32_t fall_us_left_;
+    static volatile uint32_t fall_us_right_;
+    static volatile uint32_t last_l_eye_l_led_ms_;
+    static volatile uint32_t last_l_eye_r_led_ms_;
+    static volatile uint32_t last_r_eye_l_led_ms_;
+    static volatile uint32_t last_r_eye_r_led_ms_;
+    static portMUX_TYPE ir_mux_;
+
     HomingInternalState_t state_;
     uint32_t start_time_ms_;
     uint32_t last_seen_ir_ms_;
-    int search_direction_;      // +1 Saga tarama, -1 Sola tarama
-    float ir_left_filt_;        // Sol TSOP2238 EMA burst gorunurlugu [0.0 - 1.0]
-    float ir_right_filt_;       // Sag TSOP2238 EMA burst gorunurlugu [0.0 - 1.0]
-    bool aligning_in_place_;    // Cift goz merkezlenene dek yerinde hizalanma histerezisi
-    bool in_creep_;             // Yakin alan (<30 cm) hassas yanasma kilidi
+    int search_direction_;
+    float ir_left_filt_;
+    float ir_right_filt_;
+    float corridor_bias_filt_;
+    bool aligning_in_place_;
+    bool in_creep_;
 };
 
 #endif // IR_HOMING_H
-

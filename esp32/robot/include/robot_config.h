@@ -9,11 +9,25 @@
  * MERKEZI KONFIGURASYON VE DONANIM HARITASI (SINGLE SOURCE OF TRUTH - SSOT)
  * ================================================================================
  * Bu modul; Python/Webots tarafindaki self_balancing_robot/config.py dosyasiyla
- * birebir esdeger olup, tum fiziksel parametreleri, PID kazanclarini, zamanlama
+ * esdeger olup, tum fiziksel parametreleri, PID kazanclarini, zamanlama
  * periyotlarini ve ESP32 DevKit V1 (38-pin shield) pin atamalarini tek bir
  * merkezde toplar.
+ *
+ * DONANIM EKSEN KURALI (NATURAL FORWARD-POSITIVE):
+ *   +pitch : Govde one egilir        | +v / +omega : Tekerlek ileri doner
+ *   +PWM   : Tekerlegi ileri surer   | +turn_cmd   : Saga donus (sol +, sag -)
+ * Fiziksel montaj yonleri asagidaki *_DIR / *_SIGN makrolariyla kalibre edilir.
  * ================================================================================
  */
+
+// ================================================================================
+// 0. FIZIKSEL MONTAJ YON VE POLARITE KALIBRASYONU
+// ================================================================================
+#define IMU_PITCH_SIGN          1.0f        // MPU-6050 X-ekseni ters monte edildiyse -1.0f yapin
+#define MOTOR_L_DIR             1           // Sol motor ileri yonu ters ise -1 yapin
+#define MOTOR_R_DIR             1           // Sag motor ileri yonu ters ise -1 yapin
+#define ENC_L_DIR               1           // Sol enkoder ileri donuste eksiliyorsa -1 yapin
+#define ENC_R_DIR               -1          // Sag motor ayna simetrik montaj (-1 veya +1)
 
 // ================================================================================
 // 1. MEKANIK VE GEOMETRIK PARAMETRELER
@@ -32,26 +46,31 @@
 #define KP_VOLT                 62.7795f    // Aci kazanci (V/rad) ~1.10 V/derece
 #define KD_VOLT                 1.0329f     // Acisal hiz sonumleme kazanci (V/(rad/s))
 
-// Dis Dongu: Hiz ve Konum Kaskad Eğim Hedefi Uretici (100 Hz)
+// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz)
 #define KP_POS                  0.2730f     // Durusta konumdan hedef egim kazanci (rad/m)
 #define KI_POS                  0.0051f     // Durusta konum integral kazanci (rad/(m*s))
 #define KV_VEL                  0.2892f     // Durusta hiz sonumleme kazanci (rad/(m/s))
 #define KP_VEL_DRIVE            0.2333f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.1200f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
 
 // Sinirlayicilar ve Anti-Windup Esikleri
-#define MAX_PITCH_TARGET_RAD    0.0250f     // Dis dongu azami hedef egim acisi (~1.43 derece)
+#define MAX_PITCH_TARGET_RAD    0.0250f     // Dis dongu dinamik hedef egim acisi siniri (~1.43 derece)
+#define MAX_PITCH_TRIM_RAD      0.0350f     // Trim integrali azami ofset telafisi (~2.00 derece)
+#define MAX_TOTAL_PITCH_TARGET_RAD 0.0600f  // Dinamik + trim toplam hedef egim guvenlik tavani
 #define MAX_POS_INT             0.0300f     // Clamping konum integral doyumu (m*s)
 #define HOLD_CMD_THRESHOLD_MPS  0.0100f     // Konum kilitleme komut hiz esigi (m/s)
 #define HOLD_VEL_THRESHOLD_MPS  0.0200f     // Konum kilitleme gercek hiz esigi (m/s)
+#define HOLD_MAX_POS_ERR_M      0.1500f     // Buyuk itme sonrasi yumusak cipa yeniden hizalama siniri (m)
+#define HOLD_REANCHOR_VEL_MPS   0.1200f     // Yumusak cipa yeniden hizalama hiz esigi (m/s)
 #define ODOMETRY_VEL_ALPHA      0.1000f     // Tekerlek hiz kestirimi EMA filtre katsayisi
 #define STICTION_TANH_GAIN      3.0000f     // Kalkis surtunme telafisi tanh egimi
 #define BACK_EMF_FF_RATIO       0.8500f     // Tekerlek basina ters EMK ileri besleme orani (%85)
 
 // Enkoder Geri Beslemeli Diferansiyel PI Donus Kontrolu (Denge Oncelikli)
-#define KP_TURN                 0.4500f     // Donus hiz hatasi kazanci (V/(rad/s))
-#define KI_TURN                 2.5000f     // Donus integral kazanci (V/rad)
+#define KP_TURN                 0.7000f     // Donus hiz hatasi kazanci (V/(rad/s))
+#define KI_TURN                 4.0000f     // Donus integral kazanci (V/rad)
 #define MAX_TURN_VOLTS          3.0000f     // Donus icin ayrilan tavan gerilim (V)
-#define TURN_INTEGRAL_LIMIT     2.2000f     // Donus anti-windup tavan gerilimi (V)
+#define TURN_INTEGRAL_LIMIT     2.6000f     // Donus anti-windup tavan gerilimi (V)
 #define TURN_FRICTION_TANH_GAIN 6.0000f     // Donus Coulomb surtunme tanh katsayisi
 #define TURN_DAMPING_KE_RATIO   0.1500f     // Donus viskoz/EMK sonumleme orani
 
@@ -65,7 +84,7 @@
 #define V_BATTERY_NOMINAL       12.0f       // 3S 18650 Li-ion nominal gerilim (V)
 #define R_ARMATURE              4.20f       // JGB37 motor sargi direnci (Ohm)
 #define DRIVER_RESISTANCE       0.50f       // TB6612FNG MOSFET iletim ic direnci (Ohm)
-#define GEAR_RATIO              30.0f       // 30:1 metal redüktör oranı
+#define GEAR_RATIO              30.0f       // 30:1 metal reduktor orani
 #define KT_MOTOR                0.012f      // Motor tork sabiti (N*m/A)
 #define KE_MOTOR                0.012f      // Motor ters EMK sabiti (V/(rad/s))
 #define GEAR_EFFICIENCY         0.85f       // Reduktor mekanik verimi (%85)
@@ -77,11 +96,15 @@
 #define MAX_PWM_VALUE           255         // 8-bit tam olcek PWM degeri
 
 // ================================================================================
-// 4. MPU-6050 SENSOR FUZYONU VE FILTRE PARAMETRELERI
+// 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
 // ================================================================================
-#define FUSION_ALPHA            0.9800f     // Tamamlayici filtre jiroskop agirligi (%98 Gyro, %2 Accel)
+#define FUSION_ALPHA            0.9800f     // Referans tamamlayici filtre katsayisi
 #define RATE_EMA_ALPHA          0.3000f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
 #define MIN_ACCEL_Z_G           0.0100f     // atan2 tekillik emniyet esigi
+#define KF_Q_ANGLE              5.0e-6f     // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
+#define KF_Q_BIAS               2.0e-7f     // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
+#define KF_R_ACCEL              0.0200f     // Kalman ivmeolcer olcum varyansi (rad^2)
+#define IMU_HEIGHT_M            0.0830f     // MPU-6050 mil ekseninden yuksekligi (teget ivme kolu, m)
 #define GYRO_CALIBRATION_SAMPLES 300        // Baslangic jiroskop ofset kalibrasyon ornek sayisi
 
 // ================================================================================
@@ -94,6 +117,11 @@
 #define HOMING_CORRIDOR_BIAS    0.48f       // 2x IR LED + 28 mm siyah bolme yan bolge -> orta koridor S-egrisi ofseti
 #define HOMING_MAX_TURN_RATE    1.15f       // Yanasma sirasinda azami donus siniri (rad/s)
 #define HOMING_DOCK_TIMEOUT_MS  12000       // Otonom yanasma azami guvenlik zaman asimi (ms)
+#define IR_LEFT_MIN_US          400U        // Sol LED kisa burst alt suresi (us) - nominal 600 us
+#define IR_LEFT_MAX_US          900U        // Sol LED kisa burst ust suresi (us)
+#define IR_RIGHT_MIN_US         1100U       // Sag LED uzun burst alt suresi (us) - nominal 1400 us
+#define IR_RIGHT_MAX_US         1700U       // Sag LED uzun burst ust suresi (us)
+#define IR_SEEN_TIMEOUT_MS      80U         // TSOP burst gorunurluk zaman asimi penceresi (ms)
 
 // ================================================================================
 // 6. DONANIM VE PIN TANIMLARI (ESP32 DevKit V1 - 38-Pin Vidalı Terminal Shield)
@@ -106,26 +134,29 @@
 // TB6612FNG Motor Surucu (Katman 1 Taban - 3 cm Kisa Hatlar)
 #define PIN_TB6612_STBY         4           // Surucu Standby (HIGH = Aktif, LOW = Torku Kes)
 #define PIN_MOTOR_L_PWM         25          // Sol Motor LEDC PWM (Kanal 0)
-#define PIN_MOTOR_L_IN1         26          // Sol Motor Yon Girişi 1
-#define PIN_MOTOR_L_IN2         27          // Sol Motor Yon Girişi 2
+#define PIN_MOTOR_L_IN1         26          // Sol Motor Yon Girisi 1
+#define PIN_MOTOR_L_IN2         27          // Sol Motor Yon Girisi 2
 #define PIN_MOTOR_R_PWM         14          // Sag Motor LEDC PWM (Kanal 1)
-#define PIN_MOTOR_R_IN1         16          // Sag Motor Yon Girişi 1 (RX2 pini)
-#define PIN_MOTOR_R_IN2         17          // Sag Motor Yon Girişi 2 (TX2 pini)
+#define PIN_MOTOR_R_IN1         16          // Sag Motor Yon Girisi 1 (RX2 pini)
+#define PIN_MOTOR_R_IN2         17          // Sag Motor Yon Girisi 2 (TX2 pini)
 #define PWM_FREQUENCY_HZ        20000       // 20 kHz Isitilmez Ultrasonik PWM
 #define PWM_TIMER_BITS          8           // 8-bit cozunurluk (0 - 255)
 #define PWM_CHANNEL_L           0
 #define PWM_CHANNEL_R           1
 
-// JGB37 Manyetik Enkoder Fazlari
-#define PIN_ENC_L_A             34          // Sol Enkoder Faz A (Kesme pini)
+// JGB37 Manyetik Enkoder Fazlari (4x Kuadratur - GPIO 34..39 Yalniz Giris Pinleri)
+#define PIN_ENC_L_A             34          // Sol Enkoder Faz A
 #define PIN_ENC_L_B             35          // Sol Enkoder Faz B
-#define PIN_ENC_R_A             36          // Sag Enkoder Faz A (VP pini, Kesme)
+#define PIN_ENC_R_A             36          // Sag Enkoder Faz A (VP pini)
 #define PIN_ENC_R_B             39          // Sag Enkoder Faz B (VN pini)
-#define ENCODER_PPR             330.0f      // Reduktor cikis milinde tur basina pulse (11 * 30:1)
+#define ENCODER_PPR_1X          330.0f      // Tek kanal yukselen kenar sayimi (11 * 30:1)
+#define ENCODER_PPR             (ENCODER_PPR_1X * 4.0f) // 1320.0f (4x kuadratur A+B CHANGE)
 
 // Algilayicilar ve Gostergeler
-#define PIN_TSOP_LEFT           32          // Sol TSOP2238 IR Alicisi (Aktif LOW)
-#define PIN_TSOP_RIGHT          33          // Sag TSOP2238 IR Alicisi (Aktif LOW)
+// Not: Ileride ADC pil gerilimi veya analog TCRT5000 eklendiginde GPIO 34-39 enkoderlere
+// ayrildigindan GPIO 32/33/13 disindaki bos ADC2/I2C-ToF (VL53L0X) hatlari tercih edilmelidir.
+#define PIN_TSOP_LEFT           32          // Sol TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
+#define PIN_TSOP_RIGHT          33          // Sag TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
 #define PIN_DOCK_BUMPER         13          // Fiziksel Tampon / Istasyon Dayanak Butonu
 #define PIN_STATUS_LED          2           // Katman 4 Durum / Sarj LED'i (Dahili LED uyumlu)
 
@@ -135,15 +166,14 @@
 #define CONTROL_LOOP_HZ         100         // 100 Hz Kontrol Dongusu (dt = 10 ms)
 #define CONTROL_PERIOD_MS       (1000 / CONTROL_LOOP_HZ)
 #define CONTROL_DT_SEC          (1.0f / (float)CONTROL_LOOP_HZ)
-#define CONTROL_TASK_CORE       1           // Core 1: Katı Deterministik Kontrol Task'ı
+#define CONTROL_TASK_CORE       1           // Core 1: Kati Deterministik Kontrol Task'i
 #define CONTROL_TASK_PRIORITY   (configMAX_PRIORITIES - 1)
 
 #define TELEOP_LOOP_HZ          20          // 20 Hz Telemetri & Iletisim Dongusu (dt = 50 ms)
 #define TELEOP_PERIOD_MS        (1000 / TELEOP_LOOP_HZ)
-#define TELEOP_TASK_CORE        0           // Core 0: Wi-Fi, ESP-NOW ve Seri Iletisim Task'ı
+#define TELEOP_TASK_CORE        0           // Core 0: Wi-Fi, ESP-NOW ve Seri Iletisim Task'i
 #define TELEOP_TASK_PRIORITY    1
 
 #define SERIAL_BAUD_RATE        115200      // USB Seri Port Hizlandirilmis Hizi
 
 #endif // ROBOT_CONFIG_H
-
