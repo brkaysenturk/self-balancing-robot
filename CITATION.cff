@@ -5,8 +5,8 @@ authors:
   - family-names: "Senturk"
     given-names: "Berkay"
     affiliation: "Yildiz Technical University"
-version: 1.0.0
-date-released: 2026-11-01
+version: 1.1.0
+date-released: 2026-11-22
 license: MIT
 repository-code: "https://github.com/brkaysenturk/self-balancing-robot"
 keywords:

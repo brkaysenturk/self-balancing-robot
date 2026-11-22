@@ -2,7 +2,7 @@
 
 Bu dizin, Yıldız Teknik Üniversitesi ÇDTP İki Tekerlekli Hasta Destek ve İlaç Taşıma Denge Robotunun **ESP32 DevKit V1** üzerinde çalışan, FreeRTOS tabanlı gerçek zamanlı gömülü kontrol yazılımını içerir.
 
-Simülasyonda ([Webots R2025a](file:///c:/YTU/self-balancing-robot/webots/worlds/webots_self_balancing_robot.wbt)) doğrulanan kaskad PID, tamamlayıcı filtre, motor ters EMK ileri beslemesi ve 38 kHz IR yanaşma algoritmaları bu yazılımda birebir C/C++ donanım koduna dönüştürülmüştür.
+Simülasyonda ([Webots R2025a](../../webots/worlds/webots_self_balancing_robot.wbt)) doğrulanan kaskad PID, 2-durumlu Kalman eğim kestirimi, motor ters EMK ileri beslemesi ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür.
 
 ---
 
@@ -14,18 +14,18 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
        ESP32 CORE 1 (En Yüksek Öncelik - 100 Hz / 10 ms Katı Deterministik)
   +-------------------------------------------------------------------------+
   |  1. MPU-6050 I2C Burst Okuma (400 kHz, < 0.4 ms)                        |
-  |  2. Tamamlayıcı Filtre (%98 Gyro + %2 Accel) ve Jiroskop EMA Filtresi   |
-  |  3. Enkoder Odometrisi (Hız ve Konum Kestirimi)                         |
-  |  4. 36.0 Derece Devrilme E-Stop Denetimi                                |
-  |  5. Kaskad Gerilim/PWM PID (Dış Konum Döngüsü + İç Açı Döngüsü)         |
+  |  2. 2-Durumlu [pitch, gyro_bias] Kalman Füzyonu + Kol İvmesi Düzeltmesi |
+  |  3. 4x Quadrature Enkoder Odometrisi (1320 PPR, M/T Düşük Hız Kestirimi)|
+  |  4. 36.0 Derece Devrilme Kilitlemeli (Latching) E-Stop Denetimi         |
+  |  5. Kaskad Gerilim/PWM PID (Histerezis Konum Çıpası + Sürekli Pitch Trim)|
   |  6. Ters EMK İleri Beslemesi (%85) ve Kalkış Sürtünme Telafisi           |
-  |  7. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı                         |
+  |  7. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı (v2 / v3 API Uyumlu)    |
   +-------------------------------------------------------------------------+
 
        ESP32 CORE 0 (Düşük Öncelik - 20 Hz / 50 ms İletişim ve Telemetri)
   +-------------------------------------------------------------------------+
   |  1. USB Seri Port Klavye Dinleyici (W/S/A/D/Space/H/R/E)                 |
-  |  2. ESP-NOW Kablosuz Eldiven Paket Alıcısı (1-2 ms Gecikme)             |
+  |  2. ESP-NOW Doğrulamalı Paket Alıcısı (XOR Checksum + Sıra Tekilleyici) |
   |  3. Katman 4 Durum / Şarj LED'i Yönetimi                                 |
   |  4. Seri Telemetri Yazımı (Metin veya Arduino Serial Plotter CSV)        |
   +-------------------------------------------------------------------------+
@@ -38,24 +38,24 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
 ```text
 esp32/robot/
 ├── include/
-│   ├── robot_config.h        # SSOT: Pinler, PID kazançları, mekanik ve süre sabitleri
-│   ├── types.h               # Durum makineleri, komut, telemetri ve sensör yapıları
-│   ├── sensor_fusion.h       # Deterministik tamamlayıcı filtre başlığı
+│   ├── robot_config.h        # SSOT: Pinler, 4x PPR (1320), PID/Kalman/IR sabitleri
+│   ├── types.h               # Durum makineleri, XOR paketleri, telemetri ve sensör yapıları
+│   ├── sensor_fusion.h       # 2-durumlu [pitch, gyro_bias] Kalman filtresi başlığı
 │   ├── mpu6050_driver.h      # 400 kHz donanımsal I2C MPU-6050 sürücüsü
 │   ├── motor_driver.h        # TB6612FNG 20 kHz LEDC PWM motor sürücüsü
-│   ├── encoder_reader.h      # JGB37 manyetik enkoder kesme ve odometri başlığı
-│   ├── pid_controller.h      # Kaskad PID, anti-windup ve PI dönüş kontrolcüsü
-│   ├── ir_homing.h           # Modül C: 38 kHz TSOP2238 IR istasyon yanaşma başlığı
-│   └── robot_comm.h          # Seri port klavye ve ESP-NOW birleşik komut köprüsü
+│   ├── encoder_reader.h      # JGB37 4x quadrature kesme (M/T hız) ve odometri başlığı
+│   ├── pid_controller.h      # Kaskad PID, pitch trim histerezisi ve PI dönüş kontrolcüsü
+│   ├── ir_homing.h           # Modül C: Darbe genişliği kod çözmeli 38 kHz TSOP2238 IR yanaşma
+│   └── robot_comm.h          # Seri port klavye ve thread-safe (spinlock) ESP-NOW köprüsü
 ├── src/
-│   ├── sensor_fusion.cpp     # Tamamlayıcı filtre ve açısal hız EMA hesabı
+│   ├── sensor_fusion.cpp     # 2-durumlu Kalman + ivmeölçer kol kompanzasyonu
 │   ├── mpu6050_driver.cpp    # 14-byte burst read ve jiroskop kalibrasyonu
-│   ├── motor_driver.cpp      # TB6612FNG yön ve LEDC PWM üretimi
-│   ├── encoder_reader.cpp    # IRAM kesmeleri ve tekerlek hız entegrasyonu
-│   ├── pid_controller.cpp    # Gerilim kaskad PID, ölü bölge ve ters EMK formülleri
-│   ├── ir_homing.cpp         # Diferansiyel IR nirengisi ve kenetlenme mantığı
-│   ├── robot_comm.cpp        # Komut rampalama, zaman aşımı ve telemetri formatlayıcı
-│   └── main.cpp              # FreeRTOS görevleri ve setup() başlatıcısı
+│   ├── motor_driver.cpp      # TB6612FNG yön ve v2/v3 LEDC PWM üretimi
+│   ├── encoder_reader.cpp    # 4x CHANGE IRAM kesmeleri ve M/T tekerlek hız hesabı
+│   ├── pid_controller.cpp    # Gerilim kaskad PID, pitch_trim, ölü bölge ve ters EMK
+│   ├── ir_homing.cpp         # CHANGE ISR burst genişlik çözme + 5-bölge S-eğrisi mantığı
+│   ├── robot_comm.cpp        # Komut rampalama, portMUX kilidi ve telemetri formatlayıcı
+│   └── main.cpp              # FreeRTOS görevleri ve güvenli setup() başlatıcısı
 ├── platformio.ini            # PlatformIO derleme ve yükleme yapılandırması
 ├── robot.ino                 # Arduino IDE doğrudan derleme giriş dosyası
 └── README.md                 # Bu kılavuz ve test dokümanı
@@ -76,12 +76,12 @@ esp32/robot/
 | **Sağ Motor PWM** | GPIO 14 | LEDC PWM | Sağ tekerlek 20 kHz donanımsal PWM (Kanal 1) |
 | **Sağ Motor BIN1**| GPIO 16 | Çıkış | Sağ motor yön pini 1 (RX2) |
 | **Sağ Motor BIN2**| GPIO 17 | Çıkış | Sağ motor yön pini 2 (TX2) |
-| **Sol Enkoder A** | GPIO 34 | Giriş / Kesme | Sol tekerlek Faz A (Yükselen kenar kesmesi) |
-| **Sol Enkoder B** | GPIO 35 | Giriş | Sol tekerlek Faz B (Yön tayini) |
-| **Sağ Enkoder A** | GPIO 36 | Giriş / Kesme | Sağ tekerlek Faz A (VP pini, kesme) |
-| **Sağ Enkoder B** | GPIO 39 | Giriş | Sağ tekerlek Faz B (VN pini) |
-| **Sol TSOP2238**  | GPIO 32 | Giriş (Pullup)| Sol 38 kHz IR alıcı (Aktif LOW) |
-| **Sağ TSOP2238**  | GPIO 33 | Giriş (Pullup)| Sağ 38 kHz IR alıcı (Aktif LOW) |
+| **Sol Enkoder A** | GPIO 34 | Giriş / Kesme | Sol tekerlek Faz A (4x Quadrature CHANGE) |
+| **Sol Enkoder B** | GPIO 35 | Giriş / Kesme | Sol tekerlek Faz B (4x Quadrature CHANGE) |
+| **Sağ Enkoder A** | GPIO 36 | Giriş / Kesme | Sağ tekerlek Faz A (VP, 4x Quadrature CHANGE) |
+| **Sağ Enkoder B** | GPIO 39 | Giriş / Kesme | Sağ tekerlek Faz B (VN, 4x Quadrature CHANGE) |
+| **Sol TSOP2238**  | GPIO 32 | Giriş (Pullup)| Sol 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
+| **Sağ TSOP2238**  | GPIO 33 | Giriş (Pullup)| Sağ 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
 | **Tampon Butonu** | GPIO 13 | Giriş (Pullup)| İstasyon dayanağı temas mikroswitchi |
 | **Durum LED'i**   | GPIO 2 | Çıkış | Katman 4 şarj / durum gösterge LED'i |
 
@@ -99,10 +99,10 @@ Fiziksel gövde henüz toplanmamış olsa dahi sistemin yüzde 80'i masada doğr
 5. Sensörü elinizle öne ve arkaya eğdiğinizde seri ekrandaki `Egim: +X.XX deg` değerinin gecikmesiz ve gürültüsüz aktığını doğrulayın.
 6. `T` tuşuna basarak Arduino Serial Plotter formatına geçip eğim grafiğini görsel olarak izleyin.
 
-### Test 2: 36.0 Derece Devrilme E-Stop Testi
+### Test 2: 36.0 Derece Kilitlemeli (Latching) Devrilme E-Stop Testi
 1. MPU-6050'yi elinizle 36 dereceden fazla yatırın.
-2. Seri ekranda modun derhal `ESTOP_FALL` durumuna geçtiğini ve durum LED'inin hızlıca (5 Hz) yanıp söndüğünü görün.
-3. `R` tuşuna basarak sistemi normale sıfırlayın.
+2. Seri ekranda modun derhal `ESTOP_FALL` durumuna kilitlendiğini (düzeltilse bile motorların kapalı kaldığını) ve durum LED'inin hızlıca (5 Hz) yanıp söndüğünü görün.
+3. Yalnızca `R` tuşuna basarak kilidi çözün ve sistemi sıfırlayın.
 
 ### Test 3: Bilgisayar Klavye Komut Köprüsü Testi
 Eldivene ihtiyaç duymadan USB seri terminal üzerinden aşağıdaki tuşlarla sürüşü doğrulayın:
@@ -116,7 +116,7 @@ Eldivene ihtiyaç duymadan USB seri terminal üzerinden aşağıdaki tuşlarla s
 1. TB6612 motor sürücüsünü ve motorları bağlayın.
 2. 12V 3A adaptör ile TB6612 `VM` hattını besleyin.
 3. MPU-6050'yi öne eğdiğinizde her iki tekerleğin de ileriye doğru dönerek düşmeyi engellemeye çalıştığını gözünüzle teyit edin.
-4. Tekerlekleri elinizle ileri çevirdiğinizde enkoder `Pos` değerinin pozitif yönde arttığını teyit edin.
+4. Tekerlekleri elinizle ileri çevirdiğinizde enkoder `Pos` değerinin 1320 PPR (4x quadrature) çözünürlükle pozitif yönde arttığını teyit edin.
 
 ---
 
