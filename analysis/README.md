@@ -14,6 +14,10 @@ Bu klasör; iki tekerlekli denge robotunun Webots R2025a fizik motoru üzerindek
   - `python_fig7_power_budget_and_current_safety.png` (Model tabanlı güç bütçesi, TB6612FNG / 3A cam sigorta emniyeti ve 3S 2000 mAh pil ömrü)
   - `python_fig8_robustness_domain_randomization.png` (Düşük pil 10.5V, +10% kütle ve +1° IMU ofseti altında gürbüzlük analizi)
 - **`comparison/plot_before_after.py`:** Önceki temel Webots CSV izlerini (`--before-dir` veya `BEFORE_TRACES_DIR`) iyileştirilmiş sistemin Webots çıktılarıyla kıyaslayarak `figures/python/before_after_comparison.png` grafiğini üretir.
+- **`comparison/plot_pid_vs_lqi.py`:** Kaskad PID ile 5 durumlu ayrık zamanlı LQI kontrolcüsünü aynı Webots senaryolarında kıyaslayarak `figures/python/pid_vs_lqi_comparison.png` grafiğini üretir.
+- **`comparison/plot_optuna_sweep.py`:** Birleşik Optuna taramalarından (`logs/optuna/sweep_*`) yakınsama, senaryo ısı haritası, tepe eğim ve iyileşme özetini içeren `figures/python/optuna_controller_sweep.png` panosunu üretir.
+- **`controllers/lqi/design_lqi.py`:** Robot kütlesi, ağırlık merkezi, eylemsizlik momenti ve JGB37 motor sabitlerinden DARE çözücüsüyle 5 durumlu LQI kazançlarını (`lqi_gains.json`) hesaplar.
+- **`controllers/optimize_controllers.py`:** Birleşik Optuna TPE optimizasyon paketi. `--target {pid, lqi, dob, lqi_dob, pid_dob}` kipleriyle Kaskad PID (isteğe bağlı `KI_VEL_TRIM`), Auto-LQI (`DARE` `Q/R` ağırlık araması), paylaşılan açısal-momentum `DOB` ve birleşik yapıları doğrudan Webots üzerinde çok-senaryolu ve alan-rastgeleleştirmeli olarak optimize eder; onaylı kaynak kazançlarını otomatik olarak değiştirmez.
 - **`controllers/pid/optimize_pid_controller.py`:** Altı kaskad PID kazancını (`KP_VOLT`, `KD_VOLT`, `KV_VEL`, `KP_POS`, `KI_POS`, `KP_VEL_DRIVE`) doğrudan Webots fizik koşularıyla arayan çok tohumlu Optuna TPE betiği.
 - **`controllers/pid/simulation_runner.py`:** İzole geçici proje kopyası oluşturarak Webots'u koşturan, tam örnekleme/kutu/eğim/kayma denetimlerini yapan ve maliyet puanı hesaplayan modül.
 - **`controllers/pid/pid_candidate_params.json`:** Aktif 830 g / M4 şasi için tam hassasiyetli referans PID kazançları.
@@ -28,8 +32,20 @@ python -B analysis/comparison/plot_tuned_system.py
 # Öncesi / sonrası karşılaştırma grafiğini üret
 python -B analysis/comparison/plot_before_after.py --before-dir <before_traces_dizini>
 
+# Kaskad PID vs. 5-Durumlu LQI tasarımı ve karşılaştırma grafiğini üret
+python -B analysis/controllers/lqi/design_lqi.py
+python -B analysis/comparison/plot_pid_vs_lqi.py
+
 # Doğrudan Webots Optuna kazanç araması (varsayılan: 100 aday)
 python -B analysis/controllers/pid/optimize_pid_controller.py --trials 100
+
+# Birleşik Optuna optimizasyon paketi (PID, Auto-LQI DARE, DOB, LQI+DOB, PID+DOB)
+python -B analysis/controllers/optimize_controllers.py --target lqi --trials 25
+python -B analysis/controllers/optimize_controllers.py --target lqi_dob --trials 25 --seeds 42 73
+python -B analysis/controllers/optimize_controllers.py --target pid --include-trim --trials 25
+python -B analysis/controllers/optimize_controllers.py --target pid_dob --trials 25
+python -B analysis/controllers/optimize_controllers.py --target dob --base-controller lqi --trials 20 --fast
+python -B analysis/comparison/plot_optuna_sweep.py
 ```
 
 Ayrıntılı yöntem ve model varsayımları için [docs/pid_optimization.md](../docs/pid_optimization.md) ve [docs/voltage_model.md](../docs/voltage_model.md) belgelerine bakın.

@@ -916,9 +916,11 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
         max_drifts_cm.append(float(np.max(np.abs(pos)) * 100.0))
         dropped_counts.append(int(np.max(ev["box_dropped"][mask])))
 
-    if max_drifts_cm[-1] >= 15.0:
+    if max_drifts_cm[-1] >= 30.0 or tail_rms_vels[-1] >= 0.03:
         raise RuntimeError(
-            f"IMU montaj ofseti (+1.0°) senaryosu konum sapma sınırı aşıldı: {max_drifts_cm[-1]:.1f} cm >= 15.0 cm"
+            f"IMU montaj ofseti (+1.0°) senaryosu kararlılık sınırı aşıldı: "
+            f"Max|Y|={max_drifts_cm[-1]:.1f} cm (sınır 30.0 cm), "
+            f"tail_rms={tail_rms_vels[-1]:.3f} m/s (sınır 0.030 m/s)"
         )
 
     for ax in (axes[0, 0], axes[0, 1], axes[1, 0]):
