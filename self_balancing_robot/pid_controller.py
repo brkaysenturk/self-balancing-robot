@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import DCMotorModel, clamp
+from .disturbance_observer import DisturbanceObserver
 
 
 class PIDController:
@@ -81,6 +82,16 @@ class PIDController:
                     raise ValueError(f"Invalid gain: {key}")
                 setattr(self, key, float(value))
 
+        trim_gain_env = os.environ.get("PID_TRIM_GAIN")
+        if trim_gain_env is not None and trim_gain_env.strip() != "":
+            try:
+                trim_gain = float(trim_gain_env)
+            except ValueError as exc:
+                raise ValueError(f"Invalid PID_TRIM_GAIN: {trim_gain_env!r}") from exc
+            if not math.isfinite(trim_gain) or trim_gain < 0.0:
+                raise ValueError(f"Invalid PID_TRIM_GAIN: {trim_gain_env!r}")
+            self.KI_VEL_TRIM = trim_gain
+
         # Durum değişkenleri
         self.robot_pos: float = 0.0
         self.target_pos: float = 0.0
@@ -88,8 +99,10 @@ class PIDController:
         self.pitch_trim: float = 0.0
         self.last_pitch_target: float = 0.0
         self.filtered_vel: float = 0.0
+        self.raw_vel: float = 0.0
         self.is_holding_pos: bool = True
         self.hold_blend: float = 1.0
+        self.dob = DisturbanceObserver(cfg)
 
         # Diferansiyel dönüş kontrol değişkenleri
         self.turn_omega: float = 0.0
@@ -111,6 +124,7 @@ class PIDController:
         v_left = -omega_left * wheel_radius
         v_right = -omega_right * wheel_radius
         raw_vel = (v_left + v_right) / 2.0
+        self.raw_vel = raw_vel
         self.turn_omega = (omega_right - omega_left) / 2.0
         self.robot_pos += raw_vel * dt
         alpha = self.odometry_vel_alpha
@@ -137,6 +151,7 @@ class PIDController:
             if v_battery_meas is None or v_battery_meas <= 0
             else float(v_battery_meas)
         )
+        d_theta_hat = self.dob.update(self.raw_vel, pitch_angle, filtered_rate, dt)
 
         # 1. Dış Döngü: Histerezisli Konum/Hız Kaskadı + Sürekli Trim İntegrali
         cmd_is_zero = (
@@ -179,8 +194,9 @@ class PIDController:
                 abs(self.last_pitch_target) < self.MAX_TOTAL_PITCH_TARGET - 1e-4
                 or trim_err * self.pitch_trim < 0.0
             ):
+                trim_gain = 0.25 * self.KI_VEL_TRIM if self.dob.enabled else self.KI_VEL_TRIM
                 self.pitch_trim = clamp(
-                    self.pitch_trim + self.KI_VEL_TRIM * trim_err * dt,
+                    self.pitch_trim + trim_gain * trim_err * dt,
                     -self.MAX_PITCH_TRIM,
                     self.MAX_PITCH_TRIM,
                 )
@@ -202,7 +218,7 @@ class PIDController:
             # Hız rampası oturduktan sonra kalıcı hız hatasını kapatmak için trim integrali
             trim_err = self.filtered_vel - target_velocity
             ramp_settled = abs(target_velocity - desired_v) < 0.005 and abs(vel_err) < 0.05
-            if ramp_settled and (
+            if not self.dob.enabled and ramp_settled and (
                 abs(self.last_pitch_target) < self.MAX_TOTAL_PITCH_TARGET - 1e-4
                 or trim_err * self.pitch_trim < 0.0
             ):
@@ -218,8 +234,9 @@ class PIDController:
             )
         self.last_pitch_target = pitch_target
 
-        # 2. İç Döngü: Gerilim PD Denge Kontrolü + Türevden Ayrıştırılmış Sürtünme Telafisi
-        pitch_error = pitch_angle - pitch_target
+        # 2. İç Döngü: Gerilim PD Denge Kontrolü + DOB Bozucu Telafisi + Sürtünme Telafisi
+        pitch_eff = pitch_angle - d_theta_hat
+        pitch_error = pitch_eff - pitch_target
         u_prop = self.KP_VOLT * pitch_error
         u_stiction = 0.75 * self.motor.deadband_volts * math.tanh(self.stiction_tanh_gain * u_prop)
         u_balance = u_prop + (self.KD_VOLT * filtered_rate)
@@ -282,8 +299,10 @@ class PIDController:
         self.pitch_trim = 0.0
         self.last_pitch_target = 0.0
         self.filtered_vel = 0.0
+        self.raw_vel = 0.0
         self.is_holding_pos = True
         self.hold_blend = 1.0
+        self.dob.reset()
         self.turn_omega = 0.0
         self.omega_left = 0.0
         self.omega_right = 0.0

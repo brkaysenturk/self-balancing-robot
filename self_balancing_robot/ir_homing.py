@@ -440,11 +440,11 @@ class IRHomingController:
             hcfg.max_homing_turn_rate,
         )
         rotate_first = abs(turn_err) > 0.85
-        # Son 4.5 cm'de (TCRT5000 on-yansima bolgesi) LED'lere cok yakin olundugu icin
-        # paralaks (yanal ofsetten kaynakli yalanci ir_diff) nedeniyle sert donus yapma
+        # Son 4.5 cm'de (TCRT5000 on-yansima ve yakin alan bolgesi) LED'lere cok yakin olundugu icin
+        # paralaks ve 28 mm bolme golgesinden kaynakli yalanci ir_diff nedeniyle sert donus yapma
         in_final_dock_zone = reading.distance_m <= 0.055
-        if in_final_dock_zone and in_overlap_corridor:
-            desired_turn *= 0.20
+        if in_final_dock_zone:
+            desired_turn = 0.0
 
         centerline_straighten = (
             in_overlap_corridor

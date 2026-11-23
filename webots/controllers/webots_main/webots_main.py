@@ -14,6 +14,7 @@ CALISMA ZAMANI SOZLESMESI:
 ================================================================================
 """
 
+from collections import deque
 import csv
 from datetime import datetime
 import math
@@ -36,6 +37,7 @@ from self_balancing_robot import (
     CONFIG,
     DCMotorModel,
     IRHomingController,
+    LQIController,
     PIDController,
     SensorFusion,
     TelemetryLogger,
@@ -62,6 +64,10 @@ def parse_simulated_key(step: int, seq_str: str) -> int:
                     sim_key = ord("D")
                 elif k in ("H", "HOME", "DOCK"):
                     sim_key = ord("H")
+                elif k in ("M", "MODE"):
+                    sim_key = ord("M")
+                elif k in ("O", "DOB"):
+                    sim_key = ord("O")
                 elif k in ("SPACE", "STOP"):
                     sim_key = ord(" ")
     return sim_key
@@ -83,7 +89,21 @@ def main() -> None:
 
     cfg = CONFIG
     fusion = SensorFusion()
-    controller = PIDController(cfg)
+    pid_controller = PIDController(cfg)
+    lqi_controller = LQIController(cfg)
+    active_mode = os.environ.get("ROBOT_CONTROLLER", "pid").strip().lower()
+    if active_mode not in ("pid", "lqi"):
+        active_mode = "pid"
+    dob_env = os.environ.get("ROBOT_ENABLE_DOB", "").strip().lower()
+    if dob_env in ("1", "true", "yes", "on"):
+        dob_enabled = True
+    elif dob_env in ("0", "false", "no", "off"):
+        dob_enabled = False
+    else:
+        dob_enabled = bool(cfg.control.enable_dob)
+    pid_controller.dob.set_enabled(dob_enabled)
+    lqi_controller.dob.set_enabled(dob_enabled)
+    controller = lqi_controller if active_mode == "lqi" else pid_controller
     homing = IRHomingController(cfg)
     motor_model = controller.motor
 
@@ -184,6 +204,88 @@ def main() -> None:
         else:
             led_base_field.setSFColor([0.22, 0.25, 0.28])
             led_emissive_field.setSFColor([0.0, 0.0, 0.0])
+
+    event_log: deque[str] = deque(maxlen=5)
+    sim_time = 0.0
+
+    def controller_hud_text() -> str:
+        ctrl_name = "LQI Controller" if active_mode == "lqi" else "PID Controller"
+        dob_state = "DOB Active" if controller.dob.enabled else "DOB Deactive"
+        return f"{ctrl_name} ({dob_state})"
+
+    def render_hud() -> None:
+        color = 0x2ECC71 if active_mode == "lqi" else 0x4FC3F7
+        try:
+            robot.setLabel(0, controller_hud_text(), 0.015, 0.015, 0.072, color, 0.0, "Arial")
+            log_ys = (0.770, 0.805, 0.840, 0.875, 0.910)
+            lines = list(event_log)
+            for idx, y_pos in enumerate(log_ys):
+                text = lines[idx] if idx < len(lines) else ""
+                line_color = 0xD0D7DE if (lines and idx == len(lines) - 1) else 0x9BA3AE
+                robot.setLabel(1 + idx, text, 0.015, y_pos, 0.044, line_color, 0.0, "Arial")
+            robot.setLabel(
+                6,
+                "[W/S] Drive   [A/D] Turn   [Space] Stop   [H] IR Dock   [M] PID/LQI   [O] Toggle DOB   [P] Push   [R] Reset",
+                0.015,
+                0.958,
+                0.042,
+                0x9E9E9E,
+                0.0,
+                "Arial",
+            )
+        except Exception:
+            pass
+
+    def push_event(msg: str) -> None:
+        entry = f"[{sim_time:5.1f}s] {msg}"
+        if event_log and event_log[-1].endswith(f"] {msg}"):
+            return
+        event_log.append(entry)
+        render_hud()
+
+    def toggle_controller_mode() -> None:
+        nonlocal active_mode, controller
+        if active_mode == "pid":
+            lqi_controller.sync_from(pid_controller)
+            active_mode = "lqi"
+            controller = lqi_controller
+        else:
+            pid_controller.robot_pos = lqi_controller.robot_pos
+            pid_controller.target_pos = lqi_controller.target_pos
+            pid_controller.filtered_vel = lqi_controller.filtered_vel
+            pid_controller.raw_vel = lqi_controller.raw_vel
+            pid_controller.is_holding_pos = lqi_controller.is_holding_pos
+            pid_controller.hold_blend = lqi_controller.hold_blend
+            pid_controller.turn_omega = lqi_controller.turn_omega
+            pid_controller.omega_left = lqi_controller.omega_left
+            pid_controller.omega_right = lqi_controller.omega_right
+            pid_controller.turn_integral = lqi_controller.turn_integral
+            eq_trim_rad = (
+                lqi_controller.k_i * lqi_controller.z_integral
+            ) / max(pid_controller.KP_VOLT, 1e-6)
+            pid_controller.pitch_trim = max(
+                -pid_controller.MAX_PITCH_TRIM,
+                min(pid_controller.MAX_PITCH_TRIM, eq_trim_rad),
+            )
+            pid_controller.dob.sync_from(lqi_controller.dob)
+            active_mode = "pid"
+            controller = pid_controller
+        hud_str = controller_hud_text()
+        print(f"[MOD] Switched to {hud_str}")
+        push_event(f"Switched to {hud_str}")
+
+    def toggle_dob_mode() -> None:
+        new_state = not controller.dob.enabled
+        pid_controller.dob.set_enabled(new_state, controller.raw_vel, filtered_rate if not first_step else 0.0)
+        lqi_controller.dob.sync_from(pid_controller.dob)
+        if active_mode == "lqi":
+            lqi_controller.dob.set_enabled(new_state, controller.raw_vel, filtered_rate if not first_step else 0.0)
+            pid_controller.dob.sync_from(lqi_controller.dob)
+        msg = "DOB enabled" if new_state else "DOB disabled"
+        print(f"[DOB] {msg} -> {controller_hud_text()}")
+        push_event(msg)
+
+    push_event("System initialized - Balancing")
     init_spawn_pose = os.environ.get("TEST_INIT_POSE", "")
     if init_spawn_pose:
         parts = [float(x) for x in init_spawn_pose.split(",")]
@@ -206,7 +308,6 @@ def main() -> None:
     linear_accel_est = 0.0
     first_step = True
     step_count = 0
-    sim_time = 0.0
 
     target_velocity = 0.0
     turn_command = 0.0
@@ -214,6 +315,15 @@ def main() -> None:
     push_force_y = 0.0
     push_sign = 1.0
     box_dropped = False
+    last_mode_switch_time = -1.0
+    m_was_pressed = False
+    last_dob_switch_time = -1.0
+    o_was_pressed = False
+    last_drive_event = ""
+    last_homing_state = ""
+    was_docked = False
+    was_holding = True
+    estop_logged = False
 
     max_test_steps = int(os.environ.get("WEBOTS_TEST_STEPS", "0"))
 
@@ -223,9 +333,12 @@ def main() -> None:
     print("  [A / SOL OK]     : Sola Don")
     print("  [D / SAG OK]     : Saga Don")
     print("  [H]              : Otonom 38 kHz IR Istasyon Yanasma Modu (Homing)")
+    print("  [M]              : Kontrolcu Degistir (PID <-> LQI)")
+    print("  [O]              : Bozucu Gozlemleyici Ac/Kapat (DOB Active/Deactive)")
     print("  [P]              : Robota Dis Durtme Uygula (4.0 N)")
     print("  [BOSLUK (SPACE)] : Dur / Oldugun Yerde Dengeyi Koru")
     print("  [R]              : Robotu Sifirla")
+    print(f"Baslangic Modu: {controller_hud_text()}")
     print("-" * 65)
 
     try:
@@ -307,6 +420,7 @@ def main() -> None:
                 ):
                     if not box_dropped:
                         box_dropped = True
+                        push_event("WARNING: Medicine box dropped")
                         print(
                             f"[HATA] Ilac kutusu hazneden dustu! "
                             f"Yerel sapma: dx={dx_loc:+.3f}m, dy={dy_loc:+.3f}m, dz={dz_loc:+.3f}m"
@@ -330,11 +444,15 @@ def main() -> None:
                         if step_count == int(s_str):
                             push_remaining_steps = 8
                             push_force_y = float(f_str)
+                            push_event("Disturbance: External push applied")
                             print(
                                 f"[DURTME] Adim {step_count}: "
                                 f"Robota {push_force_y:+.1f} N test kuvveti uygulaniyor!"
                             )
 
+            m_pressed_this_step = False
+            o_pressed_this_step = False
+            space_pressed_this_step = False
             while key > 0:
                 if key in (Keyboard.UP, ord("W"), ord("w")):
                     homing.stop()
@@ -351,13 +469,22 @@ def main() -> None:
                 elif key in (ord("H"), ord("h")):
                     if not homing.active:
                         homing.start()
+                        last_homing_state = "SCAN"
+                        was_docked = False
+                        push_event("IR Homing started (SCAN)")
                         print("[IR HOMING] 38 kHz IR alici-verici yanasma modu AKTIF!")
+                elif key in (ord("M"), ord("m")):
+                    m_pressed_this_step = True
+                elif key in (ord("O"), ord("o")):
+                    o_pressed_this_step = True
                 elif key in (ord("P"), ord("p")):
                     push_remaining_steps = 8
                     push_force_y = 4.0 * push_sign
                     push_sign = -push_sign
+                    push_event("Disturbance: External push applied")
                     print(f"[DURTME] Robot ust govdesine {push_force_y:+.1f} N anlik kuvvet uygulandi!")
                 elif key == ord(" "):
+                    space_pressed_this_step = True
                     homing.stop()
                     desired_v = 0.0
                     desired_turn = 0.0
@@ -365,6 +492,36 @@ def main() -> None:
                 elif key in (ord("R"), ord("r")):
                     reset_requested = True
                 key = keyboard.getKey()
+
+            if m_pressed_this_step and not m_was_pressed and (sim_time - last_mode_switch_time >= 0.35):
+                toggle_controller_mode()
+                last_mode_switch_time = sim_time
+            m_was_pressed = m_pressed_this_step
+
+            if o_pressed_this_step and not o_was_pressed and (sim_time - last_dob_switch_time >= 0.35):
+                toggle_dob_mode()
+                last_dob_switch_time = sim_time
+            o_was_pressed = o_pressed_this_step
+
+            if not homing.active:
+                if desired_v > 0.01:
+                    drive_evt = "Command received: Drive Forward"
+                elif desired_v < -0.01:
+                    drive_evt = "Command received: Drive Reverse"
+                elif desired_turn < -0.01:
+                    drive_evt = "Command received: Turn Left"
+                elif desired_turn > 0.01:
+                    drive_evt = "Command received: Turn Right"
+                elif space_pressed_this_step:
+                    drive_evt = "Command received: Stop / Hold"
+                else:
+                    drive_evt = ""
+                if drive_evt and drive_evt != last_drive_event:
+                    push_event(drive_evt)
+                last_drive_event = drive_evt
+                if not drive_evt and not was_holding and controller.is_holding_pos:
+                    push_event("State: Balancing (Position Hold)")
+                was_holding = controller.is_holding_pos
 
             # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C - Yalnızca Sensör Verisi)
             if homing.active and dock_node is not None:
@@ -377,6 +534,12 @@ def main() -> None:
                 )
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
                 set_status_led("DOCKED" if is_docked else "HOMING")
+                if is_docked and not was_docked:
+                    push_event("Docked at charging station")
+                    was_docked = True
+                elif not is_docked and homing.state != last_homing_state:
+                    last_homing_state = homing.state
+                    push_event(f"IR Homing: {homing.state}")
                 if step_count % 20 == 0:
                     if is_docked:
                         print(
@@ -413,19 +576,29 @@ def main() -> None:
                 left_motor.setTorque(0.0)
                 right_motor.setTorque(0.0)
                 fusion.reset()
-                controller.reset()
+                pid_controller.reset()
+                lqi_controller.reset()
                 homing.stop()
                 target_velocity = 0.0
                 turn_command = 0.0
                 prev_raw_vel = 0.0
                 linear_accel_est = 0.0
                 box_dropped = False
+                last_drive_event = ""
+                last_homing_state = ""
+                was_docked = False
+                was_holding = True
+                estop_logged = False
+                push_event("Simulation reset - Balancing")
                 continue
 
             # Devrilme emniyet kesicisi (gerçek ve kestirim açıların ikisi de denetlenir)
             if max(abs(true_pitch_deg), abs(pitch_deg)) > cfg.mechanics.fall_limit_deg:
                 left_motor.setTorque(0.0)
                 right_motor.setTorque(0.0)
+                if not estop_logged:
+                    estop_logged = True
+                    push_event("E-STOP: Tilt limit exceeded")
                 print(f"[EMNIYET] Robot devrildi! Egim: {true_pitch_deg:.1f} deg. Tork sifirlandi.")
                 if max_test_steps > 0:
                     robot.simulationQuit(1)
@@ -533,7 +706,7 @@ def main() -> None:
             # Konsol bilgilendirmesi (200 ms periyotla)
             if step_count % 20 == 0:
                 print(
-                    f"[t={sim_time:5.2f}s] Egim: {true_pitch_deg:+6.2f} deg | "
+                    f"[{active_mode.upper()}][t={sim_time:5.2f}s] Egim: {true_pitch_deg:+6.2f} deg | "
                     f"Pos: {controller.robot_pos:+6.3f} m | Hiz: {filtered_vel:+5.2f} m/s | "
                     f"Volt: {v_left:+5.1f}V (PWM: {pwm_left:+4d}) | "
                     f"Tork: {tau_left:+5.2f} Nm (Akim: {i_left:+4.2f}A)"

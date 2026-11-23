@@ -12,6 +12,7 @@ from self_balancing_robot import (
     CONFIG,
     ControlConfig,
     DCMotorModel,
+    DisturbanceObserver,
     FusionConfig,
     HomingConfig,
     IRHomingController,
@@ -90,6 +91,16 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(fusion.kf_q_bias, CONFIG.fusion.kf_q_bias, abs_tol=1e-9))
         self.assertTrue(math.isclose(fusion.kf_r_accel, CONFIG.fusion.kf_r_accel, abs_tol=1e-6))
         self.assertTrue(math.isclose(fusion.imu_height_m, CONFIG.fusion.imu_height_m, abs_tol=1e-6))
+
+        # 4b. Ortak Bozucu Gozlemleyici (DisturbanceObserver) SSOT
+        dob = DisturbanceObserver()
+        self.assertEqual(dob.enabled, CONFIG.control.enable_dob)
+        self.assertTrue(math.isclose(dob.omega, CONFIG.control.dob_omega, abs_tol=1e-6))
+        self.assertTrue(math.isclose(dob.q_omega, CONFIG.control.dob_q_omega, abs_tol=1e-6))
+        self.assertTrue(math.isclose(dob.max_slew_rad_s, CONFIG.control.dob_max_slew_rad_s, abs_tol=1e-6))
+        self.assertTrue(math.isclose(dob.max_angle_rad, CONFIG.control.dob_max_angle_rad, abs_tol=1e-6))
+        self.assertTrue(math.isclose(dob.c_v, CONFIG.control.dob_c_v, abs_tol=1e-6))
+        self.assertTrue(math.isclose(dob.c_w, CONFIG.control.dob_c_w, abs_tol=1e-6))
 
         # 5. Ozel RobotConfig ile motor parametrelerinin PIDController'a aktarimi
         custom_cfg = RobotConfig(motor=MotorConfig(v_battery=11.1))

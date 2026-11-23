@@ -31,16 +31,16 @@ class MechanicsConfig:
 class ControlConfig:
     """Kaskad PID denge, konum tutma, IMU ofset trimi ve diferansiyel PI donus sabitleri."""
 
-    # Ic ve Dis Dongu Kaskad PID Kazanclari (150x100 mm & 830g Govde Optuna TPE Optimal)
-    kp_volt: float = 62.7795           # Aci kazanci (V/rad) ~1.10 V/derece
-    kd_volt: float = 1.0329            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
-    kv_vel: float = 0.2892             # Hizdan hedef egim sonumlemesi (rad/(m/s))
-    kp_pos: float = 0.2730             # Konumdan hedef egim (rad/m)
-    ki_pos: float = 0.0051             # Konum integrali kazanci (rad/(m*s))
-    kp_vel_drive: float = 0.2333       # Surus ani hiz hatasi hedef acisi kazanci
+    # Ic ve Dis Dongu Kaskad PID Kazanclari (150x100 mm & 830g Govde Optuna TPE Trial #15)
+    kp_volt: float = 62.6165           # Aci kazanci (V/rad) ~1.09 V/derece
+    kd_volt: float = 1.7053            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
+    kv_vel: float = 0.3759             # Hizdan hedef egim sonumlemesi (rad/(m/s))
+    kp_pos: float = 0.3120             # Konumdan hedef egim (rad/m)
+    ki_pos: float = 0.004443           # Konum integrali kazanci (rad/(m*s))
+    kp_vel_drive: float = 0.2749       # Surus ani hiz hatasi hedef acisi kazanci
 
     # Dis Dongu Histerezis, Trim Integrali ve Doyum Sinirlari
-    ki_vel_trim: float = 0.12          # IMU ofset / surus hiz hatasi trim integrali (rad/m)
+    ki_vel_trim: float = 0.0071        # IMU ofset / surus hiz hatasi trim integrali (rad/m)
     max_pitch_trim: float = 0.035      # Trim integrali azami ofset telafisi (~2.00 derece)
     max_total_pitch_target: float = 0.060  # Dinamik + trim toplam hedef egim guvenlik tavani
     max_pitch_target: float = 0.025    # Dinamik hedef egim acisi siniri (~1.43 derece)
@@ -64,6 +64,15 @@ class ControlConfig:
     # Webots / Komut Yumusatma Filtreleri
     cmd_vel_alpha: float = 0.04        # Hedef dogrusal hiz rampa EMA katsayisi
     cmd_turn_alpha: float = 0.10       # Hedef donus hizi rampa EMA katsayisi
+
+    # Ortak Acisal-Momentum Bozucu Gozlemleyici (DOB - Optuna Trial #12, Varsayilan Kapali)
+    enable_dob: bool = False           # False=Kapali (varsayilan), True=DOB Aktif
+    dob_omega: float = 0.8349          # Indirgenmis mertebeli DOB bant genisligi (rad/s)
+    dob_q_omega: float = 5.9363        # 2. derece Q-filtre alcak geciren kesim frekansi (rad/s)
+    dob_max_slew_rad_s: float = 0.0191 # Bozucu telafi acisi azami degisim hizi (rad/s)
+    dob_max_angle_rad: float = 0.0349  # Bozucu egim ofset telafi ust siniri (~2.0 derece)
+    dob_c_v: float = 0.1961            # Temas noktasi momentum katsayisi c_v (s^2/m)
+    dob_c_w: float = 0.0225            # Temas noktasi momentum katsayisi c_w (s^2)
 
 
 @dataclass(frozen=True)
