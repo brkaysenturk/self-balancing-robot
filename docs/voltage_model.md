@@ -15,7 +15,7 @@ Sıfır gerilim, modelde kısa devre frenini temsil eder; serbest dönüş deği
 
 ## Kontrol
 
-Açı PD gerilim üretir. `PIDController.compute`, `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Aktif SSOT (`self_balancing_robot/config.py`) kazançları: `KP_VOLT = 62.7795`, `KD_VOLT = 1.0329`, `KV_VEL = 0.2892 rad/(m/s)`, `KP_POS = 0.2730 rad/m`, `KI_POS = 0.0051 rad/(m*s)`, `KP_VEL_DRIVE = 0.2333 rad/(m/s)`, konum tutmaya geçiş eşiği `0.02 m/s`. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
+Açı PD gerilim üretir; ek olarak `LQIController` üzerinden DARE tabanlı 5-durumlu ayrık zamanlı LQI kontrolcüsü ve varsayılan olarak kapalı (`enable_dob = False`) paylaşılan açısal-momentum bozucu gözlemleyicisi (`DisturbanceObserver`) de aynı motor/PWM arayüzünü kullanır. Her iki kontrolcü de `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Aktif SSOT (`self_balancing_robot/config.py`) PID kazançları (Optuna Trial #15): `KP_VOLT = 62.6165`, `KD_VOLT = 1.7053`, `KV_VEL = 0.3759 rad/(m/s)`, `KP_POS = 0.3120 rad/m`, `KI_POS = 0.004443 rad/(m*s)`, `KP_VEL_DRIVE = 0.2749 rad/(m/s)`, `KI_VEL_TRIM = 0.0071 rad/m`, konum tutmaya geçiş eşiği `0.02 m/s`. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
 
 `SensorFusion.update`, tekerlek odometrisinden kestirilen yatay doğrusal ivmeyi (`linear_accel_y`) ivmeölçer okumasından çıkarır ve yüksek açısal hız veya darbe anlarında yenilik kapısı (innovation gating) ile ivmeölçer ağırlığını dinamik olarak düşürerek darbe sırasındaki ters işaretli açı kestirim hatasını azaltır.
 
@@ -25,7 +25,7 @@ Açı PD gerilim üretir. `PIDController.compute`, `update_odometry` ile alınan
 
 Gerilim kontrolcüsünde dönüş komutu artık sabit diferansiyel gerilim olarak uygulanmaz. Komut, iki tekerleğin yarı hız farkını hedefler; enkoderlerden ölçülen yarı hız farkı PI geri beslemesiyle izlenir. `TURN_SPEED = 1.2 rad/s`, mevcut 190 mm iz genişliğinde yaklaşık 0.537 rad/s (31 derece/saniye) gövde dönüş hedefidir. Geçişlerde anlık hız bu hedefi aşabilir.
 
-Diferansiyel gerilim `MAX_TURN_VOLTS = 3.00 V` ile sınırlıdır; denge çıkışı doyuma yaklaşınca dönüşe ayrılan gerilim azalır. İntegral doyumda büyütülmez ve duruşta sıfırlanır. Aktif dönüş kazançları `KP_TURN = 0.45`, `KI_TURN = 2.50` değerleridir; bunlar düz sürüş Optuna aramasından elde edilmiş kazançlar değildir.
+Diferansiyel gerilim `MAX_TURN_VOLTS = 3.00 V` ile sınırlıdır; denge çıkışı doyuma yaklaşınca dönüşe ayrılan gerilim azalır. İntegral doyumda büyütülmez ve duruşta sıfırlanır. Aktif dönüş kazançları `KP_TURN = 0.70`, `KI_TURN = 4.00` değerleridir; bunlar düz sürüş Optuna aramasından elde edilmiş kazançlar değildir.
 
 `python tests/test_simulation_pid_turning.py` izole bir projede iki gürültü tohumu ile sol/sağ dönüşü, duruşu, kutu güvenliğini ve kaymayı kontrol eder. Bu test düz sürüş sırasında eşzamanlı dönüş veya gerçek donanım doğrulaması değildir.
 

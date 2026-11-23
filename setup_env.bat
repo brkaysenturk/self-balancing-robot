@@ -88,7 +88,7 @@ echo.
 echo ==============================================================
 echo  [TAMAMLANDI] Proje ortami venv icinde hazir.
 echo  Testler: venv\Scripts\python.exe -B -m pytest tests\ -q
-echo  Lint:    venv\Scripts\python.exe -B -m ruff check self_balancing_robot tests analysis webots
+echo  Lint:    venv\Scripts\python.exe -B -m ruff check self_balancing_robot tests analysis webots docs/cad
 echo ==============================================================
 goto :done
 

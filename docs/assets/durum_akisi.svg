@@ -1,0 +1,252 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 1070" width="100%" role="img" aria-label="Durum Akisi ve Kontrol Mimarisi v1.2">
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fb923c"/>
+    </marker>
+  </defs>
+
+  <!-- Arka Plan -->
+  <rect width="1320" height="1070" fill="#121212"/>
+
+  <!-- Ust Baslik -->
+  <rect x="28" y="18" width="1264" height="68" rx="12" fill="#181e29" stroke="#2d3748" stroke-width="1.5"/>
+  <text x="660" y="47" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700">
+    DURUM AKISI VE KONTROL MIMARISI — v1.2
+  </text>
+  <text x="660" y="72" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="13.5">
+    ESP32 Dual-Core FreeRTOS (100 Hz)  |  2-Durumlu Kalman  |  Kaskad PID &amp; 5-Durumlu LQI + Opsiyonel DOB  |  2x TSOP2238 + TCRT5000 (2.5 cm)
+  </text>
+
+  <!-- Core 0 Yan Panel (Sol) -->
+  <rect x="28" y="250" width="232" height="236" rx="12" fill="#0d2238" stroke="#0284c7" stroke-width="2"/>
+  <text x="144" y="278" text-anchor="middle" fill="#38bdf8" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">
+    CORE 0 — ILETISIM (20 Hz)
+  </text>
+  <line x1="46" y1="290" x2="242" y2="290" stroke="#1e3a5f" stroke-width="1"/>
+  <text x="144" y="314" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">ESP-NOW 2.4 GHz (1-2 ms)</text>
+  <text x="144" y="335" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">XOR + Sira No Dogrulama</text>
+  <text x="144" y="362" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">USB Seri &amp; Webots Tuslari:</text>
+  <text x="144" y="383" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="12">W/S/A/D/Space/H</text>
+  <text x="144" y="403" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="12">[M] PID&lt;-&gt;LQI | [O] DOB</text>
+  <text x="144" y="423" text-anchor="middle" fill="#7dd3fc" font-family="Consolas, monospace" font-size="12">[E] E-Stop  | [R] Sifirla</text>
+  <text x="144" y="454" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">portMUX Korumali 20 Hz HUD</text>
+  <text x="144" y="472" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">&amp; Arduino Plotter CSV</text>
+
+  <!-- Baslat & Kurulum -->
+  <rect x="360" y="106" width="600" height="92" rx="14" fill="#0f2e22" stroke="#10b981" stroke-width="2"/>
+  <text x="660" y="132" text-anchor="middle" fill="#34d399" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700">
+    1. BASLATMA VE DONANIM KALIBRASYONU (setup)
+  </text>
+  <text x="660" y="156" text-anchor="middle" fill="#ecfdf5" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+    ESP32 240 MHz  |  TB6612FNG Pasif (STBY = LOW)  |  |Egilme| &lt; 10 deg Emniyet Kilidi
+  </text>
+  <text x="660" y="179" text-anchor="middle" fill="#a7f3d0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    MPU-6050 300 Ornek Gyro Ofset Sifirlama  +  4x 1320 PPR Enkoder  +  2x TSOP2238 + TCRT5000
+  </text>
+
+  <!-- 100 Hz Sensor Fuzyonu -->
+  <rect x="360" y="224" width="600" height="86" rx="12" fill="#0d2238" stroke="#38bdf8" stroke-width="2"/>
+  <text x="660" y="250" text-anchor="middle" fill="#38bdf8" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">
+    2. SENSOR FUZYONU VE ODOMETRI (Core 1 — 100 Hz / 10 ms)
+  </text>
+  <text x="660" y="274" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, Arial, sans-serif" font-size="13">
+    2-Durumlu Kalman [pitch, gyro_bias]  +  Tekerlek Kol Ivmesi Telafisi  +  Cauchy Esik
+  </text>
+  <text x="660" y="295" text-anchor="middle" fill="#bae6fd" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    4x Quadrature CHANGE ISR + M/T Dusuk Hiz Kestirimi (&lt; 80 ms)
+  </text>
+
+  <!-- Emniyet Karari -->
+  <rect x="410" y="336" width="500" height="64" rx="12" fill="#2b2109" stroke="#f59e0b" stroke-width="2"/>
+  <text x="660" y="363" text-anchor="middle" fill="#fbbf24" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">
+    3. EMNIYET DENETIMI: |Egilme| &gt; 36.0 derece veya E-Stop?
+  </text>
+  <text x="660" y="386" text-anchor="middle" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    Devrilme esigi asilirsa donanim kilitlenir; dik pozisyonda yalniz [R] ile acilir
+  </text>
+
+  <!-- MODE_ESTOP (Sag) -->
+  <rect x="985" y="322" width="306" height="94" rx="12" fill="#351014" stroke="#ef4444" stroke-width="2.2"/>
+  <text x="1138" y="348" text-anchor="middle" fill="#f87171" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">
+    MODE_ESTOP (KILITLI)
+  </text>
+  <text x="1138" y="371" text-anchor="middle" fill="#fee2e2" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    Motorlar 0 V (STBY = LOW)
+  </text>
+  <text x="1138" y="392" text-anchor="middle" fill="#fca5a5" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    Durum LED 5 Hz hizli flas  |  [R] ile Sifirla
+  </text>
+
+  <!-- 4. KONTROL MERKEZI -->
+  <rect x="292" y="432" width="736" height="190" rx="14" fill="#15192e" stroke="#6366f1" stroke-width="2.2"/>
+  <text x="660" y="458" text-anchor="middle" fill="#a5b4fc" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700">
+    4. KONTROL MERKEZI VE CANLI SECIM (100 Hz Gerilim Denetimi)
+  </text>
+
+  <!-- PID Kutusu -->
+  <rect x="314" y="472" width="286" height="84" rx="10" fill="#1b2640" stroke="#3b82f6" stroke-width="1.6"/>
+  <text x="457" y="495" text-anchor="middle" fill="#60a5fa" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">
+    Kaskad Gerilim PID (Varsayilan)
+  </text>
+  <text x="457" y="516" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    Optuna TPE #15 (Kp=62.62, Kd=1.71)
+  </text>
+  <text x="457" y="536" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    Histerezis Konum PI + Trim (Ki_trim=0.0071)
+  </text>
+
+  <!-- [M] Gecis Oku -->
+  <line x1="604" y1="514" x2="716" y2="514" stroke="#e2e8f0" stroke-width="2" marker-start="url(#arrow-slate)" marker-end="url(#arrow-slate)"/>
+  <rect x="615" y="484" width="90" height="22" rx="6" fill="#27324a" stroke="#64748b" stroke-width="1"/>
+  <text x="660" y="499" text-anchor="middle" fill="#f8fafc" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700">
+    [M] Darbesiz
+  </text>
+
+  <!-- LQI Kutusu -->
+  <rect x="720" y="472" width="286" height="84" rx="10" fill="#132e26" stroke="#10b981" stroke-width="1.6"/>
+  <text x="863" y="495" text-anchor="middle" fill="#34d399" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">
+    5-Durumlu Ayrik LQI (DARE #0)
+  </text>
+  <text x="863" y="516" text-anchor="middle" fill="#ecfdf5" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    k_x=10.68, k_v=19.90, k_th=50.33, k_i=2.50
+  </text>
+  <text x="863" y="536" text-anchor="middle" fill="#a7f3d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">
+    Kosullu 5. Durum z_int Anti-Windup
+  </text>
+
+  <!-- DOB Bar -->
+  <rect x="330" y="568" width="660" height="42" rx="8" fill="#261d12" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="6,3"/>
+  <text x="660" y="586" text-anchor="middle" fill="#fbbf24" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700">
+    [O] Opsiyonel Paylasilan DOB (Trial #12 — Varsayilan: KAPALI)
+  </text>
+  <text x="660" y="602" text-anchor="middle" fill="#fde68a" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">
+    Acisal-Momentum Q-Filtre Gozlemleyicisi (w=0.835, w_Q=5.94 rad/s) — Etkinlestirildiginde her iki kontrolcuye d_theta ekler
+  </text>
+
+  <!-- Oklar (Ust Zincir) -->
+  <line x1="660" y1="198" x2="660" y2="222" stroke="#10b981" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <line x1="660" y1="310" x2="660" y2="334" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <line x1="660" y1="400" x2="660" y2="430" stroke="#10b981" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="674" y="420" fill="#34d399" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">HAYIR (&lt;= 36 deg)</text>
+
+  <!-- Emniyet -> E-Stop Oku -->
+  <line x1="910" y1="368" x2="982" y2="368" stroke="#ef4444" stroke-width="2.2" marker-end="url(#arrow-red)"/>
+  <text x="946" y="357" text-anchor="middle" fill="#f87171" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700">EVET</text>
+
+  <!-- E-Stop -> Baslatma Sifirlama Donusu -->
+  <path d="M 1138 322 L 1138 152 L 962 152" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#arrow-red)"/>
+  <rect x="1038" y="138" width="94" height="24" rx="6" fill="#2a1215" stroke="#ef4444" stroke-width="1"/>
+  <text x="1085" y="154" text-anchor="middle" fill="#fca5a5" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700">[R] Sifirlama</text>
+
+  <!-- Core 0 -> Kontrol Merkezi Oku -->
+  <path d="M 144 486 L 144 526 L 289 526" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <text x="216" y="517" text-anchor="middle" fill="#7dd3fc" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="700">Komutlar</text>
+
+  <!-- Hub -> Mod Dagitim Bus'i -->
+  <line x1="660" y1="622" x2="660" y2="652" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="175" y1="652" x2="1145" y2="652" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="175" y1="652" x2="175" y2="680" stroke="#14b8a6" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <line x1="498" y1="652" x2="498" y2="680" stroke="#6366f1" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <line x1="822" y1="652" x2="822" y2="680" stroke="#a855f7" stroke-width="2" marker-end="url(#arrow-purple)"/>
+  <line x1="1145" y1="652" x2="1145" y2="680" stroke="#ec4899" stroke-width="2" marker-end="url(#arrow-purple)"/>
+
+  <!-- 5. CALISMA MODLARI (4 KART) -->
+  <!-- Card 1: BALANCING -->
+  <rect x="35" y="683" width="280" height="184" rx="12" fill="#0f2926" stroke="#14b8a6" stroke-width="2"/>
+  <text x="175" y="709" text-anchor="middle" fill="#2dd4bf" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="700">
+    MODE_BALANCING
+  </text>
+  <text x="175" y="729" text-anchor="middle" fill="#99f6e4" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">
+    Modul A: Statik Denge
+  </text>
+  <line x1="55" y1="740" x2="295" y2="740" stroke="#134e4a" stroke-width="1"/>
+  <text x="175" y="763" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Histerezisli konum tutma</text>
+  <text x="175" y="785" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Yumusak cipa yeniden hizalama</text>
+  <text x="175" y="807" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">1.5 N / 4.0 N itme sonumleme</text>
+  <text x="175" y="829" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">Aspirin kutusu dinamik emniyette</text>
+  <text x="175" y="852" text-anchor="middle" fill="#5eead4" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">[Space] Dinamik Fren</text>
+
+  <!-- Card 2: DRIVING / TURNING -->
+  <rect x="358" y="683" width="280" height="184" rx="12" fill="#181c3a" stroke="#6366f1" stroke-width="2"/>
+  <text x="498" y="709" text-anchor="middle" fill="#818cf8" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="700">
+    DRIVING / TURNING
+  </text>
+  <text x="498" y="729" text-anchor="middle" fill="#c7d2fe" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">
+    Modul B: Surus &amp; Donus
+  </text>
+  <line x1="378" y1="740" x2="618" y2="740" stroke="#312e81" stroke-width="1"/>
+  <text x="498" y="763" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">EMA rampa komutu (+/-0.20 m/s)</text>
+  <text x="498" y="785" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">0.8-1.2 m kontrollu seyir</text>
+  <text x="498" y="807" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Enkoderli PI donus (~31 deg/s)</text>
+  <text x="498" y="829" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">Denge oncelikli gerilim siniri</text>
+  <text x="498" y="852" text-anchor="middle" fill="#a5b4fc" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">[W/S/A/D] veya Eldiven</text>
+
+  <!-- Card 3: HOMING -->
+  <rect x="682" y="683" width="280" height="184" rx="12" fill="#23123a" stroke="#a855f7" stroke-width="2"/>
+  <text x="822" y="709" text-anchor="middle" fill="#c084fc" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="700">
+    MODE_HOMING ([H])
+  </text>
+  <text x="822" y="729" text-anchor="middle" fill="#e9d5ff" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">
+    Modul C: 38 kHz Otonom Yanas
+  </text>
+  <line x1="702" y1="740" x2="942" y2="740" stroke="#4c1d95" stroke-width="1"/>
+  <text x="822" y="763" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">SCAN -&gt; ALIGN -&gt; APPROACH</text>
+  <text x="822" y="783" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12">-&gt; CREEP -&gt; DOCK (12s Limit)</text>
+  <text x="822" y="807" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">2x TSOP2238 + 28 mm Siyah Bolme</text>
+  <text x="822" y="829" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12">%12.5 Sol / %27.5 Sag Burst</text>
+  <text x="822" y="852" text-anchor="middle" fill="#d8b4fe" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Son 5.5 cm paralel duz kilitleme</text>
+
+  <!-- HOMING -> DOCKED gecis -->
+  <line x1="962" y1="775" x2="1002" y2="775" stroke="#ec4899" stroke-width="2" marker-end="url(#arrow-purple)"/>
+  <text x="982" y="766" text-anchor="middle" fill="#f472b6" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700">2.5cm</text>
+
+  <!-- Card 4: DOCKED -->
+  <rect x="1005" y="683" width="280" height="184" rx="12" fill="#2d102b" stroke="#ec4899" stroke-width="2"/>
+  <text x="1145" y="709" text-anchor="middle" fill="#f472b6" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="700">
+    MODE_DOCKED
+  </text>
+  <text x="1145" y="729" text-anchor="middle" fill="#fbcfe8" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">
+    Modul D: TCRT5000 &amp; Sarj
+  </text>
+  <line x1="1025" y1="740" x2="1265" y2="740" stroke="#701a75" stroke-width="1"/>
+  <text x="1145" y="763" text-anchor="middle" fill="#e2e8f0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">TCRT5000 &lt;= 2.5 cm tetiklendi</text>
+  <text x="1145" y="785" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Temassiz sifir hiz kilidi</text>
+  <text x="1145" y="807" text-anchor="middle" fill="#cbd5e1" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">(v = 0, w = 0, dik tutma)</text>
+  <text x="1145" y="829" text-anchor="middle" fill="#94a3b8" font-family="Segoe UI, Arial, sans-serif" font-size="12">Katman 4 Sarj LED = YAK</text>
+  <text x="1145" y="852" text-anchor="middle" fill="#f9a8d4" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Fiziksel Tampon Butonu Yok</text>
+
+  <!-- Modlar -> Eyleyici Birlesimi -->
+  <line x1="175" y1="867" x2="175" y2="898" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="498" y1="867" x2="498" y2="898" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="822" y1="867" x2="822" y2="898" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="1145" y1="867" x2="1145" y2="898" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="175" y1="898" x2="1145" y2="898" stroke="#94a3b8" stroke-width="2"/>
+  <line x1="660" y1="898" x2="660" y2="928" stroke="#fb923c" stroke-width="2.2" marker-end="url(#arrow-orange)"/>
+
+  <!-- 6. EYLEYICI CIKISI -->
+  <rect x="130" y="932" width="1060" height="106" rx="14" fill="#291506" stroke="#f97316" stroke-width="2.2"/>
+  <text x="660" y="960" text-anchor="middle" fill="#fb923c" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700">
+    6. EYLEYICI CIKISI VE FIZIKSEL MOTOR TAHRIGI (100 Hz)
+  </text>
+  <text x="660" y="986" text-anchor="middle" fill="#ffedd5" font-family="Segoe UI, Arial, sans-serif" font-size="13.5">
+    %85 Ters EMK Ileri Beslemesi + 0.75x Deadband Tanh Telafisi  --&gt;  Canli V_bat Olcekleme  --&gt;  8-Bit 20 kHz LEDC PWM
+  </text>
+  <text x="660" y="1012" text-anchor="middle" fill="#fdba74" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">
+    TB6612FNG (Katman 1, 3 cm Kisa Hat)  --&gt;  2x JGB37-520 (12V, 30:1)  --&gt;  85 mm Tekerlekler (Webots / Gercek Robot)
+  </text>
+</svg>

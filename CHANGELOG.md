@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-23
+
+### Added
+- **5-State Discrete-Time LQI Controller (`self_balancing_robot/lqi_controller.py`, `analysis/controllers/lqi/`):** Added DARE-synthesized (`design_lqi.py`, `lqi_gains.json`, Trial #0 baseline gains preserved: `k_x = 10.6835`, `k_v = 19.9004`, `k_theta = 50.3282`, `k_theta_dot = 2.6055`, `k_i = 2.5043`) full-state balance controller with conditional 5th integral state anti-windup, matching PID interfaces, and bumpless live handoff (`sync_from`).
+- **Shared Angular-Momentum Disturbance Observer (`self_balancing_robot/disturbance_observer.py`):** Added contact-point angular-momentum observer (`DOB`, Optuna Trial #12 defaults: `omega = 0.8349`, `q_omega = 5.9363`, `max_slew_rad_s = 0.0191`, `max_angle_rad = 0.0349`) for both PID and LQI with `enable_dob = False` default and bumpless runtime toggling (`set_enabled` / `sync_from`).
+- **Unified Multi-Target Optuna TPE Optimization & Plotting (`analysis/controllers/optimize_controllers.py`):** Added `--target {pid, lqi, dob, lqi_dob, pid_dob}` real Webots TPE optimizer, 5-target convergence/comparison dashboard generator (`analysis/comparison/plot_optuna_sweep.py`, `optuna_controller_sweep.png`), and PID vs. LQI head-to-head comparison figure (`analysis/comparison/plot_pid_vs_lqi.py`, `pid_vs_lqi_comparison.png`).
+- **Upgraded Webots Operator HUD & Live Controls (`webots/controllers/webots_main/webots_main.py`):** Added live `[M]` controller switching (`PID <-> LQI`) and `[O]` DOB toggle (`DOB Active / Deactive`), structured `Controller (DOB State)` header, 5-line bottom-left event log, gray bottom keyboard bar, and `ROBOT_CONTROLLER` / `ROBOT_ENABLE_DOB` environment flags.
+- **ESP32 C++ Firmware v1.2 Parity (`esp32/robot/`):** Ported `LQIController` (`lqi_controller.h/.cpp`), `DisturbanceObserver` (`disturbance_observer.h/.cpp`), Optuna Trial #15 PID gains, Trial #12 DOB defaults (`ENABLE_DOB_DEFAULT false`), and live serial `[M]`/`[O]` bumpless toggling; replaced `PIN_DOCK_BUMPER` with `PIN_TCRT5000` (GPIO 13 active-LOW digital `DO` calibrated to 2.5 cm).
+
+### Changed
+- **Retuned Cascade PID Gains (Optuna TPE Trial #15):** Updated SSOT defaults in `self_balancing_robot/config.py`, `analysis/controllers/pid/pid_candidate_params.json`, and `esp32/robot/include/robot_config.h` (`KP_VOLT = 62.6165`, `KD_VOLT = 1.7053`, `KV_VEL = 0.3759`, `KP_POS = 0.3120`, `KI_POS = 0.004443`, `KP_VEL_DRIVE = 0.2749`, `KI_VEL_TRIM = 0.0071`), reducing Seed 42 multi-scenario cost by 35.48% (`1.8779 -> 1.2117`).
+- **Renewed System & State Flow Diagrams (`docs/assets/`):** Renamed `flowchart.svg` to [durum_akisi.svg](docs/assets/durum_akisi.svg) and redesigned both `durum_akisi.svg` and [sistem_mimarisi.svg](docs/assets/sistem_mimarisi.svg) as self-contained high-contrast dark-theme vector diagrams reflecting v1.2 (LQI, PID #15, optional DOB, and TCRT5000 proximity homing without physical bumper buttons).
+
+### Fixed
+- **Near-Field IR Homing Parallax Lock (`self_balancing_robot/ir_homing.py`):** Zeroed differential turn steering inside the final 5.5 cm proximity zone (`in_final_dock_zone`) so close-range septum parallax cannot twist final dock alignment, passing all 3 poses cleanly (`|Yaw| <= 5.7 derece`) with PID Trial #15 and expanding the automated regression suite to **55 passing tests** (`51` unit + `4` Webots integration tests).
+
 ## [1.1.0] - 2026-11-22
 
 ### Added

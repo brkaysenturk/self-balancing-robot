@@ -31,10 +31,10 @@ KEYS = ("KP_VOLT", "KD_VOLT", "KV_VEL", "KP_POS", "KI_POS", "KP_VEL_DRIVE")
 SPACE = {
     "KP_VOLT": (40.0, 100.0),
     "KD_VOLT": (0.8, 3.0),
-    "KV_VEL": (0.06, 0.30),
-    "KP_POS": (0.08, 0.35),
-    "KI_POS": (0.005, 0.04),
-    "KP_VEL_DRIVE": (0.06, 0.25),
+    "KV_VEL": (0.06, 0.38),
+    "KP_POS": (0.08, 0.40),
+    "KI_POS": (0.002, 0.04),
+    "KP_VEL_DRIVE": (0.06, 0.35),
 }
 SCENARIOS = {
     "standing": (3000, "", ""),
