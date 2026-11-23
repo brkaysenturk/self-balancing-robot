@@ -46,6 +46,8 @@ RobotComm::RobotComm()
       reset_flag_(false),
       estop_flag_(false),
       manual_override_flag_(false),
+      controller_toggle_flag_(false),
+      dob_toggle_flag_(false),
       plotter_mode_(false),
       comm_mux_(portMUX_INITIALIZER_UNLOCKED) {
 }
@@ -87,6 +89,8 @@ void RobotComm::printHelpMenu() {
     Serial.println("  [D] : Saga Donus  (+1.20 rad/s / ~31 deg/s)");
     Serial.println("  [BOSLUK / SPACE] : Dinamik Fren ve Konum Kilitleme");
     Serial.println("  [H] : Otonom 38 kHz IR Istasyon Yanasma Modu (Homing)");
+    Serial.println("  [M] : Kontrolcu Degistir (PID <-> 5-Durumlu LQI, Darbesiz)");
+    Serial.println("  [O] : Bozucu Gozlemleyicisini (DOB) Ac / Kapat");
     Serial.println("  [R] : Robotu ve Tum Integralleri Sifirla (E-Stop Kilidini Acar)");
     Serial.println("  [E] : E-Stop Acil Durdurma Kilitle/Serbest Birak");
     Serial.println("  [T] : Telemetri Cikis Formatini Degistir (Okunur / Plotter)");
@@ -167,6 +171,20 @@ void RobotComm::processSerialInput() {
                 homing_flag_ = true;
                 portEXIT_CRITICAL(&comm_mux_);
                 Serial.println("[CMD] Otonom 38 kHz IR Yanasma Modu Tetiklendi");
+                break;
+            case 'm':
+            case 'M':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
+                controller_toggle_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
+                break;
+            case 'o':
+            case 'O':
+                portENTER_CRITICAL(&comm_mux_);
+                last_cmd_time_ms_ = now;
+                dob_toggle_flag_ = true;
+                portEXIT_CRITICAL(&comm_mux_);
                 break;
             case 'r':
             case 'R':
@@ -333,14 +351,31 @@ bool RobotComm::consumeManualOverride() {
     return val;
 }
 
+bool RobotComm::consumeControllerToggle() {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = controller_toggle_flag_;
+    controller_toggle_flag_ = false;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
+}
+
+bool RobotComm::consumeDobToggle() {
+    portENTER_CRITICAL(&comm_mux_);
+    bool val = dob_toggle_flag_;
+    dob_toggle_flag_ = false;
+    portEXIT_CRITICAL(&comm_mux_);
+    return val;
+}
+
 void RobotComm::printTelemetry(const IMUState_t& imu,
                                const OdometryState_t& odo,
                                const ControllerOutput_t& ctrl,
                                RobotMode_t mode) {
     if (plotter_mode_) {
-        Serial.printf("Pitch_Deg:%.2f,Pitch_Target:%.2f,Vel_mps:%.2f,PWM_L:%d,PWM_R:%d\n",
+        Serial.printf("Pitch_Deg:%.2f,Pitch_Target:%.2f,DOB_Deg:%.2f,Vel_mps:%.2f,PWM_L:%d,PWM_R:%d\n",
                       imu.pitch_deg,
                       ctrl.pitch_target_rad * 57.2957795f,
+                      ctrl.dob_est_rad * 57.2957795f,
                       odo.filtered_vel_mps,
                       ctrl.pwm_left,
                       ctrl.pwm_right);
@@ -355,9 +390,13 @@ void RobotComm::printTelemetry(const IMUState_t& imu,
             case MODE_ESTOP:     mode_str = "ESTOP_FALL"; break;
             default: break;
         }
+        const char* ctrl_str = (ctrl.controller_type == CTRL_LQI) ? "LQI" : "PID";
+        const char* dob_str = ctrl.dob_enabled ? "ON" : "OFF";
 
-        Serial.printf("[%s] Egim: %+.2f deg (Hedef: %+.2f) | Hiz: %+.2f m/s | Pos: %+.3f m | PWM(L/R): %+4d / %+4d | V(L/R): %+.1f / %+.1f V\n",
+        Serial.printf("[%s|%s|DOB:%s] Egim: %+.2f deg (Hedef: %+.2f) | Hiz: %+.2f m/s | Pos: %+.3f m | PWM(L/R): %+4d / %+4d | V(L/R): %+.1f / %+.1f V\n",
                       mode_str,
+                      ctrl_str,
+                      dob_str,
                       imu.pitch_deg,
                       ctrl.pitch_target_rad * 57.2957795f,
                       odo.filtered_vel_mps,

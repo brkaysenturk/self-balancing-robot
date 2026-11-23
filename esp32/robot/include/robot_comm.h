@@ -53,6 +53,8 @@ public:
     void clearResetRequest();
     bool isEstopToggled() const;
     bool consumeManualOverride();
+    bool consumeControllerToggle();
+    bool consumeDobToggle();
 
 private:
     float raw_target_v_;
@@ -66,6 +68,8 @@ private:
     bool reset_flag_;
     bool estop_flag_;
     bool manual_override_flag_;
+    bool controller_toggle_flag_;
+    bool dob_toggle_flag_;
     bool plotter_mode_;
     mutable portMUX_TYPE comm_mux_;
 

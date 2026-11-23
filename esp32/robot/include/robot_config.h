@@ -1,6 +1,7 @@
 #ifndef ROBOT_CONFIG_H
 #define ROBOT_CONFIG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /**
@@ -40,18 +41,34 @@
 #define TURN_SPEED_RADPS        1.20f       // Nominal diferansiyel donus hiz farki (~31 derece/saniye)
 
 // ================================================================================
-// 2. KASKAD PID VE PI DONUS KONTROLCU KAZANCLARI (WEBOTS OPTUNA TPE ILE OPTIMIZE)
+// 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
-// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz)
-#define KP_VOLT                 62.7795f    // Aci kazanci (V/rad) ~1.10 V/derece
-#define KD_VOLT                 1.0329f     // Acisal hiz sonumleme kazanci (V/(rad/s))
+// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #15)
+#define KP_VOLT                 62.6165f    // Aci kazanci (V/rad) ~1.09 V/derece
+#define KD_VOLT                 1.7053f     // Acisal hiz sonumleme kazanci (V/(rad/s))
 
-// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz)
-#define KP_POS                  0.2730f     // Durusta konumdan hedef egim kazanci (rad/m)
-#define KI_POS                  0.0051f     // Durusta konum integral kazanci (rad/(m*s))
-#define KV_VEL                  0.2892f     // Durusta hiz sonumleme kazanci (rad/(m/s))
-#define KP_VEL_DRIVE            0.2333f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
-#define KI_VEL_TRIM             0.1200f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz - Optuna TPE Trial #15)
+#define KP_POS                  0.3120f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KI_POS                  0.004443f   // Durusta konum integral kazanci (rad/(m*s))
+#define KV_VEL                  0.3759f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.2749f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0071f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+
+// 5-Durumlu Ayrik Zamanli LQI (DARE Trial #0) Geri Besleme Kazanclari
+#define LQI_K_X                 10.683548f  // Konum geri beslemesi (V/m)
+#define LQI_K_V                 19.900351f  // Dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             50.328217f  // Govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         2.605486f   // Govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 2.504314f   // 5. durum konum/ofset integrali (V/(m*s))
+
+// Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Trial #12, Varsayilan Kapali)
+#define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
+#define DOB_OMEGA               0.8349f     // Momentum gozlemleyici bant genisligi (rad/s)
+#define DOB_Q_OMEGA             5.9363f     // 2. derece Q-filtre kesim frekansi (rad/s)
+#define DOB_MAX_SLEW_RAD_S      0.0191f     // Bozucu kestirimi azami degisim hizi (rad/s)
+#define DOB_MAX_ANGLE_RAD       0.0349f     // Bozucu esdeger aci kestirim tavani (~2.0 derece)
+#define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s)
+#define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2/rad)
 
 // Sinirlayicilar ve Anti-Windup Esikleri
 #define MAX_PITCH_TARGET_RAD    0.0250f     // Dis dongu dinamik hedef egim acisi siniri (~1.43 derece)
@@ -153,11 +170,12 @@
 #define ENCODER_PPR             (ENCODER_PPR_1X * 4.0f) // 1320.0f (4x kuadratur A+B CHANGE)
 
 // Algilayicilar ve Gostergeler
-// Not: Ileride ADC pil gerilimi veya analog TCRT5000 eklendiginde GPIO 34-39 enkoderlere
-// ayrildigindan GPIO 32/33/13 disindaki bos ADC2/I2C-ToF (VL53L0X) hatlari tercih edilmelidir.
+// Not: GPIO 13 ADC2 blogundadir ve Wi-Fi/ESP-NOW aktifken analog okuma yapamaz;
+// bu nedenle TCRT5000 modulu trimpotu 2.5 cm esigine ayarlanmis dijital DO (Aktif LOW)
+// cikisi olarak kullanilir. Ileride analog V_bat eklenirse bos ADC1 hatti tercih edilmelidir.
 #define PIN_TSOP_LEFT           32          // Sol TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
 #define PIN_TSOP_RIGHT          33          // Sag TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
-#define PIN_DOCK_BUMPER         13          // Fiziksel Tampon / Istasyon Dayanak Butonu
+#define PIN_TCRT5000            13          // On Alt TCRT5000 Yakinlik Sensoru (2.5 cm Esik, Dijital DO Aktif LOW)
 #define PIN_STATUS_LED          2           // Katman 4 Durum / Sarj LED'i (Dahili LED uyumlu)
 
 // ================================================================================

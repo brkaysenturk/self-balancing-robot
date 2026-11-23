@@ -1,4 +1,5 @@
 #include "pid_controller.h"
+#include "lqi_controller.h"
 #include <math.h>
 
 float PIDController::clamp(float val, float min_val, float max_val) {
@@ -14,7 +15,8 @@ PIDController::PIDController()
       turn_integral_(0.0f),
       target_pitch_(0.0f),
       hold_blend_(1.0f),
-      is_holding_pos_(true) {
+      is_holding_pos_(true),
+      dob_() {
 }
 
 void PIDController::reset() {
@@ -25,6 +27,21 @@ void PIDController::reset() {
     target_pitch_ = 0.0f;
     hold_blend_ = 1.0f;
     is_holding_pos_ = true;
+    dob_.reset();
+}
+
+void PIDController::syncFromLQI(const LQIController& lqi) {
+    target_pos_ = lqi.getTargetPos();
+    is_holding_pos_ = lqi.isHoldingPosition();
+    hold_blend_ = lqi.getHoldBlend();
+    turn_integral_ = lqi.getTurnIntegral();
+    pos_integral_ = 0.0f;
+
+    // LQI +LQI_K_I*z_int voltaji, PID'de -KP_VOLT*pitch_trim_ voltajina karsilik gelir.
+    const float eq_trim = (-LQI_K_I * lqi.getZIntegral()) / fmaxf(KP_VOLT, 1e-6f);
+    pitch_trim_ = clamp(eq_trim, -MAX_PITCH_TRIM_RAD, MAX_PITCH_TRIM_RAD);
+    target_pitch_ = pitch_trim_;
+    dob_.syncFrom(lqi.getDob());
 }
 
 void PIDController::compute(float pitch_angle_rad,
@@ -40,6 +57,9 @@ void PIDController::compute(float pitch_angle_rad,
 
     const float v_batt = (v_battery_meas > 0.5f) ? v_battery_meas : V_BATTERY_NOMINAL;
     const float vel = odometry.filtered_vel_mps;
+    const float d_theta_hat = dob_.update(
+        odometry.linear_velocity_mps, pitch_angle_rad, filtered_rate_rads, dt
+    );
 
     // -------------------------------------------------------------------------
     // 1. DIS DONGU: Histerezisli Konum/Hiz Kaskadi + Surekli Trim Integrali
@@ -76,14 +96,15 @@ void PIDController::compute(float pitch_angle_rad,
             MAX_PITCH_TARGET_RAD
         );
 
-        // IMU ofset / CoM sapmasi telafisi (siddetli darbe sirasinda sarmalanmaz)
+        // IMU ofset / CoM sapmasi telafisi (DOB acikken trim yavaslatilir)
         float trim_err = -pos_err;
         bool quasi_steady = (fabsf(pitch_angle_rad) < 0.045f && fabsf(filtered_rate_rads) < 0.25f);
         if (quasi_steady &&
             (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
              trim_err * pitch_trim_ < 0.0f)) {
+            float trim_gain = dob_.isEnabled() ? (0.25f * KI_VEL_TRIM) : KI_VEL_TRIM;
             pitch_trim_ = clamp(
-                pitch_trim_ + KI_VEL_TRIM * trim_err * dt,
+                pitch_trim_ + trim_gain * trim_err * dt,
                 -MAX_PITCH_TRIM_RAD,
                 MAX_PITCH_TRIM_RAD
             );
@@ -100,7 +121,7 @@ void PIDController::compute(float pitch_angle_rad,
 
         // Hiz rampasi oturduktan sonra kalici hiz hatasini sifirlamak icin trim integrali
         bool ramp_settled = (fabsf(target_velocity_mps - desired_v_mps) < 0.005f && fabsf(vel_err) < 0.05f);
-        if (ramp_settled &&
+        if (!dob_.isEnabled() && ramp_settled &&
             (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
              vel_err * pitch_trim_ < 0.0f)) {
             pitch_trim_ = clamp(
@@ -113,9 +134,10 @@ void PIDController::compute(float pitch_angle_rad,
     }
 
     // -------------------------------------------------------------------------
-    // 2. IC DONGU: Gerilim PD Denge Kontrolu + Turevden Ayristirilmis Surtunme Telafisi
+    // 2. IC DONGU: Gerilim PD Denge + DOB Bozucu Telafisi + Surtunme Telafisi
     // -------------------------------------------------------------------------
-    float pitch_error = pitch_angle_rad - target_pitch_;
+    float pitch_eff = pitch_angle_rad + d_theta_hat;
+    float pitch_error = pitch_eff - target_pitch_;
     float u_prop = KP_VOLT * pitch_error;
     float u_stiction = 0.75f * DEADBAND_VOLTS * tanhf(STICTION_TANH_GAIN * u_prop);
     float u_balance = u_prop + (KD_VOLT * filtered_rate_rads);
@@ -174,11 +196,14 @@ void PIDController::compute(float pitch_angle_rad,
 
     output->pitch_target_rad = target_pitch_;
     output->pitch_trim_rad = pitch_trim_;
+    output->dob_est_rad = d_theta_hat;
     output->u_balance_volts = u_balance;
     output->u_turn_volts = turn_volts;
     output->v_left_volts = v_left;
     output->v_right_volts = v_right;
     output->pwm_left = pwm_l;
     output->pwm_right = pwm_r;
+    output->controller_type = CTRL_PID;
+    output->dob_enabled = dob_.isEnabled();
     output->is_holding_position = is_holding_pos_;
 }

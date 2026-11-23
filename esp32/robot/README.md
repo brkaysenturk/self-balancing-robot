@@ -2,7 +2,7 @@
 
 Bu dizin, Yıldız Teknik Üniversitesi ÇDTP İki Tekerlekli Hasta Destek ve İlaç Taşıma Denge Robotunun **ESP32 DevKit V1** üzerinde çalışan, FreeRTOS tabanlı gerçek zamanlı gömülü kontrol yazılımını içerir.
 
-Simülasyonda ([Webots R2025a](../../webots/worlds/webots_self_balancing_robot.wbt)) doğrulanan kaskad PID, 2-durumlu Kalman eğim kestirimi, motor ters EMK ileri beslemesi ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür.
+Simülasyonda ([Webots R2025a](../../webots/worlds/webots_self_balancing_robot.wbt)) doğrulanan kaskad PID (Optuna #15), 5-durumlu ayrık zamanlı LQI (DARE #0), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB`, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi, motor ters EMK ileri beslemesi ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür.
 
 ---
 
@@ -17,14 +17,15 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
   |  2. 2-Durumlu [pitch, gyro_bias] Kalman Füzyonu + Kol İvmesi Düzeltmesi |
   |  3. 4x Quadrature Enkoder Odometrisi (1320 PPR, M/T Düşük Hız Kestirimi)|
   |  4. 36.0 Derece Devrilme Kilitlemeli (Latching) E-Stop Denetimi         |
-  |  5. Kaskad Gerilim/PWM PID (Histerezis Konum Çıpası + Sürekli Pitch Trim)|
-  |  6. Ters EMK İleri Beslemesi (%85) ve Kalkış Sürtünme Telafisi           |
-  |  7. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı (v2 / v3 API Uyumlu)    |
+  |  5. Canlı Seçilebilir Kaskad PID (#15) veya 5-Durumlu LQI (DARE #0)     |
+  |  6. Opsiyonel Açısal-Momentum DOB (Varsayılan Kapalı, [O] Tuşu)         |
+  |  7. Ters EMK İleri Beslemesi (%85) ve Kalkış Sürtünme Telafisi           |
+  |  8. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı (v2 / v3 API Uyumlu)    |
   +-------------------------------------------------------------------------+
 
        ESP32 CORE 0 (Düşük Öncelik - 20 Hz / 50 ms İletişim ve Telemetri)
   +-------------------------------------------------------------------------+
-  |  1. USB Seri Port Klavye Dinleyici (W/S/A/D/Space/H/R/E)                 |
+  |  1. USB Seri Port Klavye Dinleyici (W/S/A/D/Space/H/M/O/R/E/T)          |
   |  2. ESP-NOW Doğrulamalı Paket Alıcısı (XOR Checksum + Sıra Tekilleyici) |
   |  3. Katman 4 Durum / Şarj LED'i Yönetimi                                 |
   |  4. Seri Telemetri Yazımı (Metin veya Arduino Serial Plotter CSV)        |
@@ -38,22 +39,26 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
 ```text
 esp32/robot/
 ├── include/
-│   ├── robot_config.h        # SSOT: Pinler, 4x PPR (1320), PID/Kalman/IR sabitleri
-│   ├── types.h               # Durum makineleri, XOR paketleri, telemetri ve sensör yapıları
+│   ├── robot_config.h        # SSOT: Pinler, 4x PPR (1320), PID/LQI/DOB/Kalman/IR sabitleri
+│   ├── types.h               # Durum makineleri, CTRL_PID/CTRL_LQI, XOR paketleri ve telemetri
 │   ├── sensor_fusion.h       # 2-durumlu [pitch, gyro_bias] Kalman filtresi başlığı
 │   ├── mpu6050_driver.h      # 400 kHz donanımsal I2C MPU-6050 sürücüsü
 │   ├── motor_driver.h        # TB6612FNG 20 kHz LEDC PWM motor sürücüsü
 │   ├── encoder_reader.h      # JGB37 4x quadrature kesme (M/T hız) ve odometri başlığı
-│   ├── pid_controller.h      # Kaskad PID, pitch trim histerezisi ve PI dönüş kontrolcüsü
-│   ├── ir_homing.h           # Modül C: Darbe genişliği kod çözmeli 38 kHz TSOP2238 IR yanaşma
-│   └── robot_comm.h          # Seri port klavye ve thread-safe (spinlock) ESP-NOW köprüsü
+│   ├── disturbance_observer.h# Paylaşılan açısal-momentum DOB (Trial #12, varsayılan kapalı)
+│   ├── pid_controller.h      # Kaskad PID (#15), pitch trim histerezisi ve LQI handoff
+│   ├── lqi_controller.h      # 5-durumlu ayrık LQI (DARE #0) ve PID handoff kontrolcüsü
+│   ├── ir_homing.h           # Modül C: 38 kHz TSOP2238 + TCRT5000 (2.5 cm) IR yanaşma
+│   └── robot_comm.h          # Seri port klavye ([M]/[O] dahil) ve ESP-NOW köprüsü
 ├── src/
 │   ├── sensor_fusion.cpp     # 2-durumlu Kalman + ivmeölçer kol kompanzasyonu
 │   ├── mpu6050_driver.cpp    # 14-byte burst read ve jiroskop kalibrasyonu
 │   ├── motor_driver.cpp      # TB6612FNG yön ve v2/v3 LEDC PWM üretimi
 │   ├── encoder_reader.cpp    # 4x CHANGE IRAM kesmeleri ve M/T tekerlek hız hesabı
-│   ├── pid_controller.cpp    # Gerilim kaskad PID, pitch_trim, ölü bölge ve ters EMK
-│   ├── ir_homing.cpp         # CHANGE ISR burst genişlik çözme + 5-bölge S-eğrisi mantığı
+│   ├── disturbance_observer.cpp # Q-filtreli slew-rate sınırlı momentum DOB uygulaması
+│   ├── pid_controller.cpp    # Gerilim kaskad PID, pitch_trim, DOB ve ters EMK
+│   ├── lqi_controller.cpp    # 5-durumlu tam durum geri beslemeli LQI ve PI dönüş
+│   ├── ir_homing.cpp         # CHANGE ISR burst genişlik çözme + TCRT5000 son duruş kilidi
 │   ├── robot_comm.cpp        # Komut rampalama, portMUX kilidi ve telemetri formatlayıcı
 │   └── main.cpp              # FreeRTOS görevleri ve güvenli setup() başlatıcısı
 ├── platformio.ini            # PlatformIO derleme ve yükleme yapılandırması
@@ -82,7 +87,7 @@ esp32/robot/
 | **Sağ Enkoder B** | GPIO 39 | Giriş / Kesme | Sağ tekerlek Faz B (VN, 4x Quadrature CHANGE) |
 | **Sol TSOP2238**  | GPIO 32 | Giriş (Pullup)| Sol 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
 | **Sağ TSOP2238**  | GPIO 33 | Giriş (Pullup)| Sağ 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
-| **Tampon Butonu** | GPIO 13 | Giriş (Pullup)| İstasyon dayanağı temas mikroswitchi |
+| **TCRT5000 Yakınlık** | GPIO 13 | Giriş (Pullup) | Ön alt 2.5 cm IR yakınlık (DO Aktif LOW; tampon butonu yok) |
 | **Durum LED'i**   | GPIO 2 | Çıkış | Katman 4 şarj / durum gösterge LED'i |
 
 ---
@@ -111,6 +116,8 @@ Eldivene ihtiyaç duymadan USB seri terminal üzerinden aşağıdaki tuşlarla s
 - `A` / `D`: Sola / sağa dönüş emri (`+/- 1.20 rad/s`).
 - `Boşluk (Space)`: Dinamik fren ve durulan noktada konum kilitleme.
 - `H`: Otonom 38 kHz IR istasyon yanaşma modunu tetikleme.
+- `M`: Aktif denge kontrolcüsünü canlı olarak değiştir (`PID <-> 5-Durumlu LQI`, darbesiz geçiş).
+- `O`: Açısal-momentum Bozucu Gözlemleyicisini (`DOB`) canlı aç/kapat (varsayılan: kapalı).
 
 ### Test 4: Motor ve Enkoder Yön Doğrulaması
 1. TB6612 motor sürücüsünü ve motorları bağlayın.

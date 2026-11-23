@@ -73,7 +73,7 @@ IRHomingController::IRHomingController()
 void IRHomingController::begin() {
     pinMode(PIN_TSOP_LEFT, INPUT_PULLUP);
     pinMode(PIN_TSOP_RIGHT, INPUT_PULLUP);
-    pinMode(PIN_DOCK_BUMPER, INPUT_PULLUP);
+    pinMode(PIN_TCRT5000, INPUT_PULLUP);
     pinMode(PIN_STATUS_LED, OUTPUT);
     digitalWrite(PIN_STATUS_LED, LOW);
 
@@ -81,7 +81,7 @@ void IRHomingController::begin() {
     attachInterrupt(digitalPinToInterrupt(PIN_TSOP_RIGHT), isrRightTSOP, CHANGE);
 
     state_ = HOMING_STATE_INACTIVE;
-    Serial.println("[IR_HOMING] 38 kHz TSOP2238 darbe genisligi kesmeleri ve tampon baslatildi");
+    Serial.println("[IR_HOMING] 38 kHz TSOP2238 darbe genisligi kesmeleri ve TCRT5000 (2.5 cm) baslatildi");
 }
 
 void IRHomingController::startHoming() {
@@ -135,8 +135,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         return false;
     }
 
-    // 2. Fiziksel Tampon Temas Denetimi
-    if (digitalRead(PIN_DOCK_BUMPER) == LOW || state_ == HOMING_STATE_DOCK) {
+    // 2. TCRT5000 Yakinlik Sensoru Denetimi (2.5 cm esigi, aktif LOW dijital DO)
+    if (isDockProximityDetected() || state_ == HOMING_STATE_DOCK) {
         state_ = HOMING_STATE_DOCK;
         aligning_in_place_ = false;
         *desired_v = 0.0f;

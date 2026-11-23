@@ -6,6 +6,7 @@
 #include "motor_driver.h"
 #include "encoder_reader.h"
 #include "pid_controller.h"
+#include "lqi_controller.h"
 #include "ir_homing.h"
 #include "robot_comm.h"
 
@@ -15,7 +16,7 @@
  * ESP32 GERCEK ZAMANLI FREERTOS FIRMWARE ANA GIRIS NOKTASI (MAIN)
  * ================================================================================
  * - CORE 1 (100 Hz / 10 ms): MPU-6050 -> 2-Durumlu Kalman -> 4x Enkoder ->
- *   Kilitli E-Stop -> Kaskad PID -> TB6612FNG 20 kHz LEDC PWM
+ *   Kilitli E-Stop -> Kaskad PID / 5-Durumlu LQI (+ Opsiyonel DOB) -> TB6612FNG PWM
  * - CORE 0 (20 Hz / 50 ms): Seri Port & ESP-NOW + Spinlock Korumali Telemetri
  * ================================================================================
  */
@@ -25,12 +26,14 @@ MPU6050Driver         imu;
 MotorDriver           motor_driver;
 EncoderReader         encoder_reader;
 PIDController         pid_controller;
+LQIController         lqi_controller;
 IRHomingController    ir_homing;
 RobotComm             robot_comm;
 
 // Cekirdekler arasi paylasilan durum yapilari (g_state_mux ile korunur)
 static portMUX_TYPE   g_state_mux = portMUX_INITIALIZER_UNLOCKED;
 static RobotMode_t    g_current_mode = MODE_DISARMED;
+static ControllerType_t g_active_controller = CTRL_PID;
 static IMUState_t     g_imu_state = {};
 static OdometryState_t g_odo_state = {};
 static ControllerOutput_t g_ctrl_output = {};
@@ -85,12 +88,17 @@ void controlTask(void* parameter) {
         if (robot_comm.isResetRequested()) {
             fusion.reset();
             pid_controller.reset();
+            lqi_controller.reset();
             encoder_reader.reset();
             ir_homing.stopHoming();
             prev_vel_mps = 0.0f;
             homing_target_v = 0.0f;
             homing_target_turn = 0.0f;
             local_ctrl = {};
+            local_ctrl.controller_type = g_active_controller;
+            local_ctrl.dob_enabled = (g_active_controller == CTRL_LQI)
+                ? lqi_controller.isDobEnabled()
+                : pid_controller.isDobEnabled();
             robot_comm.clearResetRequest();
 
             if (fabsf(local_imu.pitch_deg) <= 15.0f && !robot_comm.isEstopToggled()) {
@@ -124,6 +132,10 @@ void controlTask(void* parameter) {
             local_ctrl.pwm_right = 0;
             local_ctrl.v_left_volts = 0.0f;
             local_ctrl.v_right_volts = 0.0f;
+            local_ctrl.controller_type = g_active_controller;
+            local_ctrl.dob_enabled = (g_active_controller == CTRL_LQI)
+                ? lqi_controller.isDobEnabled()
+                : pid_controller.isDobEnabled();
             local_mode = MODE_ESTOP;
 
             portENTER_CRITICAL(&g_state_mux);
@@ -140,6 +152,10 @@ void controlTask(void* parameter) {
             if (fabsf(local_imu.pitch_deg) < 10.0f && fusion.isInitialized()) {
                 motor_driver.enable();
             } else {
+                local_ctrl.controller_type = g_active_controller;
+                local_ctrl.dob_enabled = (g_active_controller == CTRL_LQI)
+                    ? lqi_controller.isDobEnabled()
+                    : pid_controller.isDobEnabled();
                 local_mode = MODE_DISARMED;
                 portENTER_CRITICAL(&g_state_mux);
                 g_imu_state = local_imu;
@@ -149,6 +165,29 @@ void controlTask(void* parameter) {
                 portEXIT_CRITICAL(&g_state_mux);
                 continue;
             }
+        }
+
+        // Canli Kontrolcu Degisimi ('M': PID <-> 5-Durumlu LQI, darbesiz gecis)
+        if (robot_comm.consumeControllerToggle()) {
+            if (g_active_controller == CTRL_PID) {
+                lqi_controller.syncFromPID(pid_controller);
+                g_active_controller = CTRL_LQI;
+                Serial.println("[CTRL] Aktif Kontrolcu: LQI (5-Durumlu DARE, darbesiz gecis)");
+            } else {
+                pid_controller.syncFromLQI(lqi_controller);
+                g_active_controller = CTRL_PID;
+                Serial.println("[CTRL] Aktif Kontrolcu: PID (Kaskad Optuna #15, darbesiz gecis)");
+            }
+        }
+
+        // Canli DOB Ac/Kapa ('O': Acisal-Momentum Bozucu Gozlemleyicisi)
+        if (robot_comm.consumeDobToggle()) {
+            const bool next_dob = (g_active_controller == CTRL_LQI)
+                ? !lqi_controller.isDobEnabled()
+                : !pid_controller.isDobEnabled();
+            pid_controller.setDobEnabled(next_dob, local_odo.linear_velocity_mps, local_imu.pitch_rate_rads);
+            lqi_controller.setDobEnabled(next_dob, local_odo.linear_velocity_mps, local_imu.pitch_rate_rads);
+            Serial.printf("[DOB] Bozucu Gozlemleyicisi: %s\n", next_dob ? "AKTIF" : "KAPALI");
         }
 
         // 5. Manuel Komut Geldiyse Otonom Homing'i Iptal Et (W/S/A/D/Space & Eldiven)
@@ -200,16 +239,28 @@ void controlTask(void* parameter) {
             }
         }
 
-        // 7. Kaskad PID, Trim Integrali, Surtunme ve Ters EMK Ileri Beslemesi
-        pid_controller.compute(local_imu.pitch_rad,
-                               local_imu.pitch_rate_rads,
-                               target_v,
-                               desired_v,
-                               target_turn,
-                               local_odo,
-                               dt,
-                               &local_ctrl,
-                               V_BATTERY_NOMINAL);
+        // 7. Aktif Denge Kontrolcusu (PID veya 5-Durumlu LQI) + Opsiyonel DOB + Ters EMK FF
+        if (g_active_controller == CTRL_LQI) {
+            lqi_controller.compute(local_imu.pitch_rad,
+                                   local_imu.pitch_rate_rads,
+                                   target_v,
+                                   desired_v,
+                                   target_turn,
+                                   local_odo,
+                                   dt,
+                                   &local_ctrl,
+                                   V_BATTERY_NOMINAL);
+        } else {
+            pid_controller.compute(local_imu.pitch_rad,
+                                   local_imu.pitch_rate_rads,
+                                   target_v,
+                                   desired_v,
+                                   target_turn,
+                                   local_odo,
+                                   dt,
+                                   &local_ctrl,
+                                   V_BATTERY_NOMINAL);
+        }
 
         // 8. TB6612FNG 20 kHz Donanimsal PWM Motor Surusu
         motor_driver.setPWM(local_ctrl.pwm_left, local_ctrl.pwm_right);
@@ -301,6 +352,7 @@ void setup() {
     ir_homing.begin();
     fusion.reset();
     pid_controller.reset();
+    lqi_controller.reset();
 
     // Baslangicta robotun gercek egimini oku; yalniz dik konumdaysa motorlari aktif et
     IMUState_t init_imu = {};

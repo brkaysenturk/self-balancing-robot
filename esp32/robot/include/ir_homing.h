@@ -10,8 +10,8 @@
  * OTONOM 38 KHZ IR ISTASYON YANASMA DENETLEYICISI (MODUL C)
  * ================================================================================
  * 2x TSOP2238 alici uzerinden CHANGE donanim kesmesi ile mikrosaniye darbe
- * genisligini olcer (Sol LED: 400-900 us, Sag LED: 1100-1700 us). 100 Hz
- * ornekleme hatasina (aliasing) dusmeden Sol / Sag / Orta koridor ayrimi yapar.
+ * genisligini olcer (Sol LED: 400-900 us, Sag LED: 1100-1700 us). Son 2.5 cm
+ * temassiz kilit TCRT5000 kizilotesi yakinlik sensoru (DO, aktif LOW) ile yapilir.
  * ================================================================================
  */
 
@@ -35,6 +35,7 @@ public:
 
     bool isHomingActive() const { return state_ != HOMING_STATE_INACTIVE; }
     bool isDocked() const { return state_ == HOMING_STATE_DOCK; }
+    bool isDockProximityDetected() const { return digitalRead(PIN_TCRT5000) == LOW; }
     HomingInternalState_t getState() const { return state_; }
 
     static void IRAM_ATTR isrLeftTSOP();

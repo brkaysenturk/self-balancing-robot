@@ -63,16 +63,25 @@ typedef struct {
     float turn_omega_rads;      // Diferansiyel donus hizi (rad/s)
 } OdometryState_t;
 
-// Kaskad PID Cikis Durumu
+// Aktif Denge Kontrolcusu Secimi
+typedef enum {
+    CTRL_PID = 0,           // Kaskad Gerilim PID Kontrolcusu (Varsayilan, Optuna #15)
+    CTRL_LQI = 1            // 5-Durumlu Ayrik Zamanli LQI Kontrolcusu (DARE #0)
+} ControllerType_t;
+
+// Denge Kontrolcusu Cikis Durumu (PID veya LQI + Opsiyonel DOB)
 typedef struct {
-    float pitch_target_rad;     // Dis dongu hedef yatma acisi (rad)
-    float pitch_trim_rad;       // Ogrenilmis trim / IMU ofset telafisi (rad)
+    float pitch_target_rad;     // Dis dongu hedef yatma acisi / LQI esdegeri (rad)
+    float pitch_trim_rad;       // Ogrenilmis trim / LQI integral ofseti (rad)
+    float dob_est_rad;          // DOB bozucu egim kestirimi (rad, kapaliyken 0.0)
     float u_balance_volts;      // Ic dongu denge gerilimi (V)
     float u_turn_volts;         // Donus gerilimi (V)
     float v_left_volts;         // Sol motor nihai gerilimi (V)
     float v_right_volts;        // Sag motor nihai gerilimi (V)
     int16_t pwm_left;           // Sol motor 8-bit PWM (-255 ... +255)
     int16_t pwm_right;          // Sag motor 8-bit PWM (-255 ... +255)
+    ControllerType_t controller_type; // Aktif denge kontrolcusu (CTRL_PID / CTRL_LQI)
+    bool dob_enabled;           // Paylasilan DOB aktif mi?
     bool is_holding_position;   // Durus modunda konum kilitli mi?
 } ControllerOutput_t;
 
