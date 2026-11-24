@@ -22,8 +22,8 @@ import sys
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT / "tests") not in sys.path:
-    sys.path.insert(0, str(ROOT / "tests"))
+if str(ROOT / "tests" / "webots") not in sys.path:
+    sys.path.insert(0, str(ROOT / "tests" / "webots"))
 
 from test_simulation_pid import get_webots_executable as get_webots_executable
 
@@ -133,7 +133,7 @@ class Runner:
                     ignore=shutil.ignore_patterns("__pycache__", "*.wbproj", ".*.jpg", ".*.png"),
                 )
 
-        self.world = self.project / "webots/worlds/webots_self_balancing_robot.wbt"
+        self.world = self.project / "webots/worlds/self_balancing_robot.wbt"
         if not self.world.is_file():
             raise FileNotFoundError(f"Active PID world is missing: {self.world}")
 

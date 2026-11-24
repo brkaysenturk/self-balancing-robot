@@ -650,7 +650,7 @@ DEF cdtp_balance_robot Robot {
     ]
   }
 
-  controller "webots_main"
+  controller "webots_self_balancing_robot"
 }
 
 # ========================================================
