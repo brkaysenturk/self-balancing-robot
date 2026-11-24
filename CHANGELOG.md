@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-24
+
+### Added
+- **Unified Root Launcher (`main.bat`, `robot_launcher.py`, `self_balancing_robot/launcher.py`):** Added single-entry console launcher (`self-balancing-robot` script entrypoint) for simulation, optimization, plots, and tests.
+- **Publication Plotting & Programmatic Diagrams (`analysis/thesis_style.py`, `analysis/comparison/generate_diagrams.py`):** Added shared academic plotting style and live Python SVG diagram generator updating both `self_balancing_robot_architecture.svg` and `self_balancing_robot_flowchart.svg`, along with refreshed 300 DPI validation plots and CAD templates (`docs/cad/`).
+
+### Changed
+- **Webots Naming & Test Categorization (`webots/`, `tests/`):** Aligned Webots world (`self_balancing_robot.wbt`) and controller (`webots_self_balancing_robot/webots_self_balancing_robot.py`), untracked `runtime.ini`, and organized tests under `tests/{control,optimization,platform,webots}/` (`55 passed`).
+- **Cross-Repository Template & Asset Standardization (`docs/`, dotfiles, `.github/workflows/ci.yml`):** Standardized English SVG asset names, sanitized `docs/specs/` and `docs/reports/` to lowercase ASCII filenames, added `.clang-format`, and aligned `.editorconfig`, `.env.example`, `.gitattributes`, `.markdownlint.json`, `.vscode/settings.json`, `ruff.toml`, `pyrightconfig.json`, `setup_env.bat`, `ci.yml`, `README.md`, and `AGENTS.md`.
+
 ## [1.2.0] - 2026-11-23
 
 ### Added

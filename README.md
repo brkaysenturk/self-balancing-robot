@@ -4,7 +4,7 @@
 
 Çok Disiplinli Tasarım Projesi (ÇDTP)
 
-[![Release: v1.2](https://img.shields.io/badge/Release-v1.2-success.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v1.2)
+[![Release: v1.3](https://img.shields.io/badge/Release-v1.3%20Pre--release-f59e0b.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v1.3)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
@@ -86,6 +86,8 @@ Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı ol
 
 ## 3. Güncel Sistem Mimarisi
 
+![İki Tekerlekli Denge Robotu Sistem Mimarisi](docs/assets/self_balancing_robot_architecture.svg)
+
 Sistem dört ana katmandan oluşur. Üst katmanlar stratejik referans üretir, alt katmanlar bu referansı refleks düzeyinde eyleme dönüştürür ([Sistem Mimarisi](docs/assets/self_balancing_robot_architecture.svg) | [Durum Akışı](docs/assets/self_balancing_robot_flowchart.svg)):
 
 ```text
@@ -166,7 +168,9 @@ Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek pak
 - [webots_self_balancing_robot.py](webots/controllers/webots_self_balancing_robot/webots_self_balancing_robot.py): Webots dijital ikiz adaptörü; sensörleri okur, simülasyon gürültüsünü ekler, HUD üzerinden `[M]`/`[O]` canlı kontrol sunar ve motorlara fiziksel tork uygular.
 - [launcher.py](self_balancing_robot/launcher.py) / [robot_launcher.py](robot_launcher.py) / [main.bat](main.bat): Webots simülasyonunu (`--controller pid|lqi`, `--dob`), test paketini (`--mode test`) ve 300 DPI grafik üretimini (`--mode plots`) tek komuttan başlatan kök çalıştırıcı.
 
-Sistem diyagramları: [Durum Akışı ve Kontrol Diyagramı](docs/assets/self_balancing_robot_flowchart.svg) ve [Sistem Mimarisi](docs/assets/self_balancing_robot_architecture.svg).
+### 6.1 Durum Akışı ve Kontrol Döngüsü
+
+![İki Tekerlekli Denge Robotu Durum Akışı ve Kontrol Döngüsü](docs/assets/self_balancing_robot_flowchart.svg)
 
 İç döngü 100 Hz hızında seçili kontrolcüyle (Kaskad PID Trial #15: `KP_VOLT = 62.6165`, `KD_VOLT = 1.7053` veya 5-Durumlu LQI Trial #0: `k_x = 10.6835`, `k_v = 19.9004`, `k_theta = 50.3282`, `k_i = 2.5043`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (`[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve PWM nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir; gerilim doyumunda dengeye öncelik verilir.
 
@@ -185,6 +189,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([op
 
 ## 8. Doğrulama ve Simülasyon Testleri
 
+### 8.1 Otomatik Test Paketi ve Şartname Doğrulaması
+
 ```bash
 pytest                                       # Tüm 55 testi (51 birim + 4 Webots simülasyon) koşar
 pytest -m "not simulation"                   # Yalnızca 51 birim testini hızlıca (< 1 sn) koşar
@@ -195,14 +201,58 @@ python tests/webots/test_simulation_ir_homing.py
 ```
 
 | Test | Kontrol edilen davranış |
-|---|---|
+| :--- | :--- |
 | Denge | 30 saniye denge, 1.5 N darbe, ortalama statik eğim ve kutu güvenliği |
 | Sürüş | 0.8–1.2 m fiziksel mesafe, frenlemeden sonraki geçiş tamamlanınca üç saniye duruş, geri sürüş ve kutu güvenliği |
 | Dönüş | İki gürültü tohumunda yerinde sağ/sol dönüş, tuş bırakınca duruş, eğim ve kayma |
-| IR Yanaşma | 30 cm yaklaşma bölgesinden diferansiyel IR nirengisi ve radar tarama ile huni kılavuza otonom giriş, duruş ve durum LED'i |
+| IR Yanaşma | 30 cm yaklaşma bölgesinden diferansiyel IR nirengisi ve radar tarama ile huni kılavuza otonom giriş, duruş ve TCRT5000 (2.5 cm) kilit |
 | Birim testleri | SSOT konfigürasyon tutarlılığı, motor fiziği, IR nirengi, Webots puanlama ve dönüş doyum koruması |
 
 Şartname mesafesi fizik motorundan ölçülür. Testlerin geçmesi gerçek donanımı, eşzamanlı sürüş/dönüşü veya tüm şartname modüllerini doğrulamaz. İleri sürüş, frenleme ve dönüş için farklı senaryolar kullanılır.
+
+### 8.2 Kontrolcü Karşılaştırması (Kaskad PID vs. 5-Durumlu LQI & Optuna TPE)
+
+![Kaskad PID vs 5-Durumlu LQI Karşılaştırması](analysis/figures/python/pid_vs_lqi_comparison.png)
+
+![Birleşik Optuna 5-Hedef Kontrolcü Taraması](analysis/figures/python/optuna_controller_sweep.png)
+
+Çok senaryolu Webots TPE optimizasyonu (`pid`, `lqi`, `dob`, `lqi_dob`, `pid_dob`) sonucunda **Optuna PID Trial #15**, Seed 42 maliyetini **%35.48** (`1.8779 -> 1.2117`) ve kuyruk hız salınımlarını %76–84 azaltırken, **5-Durumlu LQI (DARE Trial #0)** ile canlı `[M]` geçişi ve opsiyonel **DOB (Trial #12)** ile `[O]` bozucu bastırma desteği sağlanmıştır.
+
+### 8.3 Doğrulama ve Performans Figürleri (`analysis/figures/python/`)
+
+Tüm grafikler IEEE/tez standardında (`Times New Roman` / `DejaVu Serif`, 300 DPI beyaz zemin) canlı Webots simülasyon çıktılarından [plot_tuned_system.py](analysis/comparison/plot_tuned_system.py) ve kardeş betikler tarafından üretilir:
+
+| Figür | Gösterdiği |
+| :--- | :--- |
+| `python_fig1_static_balance_and_push_recovery.png` | Modül A & E: 30 s statik denge, +/-1.5 N harici darbe sönümleme ve kutu emniyeti |
+| `python_fig2_driving_and_position_hold.png` | Modül B & E: 0.8–1.2 m sürüş, 3 s hareketsiz konum kilidi ve geri sürüş |
+| `python_fig3_differential_turning_and_slip.png` | Modül B: Enkoder geri beslemeli diferansiyel PI dönüş ve yanal kayma analizi |
+| `python_fig4_sensor_fusion_and_motor_characteristics.png` | 2-durumlu `[pitch, gyro_bias]` Kalman füzyonu ve JGB37 motor PWM/tork karakteristiği |
+| `python_fig5_ir_homing_docking_response.png` | Modül C & E: Salt sensör tabanlı 38 kHz TSOP2238 + TCRT5000 otonom yanaşma yanıtı |
+| `python_fig6_ir_homing_2d_scurve_map.png` | Modül C & E: Kuş bakışı 2D S-eğrisi yaklaşma yörüngesi ve optik koridor haritası |
+| `python_fig7_power_budget_and_current_safety.png` | Akım bütçesi, TB6612FNG / 3 A sigorta marjı ve 3S 2000 mAh batarya çalışma süresi |
+| `python_fig8_robustness_domain_randomization.png` | 10.5 V düşük pil, +12% ek kütle ve +1.0 deg IMU ofseti altında dayanıklılık analizi |
+| `pid_vs_lqi_comparison.png` | Kaskad PID (#15) ve 5-Durumlu LQI (#0) Webots senaryo karşılaştırması |
+| `optuna_controller_sweep.png` | Birleşik Optuna 5-hedef yakınsama ve senaryo ısı haritası panosu |
+| `before_after_comparison.png` | Önceki temel dengeleme vs. güncel ayarlanmış kontrolcü kıyaslaması |
+
+![Statik Denge ve İtme Darbesi Toparlanması](analysis/figures/python/python_fig1_static_balance_and_push_recovery.png)
+
+![Sürüş ve Konum Kilidi](analysis/figures/python/python_fig2_driving_and_position_hold.png)
+
+![Diferansiyel Dönüş ve Kayma](analysis/figures/python/python_fig3_differential_turning_and_slip.png)
+
+![Sensör Füzyonu ve Motor Karakteristiği](analysis/figures/python/python_fig4_sensor_fusion_and_motor_characteristics.png)
+
+![IR Homing ve Yanaşma Yanıtı](analysis/figures/python/python_fig5_ir_homing_docking_response.png)
+
+![2D S-Eğrisi IR Yaklaşma Haritası](analysis/figures/python/python_fig6_ir_homing_2d_scurve_map.png)
+
+![Güç Bütçesi ve Akım Güvenliği](analysis/figures/python/python_fig7_power_budget_and_current_safety.png)
+
+![Domain Randomization Dayanıklılık Analizi](analysis/figures/python/python_fig8_robustness_domain_randomization.png)
+
+![Öncesi ve Sonrası Karşılaştırması](analysis/figures/python/before_after_comparison.png)
 
 ---
 
@@ -259,7 +309,9 @@ self-balancing-robot/
 ├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI hattı
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
-│   ├── comparison/                       # Sistem dinamiği ve Webots doğrulama grafik motoru
+│   ├── thesis_style.py                   # Birleşik IEEE/tez 300 DPI grafik stili
+│   ├── comparison/                       # Sistem dinamiği, SVG diyagram ve Webots grafik motoru
+│   │   ├── generate_diagrams.py          # Tez-tipi İngilizce SVG diyagram üreteci
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
 │   │   ├── plot_before_after.py          # İyileştirme öncesi/sonrası karşılaştırma grafiği üreticisi
 │   │   ├── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği üreticisi

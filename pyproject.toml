@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "self_balancing_robot"
-version = "1.2.0"
+version = "1.3.0"
 description = "Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot - YTU CDTP"
 readme = "README.md"
 requires-python = ">=3.10, <3.13"
@@ -15,6 +15,7 @@ authors = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Robotics",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -33,13 +34,16 @@ test = [
     "ruff>=0.8.0",
 ]
 
+[project.scripts]
+self-balancing-robot = "self_balancing_robot.launcher:main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["self_balancing_robot*"]
 
 [tool.pytest.ini_options]
 addopts = "-p no:cacheprovider"
-pythonpath = [".", "webots/controllers/webots_main"]
+pythonpath = [".", "webots/controllers/webots_self_balancing_robot"]
 testpaths = ["tests"]
 markers = [
     "simulation: Webots fiziksel dijital ikiz entegrasyon testleri",
