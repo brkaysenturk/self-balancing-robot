@@ -1,4 +1,4 @@
-# Şasi çizimleri ve kesim kılavuzu — 150 × 100 mm
+# Şasi Çizimleri ve Kesim Kılavuzu (`docs/cad/`) — 150 × 100 mm
 
 [SVG şablonu](pleksi_kesim_sablonu.svg) ve
 [DXF çizimi](pleksi_katmanlari.dxf),

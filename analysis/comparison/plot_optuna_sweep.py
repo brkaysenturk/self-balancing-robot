@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODUL: BIRLESIK OPTUNA TARAMASI GORSEL PANOSU (PLOT OPTUNA SWEEP)
+MODULE: UNIFIED OPTUNA SWEEP DASHBOARD (PLOT OPTUNA SWEEP)
 ================================================================================
-`analysis/controllers/optimize_controllers.py` tarafindan uretilen cok-hedefli
-Optuna tarama sonuclarini (`comparison_summary.json` ve her hedefin `trials.json`
-dosyalarini) okuyarak 300 DPI akademik/teknik ozet grafigi uretir:
-- Cikti: `analysis/figures/python/optuna_controller_sweep.png`
+Reads multi-target Optuna TPE sweep results (`comparison_summary.json` and
+per-target `trials.json`) produced by `analysis/controllers/optimize_controllers.py`
+and generates the 300 DPI thesis-grade summary figure:
+- Output: `analysis/figures/python/optuna_controller_sweep.png`
 ================================================================================
 """
 
@@ -26,47 +26,49 @@ for _p in (str(PROJECT_ROOT), str(COMP_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from plot_tuned_system import (  # noqa: E402
-    COLOR_ACCENT,
-    COLOR_ACTUATOR,
-    COLOR_PRIMARY,
-    COLOR_PURPLE,
-    COLOR_REF,
-    COLOR_SECONDARY,
-    FIG_DIR,
+from analysis.thesis_style import (  # noqa: E402
+    PALETTE,
+    apply_thesis_style,
     safe_savefig,
+    style_axes,
+    style_table,
 )
 
+apply_thesis_style()
+
+FIG_DIR = PROJECT_ROOT / "analysis" / "figures" / "python"
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
 SHORT_LABELS: dict[str, str] = {
-    "lqi": "LQI\n(DOB Kapalı)",
-    "pid": "PID\n(DOB Kapalı)",
+    "lqi": "LQI\n(DOB Off)",
+    "pid": "PID\n(DOB Off)",
     "pid_dob": "PID + DOB",
     "lqi_dob": "LQI + DOB",
-    "dob": "Sadece DOB\n(LQI Taban)",
+    "dob": "DOB Only\n(LQI Base)",
 }
 
 FLAT_LABELS: dict[str, str] = {
-    "lqi": "LQI (DOB Kapalı)",
-    "pid": "PID (DOB Kapalı)",
+    "lqi": "LQI (DOB Off)",
+    "pid": "PID (DOB Off)",
     "pid_dob": "PID + DOB",
     "lqi_dob": "LQI + DOB",
-    "dob": "DOB (LQI Taban)",
+    "dob": "DOB (LQI Base)",
 }
 
 TARGET_STYLES: dict[str, tuple[str, str, str]] = {
-    "lqi": (COLOR_SECONDARY, "-", "o"),
-    "pid": (COLOR_PRIMARY, "-", "s"),
-    "pid_dob": (COLOR_ACTUATOR, "--", "^"),
-    "lqi_dob": (COLOR_PURPLE, "-.", "D"),
-    "dob": (COLOR_ACCENT, ":", "v"),
+    "lqi": (PALETTE["teal"], "-", "o"),
+    "pid": (PALETTE["navy"], "-", "s"),
+    "pid_dob": (PALETTE["amber"], "--", "^"),
+    "lqi_dob": (PALETTE["purple"], "-.", "D"),
+    "dob": (PALETTE["crimson"], ":", "v"),
 }
 
 SCENARIO_ORDER: tuple[tuple[str, str], ...] = (
-    ("push", "İtme\n(+/-1.5 N)"),
-    ("driving", "Sürüş\n(W/S)"),
-    ("imu_offset", "IMU Ofseti\n(+1.0°)"),
-    ("low_batt", "Düşük Pil\n(10.5V+%12)"),
-    ("homing", "IR Yanaşma\n(38 kHz)"),
+    ("push", "Push\n(±1.5 N)"),
+    ("driving", "Drive\n(W/S)"),
+    ("imu_offset", "IMU Offset\n(+1.0°)"),
+    ("low_batt", "Low Batt.\n(10.5 V+12%)"),
+    ("homing", "IR Homing\n(38 kHz)"),
 )
 
 
@@ -82,7 +84,7 @@ def find_latest_sweep_dir() -> Path:
     )
     if not candidates:
         raise FileNotFoundError(
-            "comparison_summary.json iceren bir logs/optuna/sweep_* klasoru bulunamadi."
+            "No logs/optuna/sweep_* folder containing comparison_summary.json was found."
         )
     return candidates[-1]
 
@@ -122,29 +124,29 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
     fig, axes = plt.subplots(
         3,
         2,
-        figsize=(16.8, 14.0),
-        gridspec_kw={"height_ratios": [1.0, 1.0, 1.05], "hspace": 0.44, "wspace": 0.24},
+        figsize=(16.8, 14.2),
+        gridspec_kw={"height_ratios": [1.0, 1.0, 1.08], "hspace": 0.44, "wspace": 0.24},
     )
     fig.subplots_adjust(top=0.90)
     fig.suptitle(
-        "Optuna TPE Çok-Hedefli Kontrolcü Optimizasyonu ve Webots Karşılaştırması (5 Konfigürasyon)",
+        "Optuna TPE Multi-Target Controller Optimization & Webots Benchmark (5 Configurations)",
         fontsize=15.0,
         fontweight="bold",
         y=0.985,
-        color=COLOR_REF,
+        color=PALETTE["charcoal"],
     )
     fig.text(
         0.5,
         0.958,
-        "4 Senaryo (İtme, Sürüş, +1° IMU Ofseti, 10.5V Düşük Pil) ile Tohum 42 Araması  |  "
-        "Görülmemiş Tohum 73 + 38 kHz IR Yanaşma Çapraz Doğrulaması  |  Düşük Maliyet = Daha İyi",
+        "Seed 42 Search Across 4 Scenarios (Push, Drive, +1.0° IMU Offset, 10.5 V Low Battery)  |  "
+        "Unseen Seed 73 + 38 kHz IR Homing Cross-Validation  |  Lower Cost = Better",
         ha="center",
         fontsize=10.2,
-        color="#444444",
+        color=PALETTE["slate"],
     )
 
     # ------------------------------------------------------------------
-    # Panel (0, 0): Genel Maliyet Karsilastirmasi (Baslangic vs En Iyi vs Tohum 73)
+    # Panel (0, 0): Overall Cost Comparison (Baseline vs Best vs Seed 73)
     # ------------------------------------------------------------------
     ax = axes[0, 0]
     x = np.arange(len(ordered_targets))
@@ -155,16 +157,16 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
     xval73 = [float(summary[t]["seed73_homing_cost"]) for t in ordered_targets]
 
     b1 = ax.bar(
-        x - width, base42, width, color="#95A5A6", edgecolor="#555555", lw=0.7,
-        label="Başlangıç (Trial 0, Tohum 42)"
+        x - width, base42, width, color="#94A3B8", edgecolor="#475569", lw=0.7,
+        label="Baseline (Trial #0, Seed 42)"
     )
     b2 = ax.bar(
-        x, best42, width, color=COLOR_PRIMARY, edgecolor="#1F3A60", lw=0.7,
-        label="Optuna En İyi (Tohum 42)"
+        x, best42, width, color=PALETTE["navy"], edgecolor="#0F172A", lw=0.7,
+        label="Optuna Best (Seed 42)"
     )
     b3 = ax.bar(
-        x + width, xval73, width, color=COLOR_SECONDARY, edgecolor="#145A32", lw=0.7,
-        label="Görülmemiş Tohum 73 + IR Yanaşma"
+        x + width, xval73, width, color=PALETTE["teal"], edgecolor="#064E3B", lw=0.7,
+        label="Unseen Seed 73 + IR Homing"
     )
 
     for bars in (b1, b2, b3):
@@ -176,27 +178,27 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
                 f"{h:.2f}",
                 ha="center",
                 va="bottom",
-                fontsize=7.2,
+                fontsize=7.4,
                 fontweight="bold",
-                color="#222222",
+                color=PALETTE["charcoal"],
             )
 
     tick_labels = []
     for t in ordered_targets:
         imp = float(summary[t]["improvement_pct_42"])
-        badge = f"[-%{imp:.1f}]" if imp > 0.05 else "[Taban #0]"
+        badge = f"[-{imp:.1f}%]" if imp > 0.05 else "[Base #0]"
         tick_labels.append(f"{SHORT_LABELS[t]}\n{badge}")
 
     ax.set_xticks(x)
     ax.set_xticklabels(tick_labels, fontsize=8.8, fontweight="bold")
-    ax.set_ylabel("Toplam Maliyet Puanı (Düşük = Daha İyi)", fontweight="bold")
+    ax.set_ylabel("Composite Cost Score (Lower = Better)", fontweight="bold")
     ax.set_ylim(0.0, max(base42) * 1.40)
-    ax.set_title("1. Genel Performans Özeti (Başlangıç vs. Optuna En İyi vs. Test)", fontsize=11.0, fontweight="bold")
-    ax.legend(loc="upper left", ncol=2, fontsize=8.0, frameon=True, facecolor="white", framealpha=0.94)
-    ax.grid(True, axis="y")
+    ax.set_title("1. Overall Cost Summary (Baseline vs. Optuna Best vs. Cross-Validation)", fontsize=11.0, fontweight="bold")
+    ax.legend(loc="upper left", ncol=2, fontsize=8.0)
+    style_axes(ax, grid_axis="y")
 
     # ------------------------------------------------------------------
-    # Panel (0, 1): Optuna Yakinma Egrileri (Best-so-far)
+    # Panel (0, 1): Optuna Convergence Curves (Best-so-far)
     # ------------------------------------------------------------------
     ax = axes[0, 1]
     max_trial = 0
@@ -225,28 +227,28 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
             linewidths=0.9,
         )
 
-    ax.axvline(10, color="#555555", ls="--", lw=1.2, alpha=0.85)
+    ax.axvline(10, color=PALETTE["slate"], ls="--", lw=1.2, alpha=0.85)
     ax.text(
         9.7,
         1.56,
-        "TPE Model Arama Başlangıcı\n(Trial 10 sonrası)",
+        "TPE Surrogate Start\n(After Trial 10)",
         fontsize=8.1,
-        color="#333333",
+        color=PALETTE["charcoal"],
         ha="right",
         va="center",
-        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#F8F9F9", "edgecolor": "#CCCCCC"},
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#F8FAFC", "edgecolor": "#CBD5E1"},
     )
     ax.set_xlim(-0.4, max_trial + 0.6)
     ax.set_ylim(0.95, 3.72)
     ax.set_xticks(range(0, max_trial + 1, 2))
-    ax.set_xlabel("Optuna Deneme Numarası (Trial #)", fontweight="bold")
-    ax.set_ylabel("O Ana Kadarki En İyi Maliyet", fontweight="bold")
-    ax.set_title("2. Optuna TPE Öğrenme ve Yakınsama Eğrileri (Tohum 42)", fontsize=11.0, fontweight="bold")
-    ax.legend(loc="upper right", fontsize=8.2, frameon=True, facecolor="white", framealpha=0.92)
-    ax.grid(True)
+    ax.set_xlabel("Optuna Trial Number (#)", fontweight="bold")
+    ax.set_ylabel("Best-So-Far Composite Cost", fontweight="bold")
+    ax.set_title("2. Optuna TPE Learning and Convergence Curves (Seed 42)", fontsize=11.0, fontweight="bold")
+    ax.legend(loc="upper right", fontsize=8.2)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (1, 0): Senaryo Bazli Maliyet Isi Haritasi (Tohum 73 + Homing)
+    # Panel (1, 0): Per-Scenario Cost Heatmap (Seed 73 + Homing)
     # ------------------------------------------------------------------
     ax = axes[1, 0]
     scen_keys = [k for k, _ in SCENARIO_ORDER]
@@ -259,18 +261,19 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
 
     im = ax.imshow(cost_mat, cmap="YlOrRd", aspect="auto", vmin=0.0, vmax=3.1)
     cbar = fig.colorbar(im, ax=ax, fraction=0.045, pad=0.03)
-    cbar.set_label("Senaryo Maliyeti (Düşük = Daha İyi)", fontsize=8.5, fontweight="bold")
+    cbar.set_label("Scenario Cost (Lower = Better)", fontsize=8.5, fontweight="bold")
 
     ax.set_xticks(np.arange(len(scen_titles)))
     ax.set_xticklabels(scen_titles, fontsize=8.6, fontweight="bold")
     ax.set_yticks(np.arange(len(ordered_targets)))
     ax.set_yticklabels([FLAT_LABELS[t] for t in ordered_targets], fontsize=8.8, fontweight="bold")
-    ax.set_title("3. Hangi Senaryoda Ne Kadar Zorlandı? (Tohum 73 + IR Yanaşma)", fontsize=11.0, fontweight="bold")
+    ax.set_title("3. Scenario-Wise Cost Breakdown (Unseen Seed 73 + IR Homing)", fontsize=11.0, fontweight="bold")
+    style_axes(ax, keep_box=True, grid=False)
 
     for r_i in range(cost_mat.shape[0]):
         for c_j in range(cost_mat.shape[1]):
             val = cost_mat[r_i, c_j]
-            txt_color = "white" if val > 1.9 else "#111111"
+            txt_color = "white" if val > 1.9 else "#0F172A"
             ax.text(
                 c_j,
                 r_i,
@@ -283,7 +286,7 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
             )
 
     # ------------------------------------------------------------------
-    # Panel (1, 1): Fiziksel Guvenlik — Tepe Egim Acisi (Tohum 73)
+    # Panel (1, 1): Physical Safety — Peak Pitch Angle (Seed 73)
     # ------------------------------------------------------------------
     ax = axes[1, 1]
     sx = np.arange(len(scen_keys))
@@ -302,37 +305,37 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
             width=bar_w,
             color=color,
             alpha=0.88,
-            edgecolor="#222222",
+            edgecolor="#1E293B",
             linewidth=0.5,
             label=FLAT_LABELS[t],
         )
 
     ax.set_xticks(sx)
     ax.set_xticklabels(scen_titles, fontsize=8.6, fontweight="bold")
-    ax.set_ylabel("Tepe Gövde Eğim Açısı (Derece)", fontweight="bold")
-    ax.set_ylim(0.0, max(4.65, max_peak * 1.45))
-    ax.set_title("4. Denge Güvenliği: Senaryo Bazlı En Büyük Eğim Açısı (Tohum 73)", fontsize=11.0, fontweight="bold")
+    ax.set_ylabel("Peak Body Pitch Angle (deg)", fontweight="bold")
+    ax.set_ylim(0.0, max(4.65, max_peak * 1.48))
+    ax.set_title("4. Balance Safety Margin: Peak Pitch Angle per Scenario (Seed 73)", fontsize=11.0, fontweight="bold")
     ax.text(
         0.02,
         0.95,
-        "Devrilme Eşiği: 15.0°\nTamamı < 3.3° (Güvenli Bölge)",
+        "Opt. Fall Bound: 15.0°\nAll Cases < 3.3° (Safe Margin)",
         transform=ax.transAxes,
         ha="left",
         va="top",
         fontsize=8.1,
         fontweight="bold",
-        color="#145A32",
-        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#EAFAF1", "edgecolor": "#27AE60"},
+        color="#0F5132",
+        bbox={"boxstyle": "round,pad=0.3", "facecolor": "#ECFDF5", "edgecolor": PALETTE["teal"]},
     )
-    ax.legend(loc="upper right", fontsize=7.8, ncol=2, frameon=True, facecolor="white", framealpha=0.94)
-    ax.grid(True, axis="y")
+    ax.legend(loc="upper right", fontsize=7.8, ncol=2)
+    style_axes(ax, grid_axis="y")
 
     # ------------------------------------------------------------------
-    # Panel (2, 0): PID Optuna Donusumu (Trial #0 -> Trial #15 Durulma Hizi)
+    # Panel (2, 0): PID Optuna Improvement (Trial #0 -> Trial #15 Tail Speed)
     # ------------------------------------------------------------------
     ax = axes[2, 0]
     pid_scens = ("push", "driving", "imu_offset", "low_batt")
-    pid_labels = ("İtme (+/-1.5 N)", "Sürüş (W/S)", "IMU Ofseti (+1°)", "Düşük Pil (10.5V)")
+    pid_labels = ("Push (±1.5 N)", "Drive (W/S)", "IMU Offset (+1°)", "Low Batt (10.5 V)")
     px = np.arange(len(pid_scens))
     pw = 0.34
 
@@ -346,11 +349,11 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
     ]
 
     pb1 = ax.bar(
-        px - pw / 2.0, pid_before, pw, color="#95A5A6", edgecolor="#555555", lw=0.7,
-        label="Önceki PID (Trial #0)"
+        px - pw / 2.0, pid_before, pw, color="#94A3B8", edgecolor="#475569", lw=0.7,
+        label="Baseline PID (Trial #0)"
     )
     pb2 = ax.bar(
-        px + pw / 2.0, pid_after, pw, color=COLOR_PRIMARY, edgecolor="#1F3A60", lw=0.7,
+        px + pw / 2.0, pid_after, pw, color=PALETTE["navy"], edgecolor="#0F172A", lw=0.7,
         label="Optuna PID (Trial #15)"
     )
 
@@ -358,50 +361,50 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
         h = bar.get_height()
         ax.text(
             bar.get_x() + bar.get_width() / 2.0, h + 0.25, f"{h:.1f}",
-            ha="center", va="bottom", fontsize=8.4, fontweight="bold", color="#444444"
+            ha="center", va="bottom", fontsize=8.4, fontweight="bold", color=PALETTE["slate"]
         )
-    for bar, before_v in zip(pb2, pid_before):
+    for bar, before_v in zip(pb2, pid_before, strict=True):
         h = bar.get_height()
         drop_pct = (before_v - h) / before_v * 100.0
         ax.text(
-            bar.get_x() + bar.get_width() / 2.0, h + 0.25, f"{h:.1f}\n(-%{drop_pct:.0f})",
-            ha="center", va="bottom", fontsize=8.0, fontweight="bold", color=COLOR_PRIMARY
+            bar.get_x() + bar.get_width() / 2.0, h + 0.25, f"{h:.1f}\n(-{drop_pct:.0f}%)",
+            ha="center", va="bottom", fontsize=8.0, fontweight="bold", color=PALETTE["navy"]
         )
 
     ax.set_xticks(px)
     ax.set_xticklabels(pid_labels, fontsize=8.8, fontweight="bold")
-    ax.set_ylabel("Son 3 Saniye Duruş Titreşim Hızı (mm/s)", fontweight="bold")
-    ax.set_ylim(0.0, max(pid_before) * 1.28)
-    ax.set_title("5. PID Kazancındaki İyileşme: Duruş Salınımı Yüzde 76-84 Azaldı", fontsize=11.0, fontweight="bold")
-    ax.legend(loc="upper left", fontsize=8.4, frameon=True, facecolor="white", framealpha=0.92)
+    ax.set_ylabel("Final 3 s Hold-Jitter RMS Speed (mm/s)", fontweight="bold")
+    ax.set_ylim(0.0, max(pid_before) * 1.32)
+    ax.set_title("5. PID Retuning Gain: Hold Oscillation Reduced by 76–84%", fontsize=11.0, fontweight="bold")
+    ax.legend(loc="upper left", fontsize=8.4)
     ax.text(
         0.98,
         0.95,
-        "Optuna #15 Kazanç Değişimi:\n"
-        "KD_VOLT: 1.03 -> 1.71 (+sönüm)\n"
-        "KV_VEL:  0.29 -> 0.38 (+fren)\n"
-        "KI_TRIM: 0.120 -> 0.007 (-salınım)",
+        "Optuna #15 Gain Shift:\n"
+        "KD_VOLT: 1.03 -> 1.71 (+damping)\n"
+        "KV_VEL:  0.29 -> 0.38 (+braking)\n"
+        "KI_TRIM: 0.120 -> 0.007 (-jitter)",
         transform=ax.transAxes,
         ha="right",
         va="top",
         fontsize=8.0,
-        bbox={"boxstyle": "round,pad=0.35", "facecolor": "#EBF5FB", "edgecolor": "#2980B9"},
+        bbox={"boxstyle": "round,pad=0.35", "facecolor": "#EFF6FF", "edgecolor": PALETTE["navy"]},
     )
-    ax.grid(True, axis="y")
+    style_axes(ax, grid_axis="y")
 
     # ------------------------------------------------------------------
-    # Panel (2, 1): Ozet Karar Tablosu ve Teknik Yorum
+    # Panel (2, 1): Summary Ranking Table & Selection Guide
     # ------------------------------------------------------------------
     ax = axes[2, 1]
     ax.axis("off")
-    ax.set_title("6. Özet Sıralama ve Pratik Seçim Rehberi", fontsize=11.0, fontweight="bold")
+    ax.set_title("6. Ranking Summary and Practical Controller Selection Guide", fontsize=11.0, fontweight="bold")
 
     takeaways = {
-        "lqi": "Genel lider; sakin & kesin denge",
-        "pid": "%35.5 iyileşti; LQI'ya çok yakın",
-        "pid_dob": "DOB'lu PID; ofsette güçlü",
-        "lqi_dob": "Ortak LQI+DOB; tabandan %40 iyi",
-        "dob": "Yalnız DOB ayarı; pilde ağır",
+        "lqi": "Overall leader; calm & crisp hold",
+        "pid": "-35.5% cost; closely matches LQI",
+        "pid_dob": "PID with DOB; strong on steady offset",
+        "lqi_dob": "Joint LQI+DOB; -40% vs. DOB base",
+        "dob": "DOB-only tune; heavier phase lag",
     }
 
     rows_data = []
@@ -423,52 +426,45 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
         )
 
     col_labels = [
-        "Sıra",
-        "Konfigürasyon",
-        "Tohum 42\nEn İyi",
-        "Tohum 73\n+ Homing",
-        "Max\nEğim",
-        "Ort.\nAkım",
-        "Ne İşe Yarar?",
+        "Rank",
+        "Configuration",
+        "Seed 42\nBest",
+        "Seed 73\n+ Homing",
+        "Peak\nPitch",
+        "Mean\nCurrent",
+        "Key Engineering Takeaway",
     ]
     tbl = ax.table(
         cellText=rows_data,
         colLabels=col_labels,
         cellLoc="center",
         loc="upper center",
-        bbox=[0.0, 0.36, 1.0, 0.62],
+        bbox=[0.0, 0.38, 1.0, 0.60],
     )
-    tbl.auto_set_font_size(False)
-    tbl.set_fontsize(7.5)
-    col_widths = [0.06, 0.20, 0.11, 0.11, 0.08, 0.09, 0.35]
+    style_table(tbl, header_bg=PALETTE["navy"], font_size=7.6)
+    col_widths = [0.07, 0.19, 0.10, 0.11, 0.08, 0.09, 0.36]
     for (r_idx, c_idx), cell in tbl.get_celld().items():
         cell.set_width(col_widths[c_idx])
-        cell.set_edgecolor("#CCCCCC")
-        if r_idx == 0:
-            cell.set_facecolor("#2C3E50")
-            cell.set_text_props(color="white", fontweight="bold")
-        elif r_idx == 1:
-            cell.set_facecolor("#EAFAF1")
+        if r_idx == 1:
+            cell.set_facecolor("#ECFDF5")
         elif r_idx == 2:
-            cell.set_facecolor("#EBF5FB")
-        else:
-            cell.set_facecolor("#FAFAFA" if r_idx % 2 else "white")
+            cell.set_facecolor("#EFF6FF")
 
     ax.text(
         0.01,
-        0.29,
-        "Nasıl Okunmalı?\n"
-        "• Genel Kullanım İçin En İyisi: LQI (DOB Kapalı) — en düşük hata (1.05) ve en küçük tepe eğim.\n"
-        "• Klasik PID Kullanılacaksa: Optuna #15 ayarı eski PID'ye göre duruş titremesini 4-6x azaltır.\n"
-        "• DOB Ne Zaman Açılmalı? Sabit ek yük/eğim bozucusu varken; normal sürüşte DOB faz gecikmesi\n"
-        "  eklediği için Optuna ile ayarlı halinde bile maliyeti DOB-kapalı moddan yukarıda kalmaktadır.",
+        0.31,
+        "Interpretation Guide:\n"
+        "• Best Overall Controller: LQI (DOB Off) — lowest unseen cost (1.05) and smallest peak pitch (1.88°).\n"
+        "• Classical Cascade PID: Optuna #15 cuts stationary velocity jitter 4–6× over baseline Trial #0.\n"
+        "• When to Enable DOB ([O]): Useful under sustained payload or slope bias; during nominal cruising,\n"
+        "  Q-filter phase lag raises cost above DOB-off modes, hence DOB defaults to OFF.",
         transform=ax.transAxes,
         ha="left",
         va="top",
-        fontsize=8.6,
-        color="#222222",
+        fontsize=8.5,
+        color=PALETTE["charcoal"],
         linespacing=1.42,
-        bbox={"boxstyle": "round,pad=0.45", "facecolor": "#F8F9F9", "edgecolor": "#BDC3C7"},
+        bbox={"boxstyle": "round,pad=0.45", "facecolor": "#F8FAFC", "edgecolor": "#CBD5E1"},
     )
 
     safe_savefig(fig, out_path, dpi=300)
@@ -477,19 +473,19 @@ def build_optuna_dashboard(sweep_dir: Path, out_path: Path) -> Path:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Optuna kontrolcu optimizasyon taramasi icin 300 DPI Turkce ozet grafigi uretir."
+        description="Generate 300 DPI thesis-grade Optuna controller sweep summary dashboard."
     )
     parser.add_argument(
         "--sweep-dir",
         type=Path,
         default=None,
-        help="comparison_summary.json iceren Optuna tarama klasoru (varsayilan: en guncel sweep_*).",
+        help="Optuna sweep folder containing comparison_summary.json (default: latest sweep_*).",
     )
     parser.add_argument(
         "--out",
         type=Path,
         default=FIG_DIR / "optuna_controller_sweep.png",
-        help="Cikti PNG dosya yolu.",
+        help="Output PNG path.",
     )
     return parser.parse_args(argv)
 

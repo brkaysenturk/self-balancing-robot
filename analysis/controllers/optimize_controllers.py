@@ -571,7 +571,7 @@ class UnifiedWebotsEvaluator:
                 ignore=shutil.ignore_patterns("__pycache__", "*.wbproj", ".*.jpg", ".*.png"),
             )
 
-        self.world = self.project / "webots" / "worlds" / "webots_self_balancing_robot.wbt"
+        self.world = self.project / "webots" / "worlds" / "self_balancing_robot.wbt"
         if not self.world.is_file():
             raise FileNotFoundError(f"Active Webots world missing: {self.world}")
         world_text = self.world.read_text(encoding="utf-8")

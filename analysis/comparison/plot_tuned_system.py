@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODUL: WEBOTS DIJITAL IKIZ VE SISTEM DINAMIGI GRAFIK MOTORU (PLOT TUNED SYSTEM)
+MODULE: WEBOTS DIGITAL TWIN & SYSTEM DYNAMICS PLOTTER (PLOT TUNED SYSTEM)
 ================================================================================
-Bu betik; Webots R2025a fizik motorunu dogrudan baslatarak (veya mevcut dogrulama
-izlerini kullanarak) iki tekerlekli denge robotunun tum sartname modullerini
-(Modul A: 30s Statik Denge ve Durtme Toparlanmasi, Modul B: 0.8-1.2 m Surus ve
-3s Durus, Diferansiyel PI Donus, Modul E: Ilac Kutusu Emniyeti ve JGB37/MPU-6050
-Alt Sistem Karakteristikleri) 300 DPI akademik makale kalitesinde gorsellestirir.
-
-URETILEN GRAFIKLER (analysis/figures/python/):
+Executes the Webots R2025a physics simulator across all specification modules
+and generates publication-grade 300 DPI thesis figures in English:
 - python_fig1_static_balance_and_push_recovery.png
 - python_fig2_driving_and_position_hold.png
 - python_fig3_differential_turning_and_slip.png
@@ -38,45 +33,36 @@ for p in (str(PROJECT_ROOT), str(PID_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from self_balancing_robot import CONFIG, DCMotorModel, IRHomingController, PIDController
-import simulation_runner as simulation
-from simulation_runner import KEYS
+from analysis.thesis_style import (  # noqa: E402
+    PALETTE,
+    apply_thesis_style,
+    safe_savefig as _thesis_safe_savefig,
+    style_axes,
+)
+from self_balancing_robot import CONFIG, DCMotorModel, IRHomingController, PIDController  # noqa: E402
+import simulation_runner as simulation  # noqa: E402
+from simulation_runner import KEYS  # noqa: E402
 
 FIG_DIR = PROJECT_ROOT / "analysis" / "figures" / "python"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
-# Akademik grafik stil ayarlari (300 DPI, yuksek kontrast)
-plt.rcParams["font.sans-serif"] = "DejaVu Sans"
-plt.rcParams["axes.edgecolor"] = "#333333"
-plt.rcParams["axes.linewidth"] = 1.0
-plt.rcParams["grid.color"] = "#E0E0E0"
-plt.rcParams["grid.linestyle"] = "--"
-plt.rcParams["grid.alpha"] = 0.75
+apply_thesis_style()
 
-COLOR_PRIMARY = "#0055A5"    # Guclu Mavi (Gercek Fizik / Konum)
-COLOR_SECONDARY = "#27AE60"  # Yesil (Filtre Kestirimi / Sag Tekerlek)
-COLOR_ACCENT = "#D9534F"     # Kirmizi (Limit / Durtme / Hedef)
-COLOR_ACTUATOR = "#E67E22"   # Turuncu (Motor Gerilimi / Tork)
-COLOR_PURPLE = "#8E44AD"     # Mor (Acisal Hiz / Kayma)
-COLOR_REF = "#222222"        # Koyu Gri / Siyah (Referans)
+COLOR_PRIMARY = PALETTE["navy"]        # Actual physics / position
+COLOR_SECONDARY = PALETTE["teal"]      # Kalman estimate / right wheel
+COLOR_ACCENT = PALETTE["crimson"]      # Safety limits / disturbance / target
+COLOR_ACTUATOR = PALETTE["amber"]      # Motor voltage / torque
+COLOR_PURPLE = PALETTE["purple"]       # Angular velocity / wheel slip
+COLOR_REF = PALETTE["charcoal"]        # Reference line
 
 
 def safe_savefig(fig: plt.Figure, path: Path, dpi: int = 300) -> None:
-    """Grafikleri cakisik dosya kilitlerine takilmadan guvenle kaydeder."""
-    try:
-        fig.savefig(str(path), dpi=dpi, bbox_inches="tight", facecolor="white")
-    except Exception:
-        tmp = path.with_name(path.stem + "_tmp" + path.suffix)
-        fig.savefig(str(tmp), dpi=dpi, bbox_inches="tight", facecolor="white")
-        try:
-            os.replace(str(tmp), str(path))
-        except Exception:
-            pass
-    plt.close(fig)
+    """Atomically save figure at publication DPI without file-lock failures."""
+    _thesis_safe_savefig(fig, path, dpi=dpi)
 
 
 def load_csv_columns(path: Path) -> dict[str, np.ndarray]:
-    """CSV dosyasini sutun bazli NumPy dizilerine yukler."""
+    """Load a CSV trace file into column-wise NumPy arrays."""
     with path.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     return {k: np.array([float(r[k]) for r in rows]) for k in rows[0]}
@@ -84,8 +70,8 @@ def load_csv_columns(path: Path) -> dict[str, np.ndarray]:
 
 def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
     """
-    Webots uzerinde 3 temel dogrulama senaryosunu (push, driving, turns) kosturur
-    ve hem evaluation.csv hem telemetry.csv izlerini dondurur.
+    Run the baseline, homing, and domain-randomization verification scenarios
+    in Webots R2025a and return both evaluation.csv and telemetry.csv traces.
     """
     webots_exe = simulation.get_webots_executable()
     controller = PIDController()
@@ -102,7 +88,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
         runner = simulation.Runner(out, webots_exe, 1295)
         cost, metrics = runner.evaluate(params, "nominal", [42], scenarios=scenarios)
         if cost >= 1e6:
-            raise RuntimeError(f"Webots senaryo kosusu basarisiz: {metrics}")
+            raise RuntimeError(f"Webots scenario run failed: {metrics}")
 
         traces: dict[str, dict[str, dict[str, np.ndarray]]] = {}
         for name in scenarios:
@@ -128,12 +114,15 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
                 PID_EVALUATION_PATH=str(run_dir / "evaluation.csv"),
                 WEBOTS_TEST_STEPS=str(steps),
             )
-            env.pop("TEST_INIT_POSE", None)
-            env.pop("TEST_DRIVE_COMMANDS", None)
-            env.pop("TEST_PUSH_COMMANDS", None)
-            env.pop("DOMAIN_V_BATTERY", None)
-            env.pop("DOMAIN_MASS_SCALE", None)
-            env.pop("DOMAIN_PITCH_OFFSET_DEG", None)
+            for key in (
+                "TEST_INIT_POSE",
+                "TEST_DRIVE_COMMANDS",
+                "TEST_PUSH_COMMANDS",
+                "DOMAIN_V_BATTERY",
+                "DOMAIN_MASS_SCALE",
+                "DOMAIN_PITCH_OFFSET_DEG",
+            ):
+                env.pop(key, None)
             env.update(extra_env)
             subprocess.run(
                 [
@@ -159,7 +148,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
                 "telem": load_csv_columns(run_dir / "telemetry.csv"),
             }
 
-        # 4. Senaryo: 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma (3 Farklı Konum)
+        # Scenario 4: Autonomous 38 kHz Dual-Beam IR Homing (3 Start Poses)
         traces["homing"] = _run_custom_webots(
             "seed_42_homing",
             1296,
@@ -179,7 +168,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
             {"TEST_INIT_POSE": "-0.12,1.15,1.40", "TEST_DRIVE_COMMANDS": "100:H"},
         )
 
-        # 5. Senaryo: Gürbüzlük / Domain Randomization (Düşük Pil, +10% Kütle, +1° IMU Ofset)
+        # Scenario 5: Robustness / Domain Randomization (Low Battery, +10% Mass, +1.0° IMU Offset)
         traces["rob_low_batt"] = _run_custom_webots(
             "seed_42_rob_low_batt",
             1299,
@@ -202,77 +191,78 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
 
 
 def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Fig 1: 30s Statik Denge ve +/-1.5 N Dis Durtme Toparlanma Analizi (Modul A & E)."""
+    """Fig 1: 30 s Static Balance and ±1.5 N Push Recovery Response (Module A & E)."""
     ev = data["eval"]
     tm = data["telem"]
     t = ev["time"]
 
-    fig, axes = plt.subplots(4, 1, figsize=(11, 10), sharex=True)
+    fig, axes = plt.subplots(4, 1, figsize=(11.2, 10.2), sharex=True)
     fig.suptitle(
-        "Modül A & E: 30 Saniye Statik Denge ve +/-1.5 N Dürtme Toparlanma Yanıtı (Webots R2025a)",
+        "Module A & E: 30 s Static Balance and ±1.5 N Push Recovery Response (Webots R2025a)",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel 1: Gövde Eğim Açısı (Gerçek vs Tamamlayıcı Filtre)
+    # Panel 1: Body Pitch Angle (Ground Truth vs 2-State Kalman Estimate)
     ax = axes[0]
-    ax.plot(t, ev["pitch"], color=COLOR_PRIMARY, lw=1.5, label="Gerçek Eğim Açısı (pitch_deg)")
+    ax.plot(t, ev["pitch"], color=COLOR_PRIMARY, lw=1.6, label="Ground-Truth Pitch (pitch_deg)")
     ax.plot(
         tm["time_s"],
         tm["pitch_est_deg"],
         color=COLOR_SECONDARY,
-        lw=1.1,
+        lw=1.2,
         ls="--",
-        label="Tamamlayıcı Filtre Kestirimi (%98 Gyro + %2 Accel)",
+        label="2-State Kalman Estimate ([pitch, gyro_bias])",
     )
-    ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2, label="+1.5 N Dürtme (t = 5.0 s, 80 ms)")
-    ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2, label="-1.5 N Dürtme (t = 17.0 s, 80 ms)")
-    ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
+    ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2, label="+1.5 N Impulse (t = 5.0 s, 80 ms)")
+    ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2, label="-1.5 N Impulse (t = 17.0 s, 80 ms)")
+    ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
     ax.set_title(
-        f"Gövde Eğim Açısı | Tepe Sapma: {np.max(np.abs(ev['pitch'])):.2f} derece "
-        f"(Optimizasyon Sınırı: +/-15 derece, E-Stop: +/-{CONFIG.mechanics.fall_limit_deg:.0f} derece)",
-        fontsize=10,
+        f"Body Pitch Angle | Peak Deviation: {np.max(np.abs(ev['pitch'])):.2f}° "
+        f"(Opt. Bound: ±15.0°, E-Stop: ±{CONFIG.mechanics.fall_limit_deg:.0f}°)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5, ncol=2)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4, ncol=2)
+    style_axes(ax)
 
-    # Panel 2: Açısal Hız (Gyro X)
+    # Panel 2: Pitch Angular Velocity (Gyro X)
     ax = axes[1]
-    ax.plot(t, np.degrees(ev["rate"]), color=COLOR_PURPLE, lw=1.3, label="Gövde Açısal Hızı (derece/s)")
+    ax.plot(t, np.degrees(ev["rate"]), color=COLOR_PURPLE, lw=1.4, label="Body Pitch Rate (deg/s)")
     ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2)
     ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2)
-    ax.set_ylabel("Açısal Hız (derece/s)", fontweight="bold")
-    ax.set_title("MPU-6050 Jiroskop Eğim Açısal Hız Yanıtı ve Sönümleme", fontsize=10)
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.set_ylabel("Pitch Rate (deg/s)", fontweight="bold")
+    ax.set_title("MPU-6050 Gyroscope Pitch-Rate Response and Damping", fontsize=10.2)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 3: Doğrusal Hız ve Konum Tutma
+    # Panel 3: Linear Velocity and Position Hold
     ax = axes[2]
-    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.4, label="Doğrusal Hız (m/s)")
-    ax.axhline(0.0, color=COLOR_REF, ls="--", lw=0.9, label="Referans Hız (0.0 m/s)")
+    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.5, label="Linear Velocity (m/s)")
+    ax.axhline(0.0, color=COLOR_REF, ls="--", lw=0.9, label="Zero Reference (0.0 m/s)")
     ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2)
     ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2)
-    ax.set_ylabel("Çizgisel Hız (m/s)", fontweight="bold")
+    ax.set_ylabel("Linear Velocity (m/s)", fontweight="bold")
     tail_rms = float(np.sqrt(np.mean(ev["velocity"][t >= 27.0] ** 2)))
-    ax.set_title(f"Dürtme Sonrası Hız Sönümleme | Son 3s RMS Hız: {tail_rms:.4f} m/s (< 0.02 m/s)", fontsize=10)
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.set_title(f"Post-Impulse Velocity Settling | Final 3 s RMS Speed: {tail_rms:.4f} m/s (< 0.02 m/s)", fontsize=10.2)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 4: TB6612 Motor Gerilimi ve Tekerlek Torku
+    # Panel 4: TB6612 Motor Voltage Command
     ax = axes[3]
-    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.3, label="TB6612 Motor Gerilimi (V)")
+    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.4, label="TB6612 Motor Voltage (V)")
     v_lim = min(13.5, max(2.5, float(np.max(np.abs(ev["left_volts"]))) * 1.35))
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.8)
-    ax.set_ylabel("Motor Gerilimi (V)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.set_ylabel("Motor Voltage (V)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     ax.set_title(
-        f"Kaskad PD Gerilim Komutu (+/-{CONFIG.motor.v_battery:.0f}V Doyum Tavanı, KP_VOLT={CONFIG.control.kp_volt:.2f}) | İlaç Kutusu Düşme: {int(np.max(ev['box_dropped']))}",
-        fontsize=10,
+        f"Cascade PD Voltage Command (±{CONFIG.motor.v_battery:.0f} V Rail, KP_VOLT={CONFIG.control.kp_volt:.2f}) | "
+        f"Medicine Box Drops: {int(np.max(ev['box_dropped']))}",
+        fontsize=10.2,
     )
     ax.set_ylim(-v_lim, v_lim)
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig1_static_balance_and_push_recovery.png"
@@ -281,7 +271,7 @@ def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) ->
 
 
 def plot_fig2_driving_and_hold(data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Fig 2: Modül B & E İleri Sürüş (0.8-1.2 m), 3s Konum Tutma ve Geri Sürüş."""
+    """Fig 2: Module B & E Forward Drive (0.8–1.2 m), 3 s Hold, and Reverse Drive."""
     ev = data["eval"]
     t = ev["time"]
     pos_rel = ev["position"] - ev["position"][0]
@@ -290,67 +280,67 @@ def plot_fig2_driving_and_hold(data: dict[str, dict[str, np.ndarray]]) -> Path:
     hold_dist = float(np.mean(pos_rel[stop_mask]))
     hold_vel_mean = float(np.mean(np.abs(ev["velocity"][stop_mask])))
 
-    fig, axes = plt.subplots(4, 1, figsize=(11, 10), sharex=True)
+    fig, axes = plt.subplots(4, 1, figsize=(11.2, 10.2), sharex=True)
     fig.suptitle(
-        "Modül B & E: Kablosuz Yönlendirme (0.8–1.2 m İleri Sürüş, Frenleme/Duruş ve Geri Sürüş)",
+        "Module B & E: Wireless Teleoperation (0.8–1.2 m Forward Drive, 3 s Hold, and Reverse Drive)",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel 1: Katedilen Mesafe
+    # Panel 1: Travel Distance
     ax = axes[0]
-    ax.plot(t, pos_rel, color=COLOR_PRIMARY, lw=1.8, label="Robot Y Ekseni Konumu (m)")
-    ax.axhspan(0.80, 1.20, color=COLOR_SECONDARY, alpha=0.15, label="Şartname Hedef Bölgesi (0.80 m – 1.20 m)")
-    ax.axvspan(13.0, 16.0, color=COLOR_ACTUATOR, alpha=0.15, label="3 Saniye Hareketsiz Duruş Penceresi (13–16 s)")
-    ax.set_ylabel("Mesafe (m)", fontweight="bold")
+    ax.plot(t, pos_rel, color=COLOR_PRIMARY, lw=1.8, label="Robot Y-Axis Displacement (m)")
+    ax.axhspan(0.80, 1.20, color=COLOR_SECONDARY, alpha=0.14, label="Specification Target Band (0.80–1.20 m)")
+    ax.axvspan(13.0, 16.0, color=COLOR_ACTUATOR, alpha=0.14, label="3 s Stationary Hold Window (13–16 s)")
+    ax.set_ylabel("Distance (m)", fontweight="bold")
     ax.set_title(
-        f"Katedilen Fiziksel Mesafe | Duruş Penceresi Ortalaması: {hold_dist:.3f} m (Şartname: 0.80–1.20 m)",
-        fontsize=10,
+        f"Physical Displacement | Mean Hold-Window Distance: {hold_dist:.3f} m (Spec: 0.80–1.20 m)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 2: Doğrusal Hız Takibi
+    # Panel 2: Linear Velocity Tracking
     ax = axes[1]
     cmd_step = ev["cmd_target"] if "cmd_target" in ev else ev["target"]
-    ax.plot(t, cmd_step, color=COLOR_REF, ls="--", lw=1.3, label="Eldiven Hız Komutu (desired_v)")
+    ax.plot(t, cmd_step, color=COLOR_REF, ls="--", lw=1.3, label="Teleop Velocity Command (desired_v)")
     if "cmd_target" in ev:
-        ax.plot(t, ev["target"], color=COLOR_ACTUATOR, ls=":", lw=1.4, label="Rampa Referans Hızı (target_velocity)")
-    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.5, label="Gerçek Gövde Çizgisel Hızı (m/s)")
-    ax.axvspan(13.0, 16.0, color=COLOR_ACTUATOR, alpha=0.15)
-    ax.set_ylabel("Hız (m/s)", fontweight="bold")
+        ax.plot(t, ev["target"], color=COLOR_ACTUATOR, ls=":", lw=1.5, label="Ramped Reference Velocity (target_v)")
+    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.6, label="Actual Body Linear Velocity (m/s)")
+    ax.axvspan(13.0, 16.0, color=COLOR_ACTUATOR, alpha=0.14)
+    ax.set_ylabel("Velocity (m/s)", fontweight="bold")
     ax.set_title(
-        f"Doğrusal Hız Takibi ve Frenleme | Duruş Ortalama Hızı: {hold_vel_mean:.4f} m/s (< 0.02 m/s)",
-        fontsize=10,
+        f"Linear Velocity Tracking and Braking | Mean Hold Speed: {hold_vel_mean:.4f} m/s (< 0.02 m/s)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 3: Sürüş Esnasında Gövde Eğim Açısı
+    # Panel 3: Pitch Angle During Drive
     ax = axes[2]
-    ax.plot(t, ev["pitch"], color=COLOR_PURPLE, lw=1.4, label="Gövde Eğim Açısı (derece)")
+    ax.plot(t, ev["pitch"], color=COLOR_PURPLE, lw=1.5, label="Body Pitch Angle (deg)")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
+    ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
     ax.set_title(
-        f"Dış Döngü Hız-Eğim Kaskad Yanıtı (KP_VEL_DRIVE={CONFIG.control.kp_vel_drive:.4f}, KP_POS={CONFIG.control.kp_pos:.4f})",
-        fontsize=10,
+        f"Outer-Loop Velocity-to-Pitch Cascade Response (KP_VEL_DRIVE={CONFIG.control.kp_vel_drive:.4f}, KP_POS={CONFIG.control.kp_pos:.4f})",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 4: Motor Gerilimi ve Tekerlek Kayması
+    # Panel 4: Motor Voltages & Wheel Slip
     ax = axes[3]
-    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.2, label="Sol Motor Gerilimi (V)")
-    ax.plot(t, ev["right_volts"], color=COLOR_SECONDARY, lw=1.2, ls="--", label="Sağ Motor Gerilimi (V)")
-    ax.set_ylabel("Gerilim (V)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.3, label="Left Motor Voltage (V)")
+    ax.plot(t, ev["right_volts"], color=COLOR_SECONDARY, lw=1.3, ls="--", label="Right Motor Voltage (V)")
+    ax.set_ylabel("Voltage (V)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     ax.set_title(
-        f"Tekerlek Gerilim Komutları ve Ters EMK İleri Beslemesi (%85) | Azami Kayma Hızı: {np.max(ev['slip_speed']):.4f} m/s",
-        fontsize=10,
+        f"Wheel Voltage Commands with 85% Back-EMF Feedforward | Peak Wheel Slip: {np.max(ev['slip_speed']):.4f} m/s",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig2_driving_and_position_hold.png"
@@ -359,73 +349,74 @@ def plot_fig2_driving_and_hold(data: dict[str, dict[str, np.ndarray]]) -> Path:
 
 
 def plot_fig3_turning_and_slip(data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Fig 3: Denge Öncelikli Diferansiyel PI Dönüş Kontrolü ve Kayma Analizi (Modül B)."""
+    """Fig 3: Balance-Priority Differential PI Turning Control and Wheel Slip (Module B)."""
     ev = data["eval"]
     t = ev["time"]
 
-    fig, axes = plt.subplots(4, 1, figsize=(11, 10), sharex=True)
+    fig, axes = plt.subplots(4, 1, figsize=(11.2, 10.2), sharex=True)
     fig.suptitle(
-        "Modül B: Enkoder Geri Beslemeli Diferansiyel PI Dönüş Kontrolü ve Tekerlek Kayma Analizi",
+        "Module B: Encoder-Feedback Differential PI Turning Control and Wheel Slip Analysis",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel 1: Yaw Rate (Dönüş Açısal Hızı) Takibi
+    # Panel 1: Yaw Rate Tracking
     ax = axes[0]
-    ax.plot(t, ev["yaw_target"], color=COLOR_REF, ls="--", lw=1.5, label="Hedef Gövde Dönüş Hızı (rad/s)")
-    ax.plot(t, ev["yaw_rate"], color=COLOR_PRIMARY, lw=1.5, label="Gerçek Gövde Dönüş Hızı (yaw_rate)")
-    ax.set_ylabel("Dönüş Hızı (rad/s)", fontweight="bold")
+    ax.plot(t, ev["yaw_target"], color=COLOR_REF, ls="--", lw=1.5, label="Target Yaw Rate (rad/s)")
+    ax.plot(t, ev["yaw_rate"], color=COLOR_PRIMARY, lw=1.6, label="Actual Body Yaw Rate (rad/s)")
+    ax.set_ylabel("Yaw Rate (rad/s)", fontweight="bold")
     left_turn_mean = float(np.mean(ev["yaw_rate"][(t > 4.0) & (t < 6.5)]))
     right_turn_mean = float(np.mean(ev["yaw_rate"][(t > 12.0) & (t < 14.5)]))
     target_yaw = (
         2.0 * CONFIG.mechanics.wheel_radius * CONFIG.mechanics.turn_speed / CONFIG.mechanics.track_width
     )
     ax.set_title(
-        f"Sola ve Sağa Yerinde Dönüş Takibi | Sol Ort.: {left_turn_mean:+.3f} rad/s, "
-        f"Sağ Ort.: {right_turn_mean:+.3f} rad/s (Hedef: +/-{target_yaw:.2f} rad/s)",
-        fontsize=10,
+        f"In-Place Left/Right Yaw Tracking | Mean Left: {left_turn_mean:+.3f} rad/s, "
+        f"Mean Right: {right_turn_mean:+.3f} rad/s (Target: ±{target_yaw:.2f} rad/s)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 2: Sol ve Sağ Tekerlek Diferansiyel Gerilimleri
+    # Panel 2: Differential Wheel Voltages
     ax = axes[1]
-    ax.plot(t, ev["left_volts"], color=COLOR_PRIMARY, lw=1.3, label="Sol Motor Gerilimi (V)")
-    ax.plot(t, ev["right_volts"], color=COLOR_ACTUATOR, lw=1.3, label="Sağ Motor Gerilimi (V)")
-    ax.set_ylabel("Motor Gerilimi (V)", fontweight="bold")
+    ax.plot(t, ev["left_volts"], color=COLOR_PRIMARY, lw=1.4, label="Left Motor Voltage (V)")
+    ax.plot(t, ev["right_volts"], color=COLOR_ACTUATOR, lw=1.4, label="Right Motor Voltage (V)")
+    ax.set_ylabel("Motor Voltage (V)", fontweight="bold")
     ax.set_title(
-        f"Diferansiyel PI Dönüş Gerilimleri (KP_TURN={CONFIG.control.kp_turn:.2f}, KI_TURN={CONFIG.control.ki_turn:.2f}, Azami Dönüş Payı={CONFIG.control.max_turn_volts:.1f} V)",
-        fontsize=10,
+        f"Differential PI Turn Voltages (KP_TURN={CONFIG.control.kp_turn:.2f}, KI_TURN={CONFIG.control.ki_turn:.2f}, "
+        f"Turn Cap={CONFIG.control.max_turn_volts:.1f} V)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 3: Dönüş Sırasında Gövde Eğim Kararlılığı
+    # Panel 3: Pitch Stability During Turning
     ax = axes[2]
-    ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.4, label="Gövde Eğim Açısı (derece)")
+    ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.5, label="Body Pitch Angle (deg)")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
+    ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
     ax.set_title(
-        f"Dönüş Sırasında Denge Kararlılığı | Azami Eğim Sapması: {np.max(np.abs(ev['pitch'])):.3f} derece",
-        fontsize=10,
+        f"Balance Stability During Differential Turning | Peak Pitch Deviation: {np.max(np.abs(ev['pitch'])):.3f}°",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel 4: Tekerlek Zemin Kayma Hızı (Slip Speed)
+    # Panel 4: Wheel-Ground Slip Speed
     ax = axes[3]
-    ax.plot(t, ev["slip_speed"], color=COLOR_PURPLE, lw=1.3, label="Tekerlek Zemin Kayma Hızı (m/s)")
-    ax.axhline(0.05, color=COLOR_ACCENT, ls="--", lw=1.1, label="Kabul Edilebilir Kayma Eşiği (0.05 m/s)")
-    ax.set_ylabel("Kayma Hızı (m/s)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.plot(t, ev["slip_speed"], color=COLOR_PURPLE, lw=1.4, label="Wheel-Ground Slip Speed (m/s)")
+    ax.axhline(0.05, color=COLOR_ACCENT, ls="--", lw=1.1, label="Acceptable Slip Threshold (0.05 m/s)")
+    ax.set_ylabel("Slip Speed (m/s)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     slip_frac = float(np.mean(np.abs(ev["slip_speed"]) > 0.05)) * 100.0
     ax.set_title(
-        f"Tekerlek-Zemin Temas Kayması (coulombFriction=1.8) | 0.05 m/s Üzeri Oran: %{slip_frac:.2f}",
-        fontsize=10,
+        f"Tire-Floor Contact Slip (coulombFriction = 1.8) | Fraction > 0.05 m/s: {slip_frac:.2f}%",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig3_differential_turning_and_slip.png"
@@ -434,7 +425,7 @@ def plot_fig3_turning_and_slip(data: dict[str, dict[str, np.ndarray]]) -> Path:
 
 
 def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Fig 4: Tamamlayıcı Filtre Kestirim Doğruluğu ve JGB37-520 Elektromekanik Karakteristiği."""
+    """Fig 4: 2-State Kalman Filter Accuracy and JGB37-520 Electromechanical Characteristics."""
     tm = data["push"]["telem"]
     t = tm["time_s"]
     est_err = tm["pitch_est_deg"] - tm["pitch_deg"]
@@ -444,81 +435,81 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
     omegas = np.linspace(-25.0, 25.0, 300)
     volts_list = [3.0, 6.0, 9.0, 12.0]
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8.5))
+    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.8))
     fig.suptitle(
-        "Alt Sistem Doğrulaması: MPU-6050 Tamamlayıcı Filtre ve JGB37-520 + TB6612 Motor Modeli",
+        "Subsystem Validation: MPU-6050 2-State Kalman Filter and JGB37-520 + TB6612 Motor Model",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel (0,0): Tamamlayıcı Filtre vs Gerçek Eğim (Dürtme Yakın Plan)
+    # Panel (0,0): Kalman Filter vs Ground Truth (Zoom on Impulse)
     ax = axes[0, 0]
     zoom = (t >= 4.0) & (t <= 10.0)
-    ax.plot(t[zoom], tm["pitch_deg"][zoom], color=COLOR_PRIMARY, lw=1.6, label="Gerçek Eğim (Webots IMU)")
+    ax.plot(t[zoom], tm["pitch_deg"][zoom], color=COLOR_PRIMARY, lw=1.7, label="Ground-Truth Pitch (Webots IMU)")
     ax.plot(
         t[zoom],
         tm["pitch_est_deg"][zoom],
         color=COLOR_SECONDARY,
         ls="--",
-        lw=1.4,
-        label="2-Durumlu [pitch, bias] Kalman Filtresi",
+        lw=1.5,
+        label="2-State [pitch, bias] Kalman Filter",
     )
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
-    ax.set_title("Dürtme Anında Filtre Takibi (4.0 s – 10.0 s Yakın Plan)", fontsize=10)
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
+    ax.set_title("Filter Tracking During Impulse (4.0 s – 10.0 s Zoom)", fontsize=10.2)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel (0,1): Filtre Kestirim Hatası Dağılımı
+    # Panel (0,1): Filter Estimation Error
     ax = axes[0, 1]
-    ax.plot(t, est_err, color=COLOR_PURPLE, lw=1.0, label=f"Kestirim Hatası (RMSE = {rmse_deg:.4f} derece)")
+    ax.plot(t, est_err, color=COLOR_PURPLE, lw=1.1, label=f"Estimation Error (RMSE = {rmse_deg:.4f}°)")
     ax.axhline(0.0, color=COLOR_REF, ls="--", lw=0.9)
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Kestirim Hatası (derece)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Estimation Error (deg)", fontweight="bold")
     ax.set_title(
-        f"MPU-6050 Gürültüsü Altında Açı Kestirim Hatası (gyro_std={CONFIG.fusion.gyro_noise_std}, accel_std={CONFIG.fusion.accel_noise_std})",
-        fontsize=10,
+        f"Pitch Estimation Error Under MPU-6050 Noise (gyro_std={CONFIG.fusion.gyro_noise_std}, accel_std={CONFIG.fusion.accel_noise_std})",
+        fontsize=10.0,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel (1,0): JGB37 Tork - Açısal Hız Eğrileri (Farklı Gerilimlerde)
+    # Panel (1,0): JGB37 Torque-Speed Curves
     ax = axes[1, 0]
     palette = [COLOR_SECONDARY, COLOR_PRIMARY, COLOR_ACTUATOR, COLOR_ACCENT]
-    for v_cmd, col in zip(volts_list, palette):
+    for v_cmd, col in zip(volts_list, palette, strict=True):
         torques = [motor.compute_torque(v_cmd, w)[0] for w in omegas]
-        ax.plot(omegas, torques, color=col, lw=1.6, label=f"V_uygulanan = +{v_cmd:.0f} V")
+        ax.plot(omegas, torques, color=col, lw=1.6, label=f"V_applied = +{v_cmd:.0f} V")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
     ax.axvline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_xlabel("Tekerlek Açısal Hızı (rad/s)", fontweight="bold")
-    ax.set_ylabel("Net Çıkış Torku (N*m)", fontweight="bold")
+    ax.set_xlabel("Wheel Angular Velocity (rad/s)", fontweight="bold")
+    ax.set_ylabel("Net Output Torque (N·m)", fontweight="bold")
     ax.set_title(
-        f"JGB37-520 (30:1) Tork-Hız Karakteristiği (R_top={motor.r_armature + motor.driver_resistance:.1f} Ohm)",
-        fontsize=10,
+        f"JGB37-520 (30:1) Torque-Speed Curves (R_total = {motor.r_armature + motor.driver_resistance:.1f} Ω)",
+        fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel (1,1): Ölü Bölge (Deadband) ve Pürüzsüz Sürtünme Telafisi
+    # Panel (1,1): Deadband and Smooth Tanh Friction Compensation
     ax = axes[1, 1]
     u_raw = np.linspace(-3.0, 3.0, 400)
     u_comp = u_raw + 0.75 * motor.deadband_volts * np.tanh(CONFIG.control.stiction_tanh_gain * u_raw)
     tau_uncomp = [motor.compute_torque(u, 0.0)[0] for u in u_raw]
     tau_comp = [motor.compute_torque(u, 0.0)[0] for u in u_comp]
-    ax.plot(u_raw, tau_uncomp, color=COLOR_ACCENT, ls="--", lw=1.5, label="Telafisiz Kalkış Torku (Ölü Bölgeli)")
+    ax.plot(u_raw, tau_uncomp, color=COLOR_ACCENT, ls="--", lw=1.6, label="Uncompensated Breakaway Torque")
     ax.plot(
         u_raw,
         tau_comp,
         color=COLOR_PRIMARY,
-        lw=1.6,
-        label=f"Yumuşak Telafili Tork (0.75x deadband={motor.deadband_volts:.2f} V)",
+        lw=1.7,
+        label=f"Tanh-Compensated (0.75× deadband = {motor.deadband_volts:.2f} V)",
     )
-    ax.set_xlabel("Ham Kontrolcü Gerilim Komutu u_balance (V)", fontweight="bold")
-    ax.set_ylabel("Kalkış Mil Torku (N*m, omega=0)", fontweight="bold")
-    ax.set_title("Kalkış Ölü Bölgesi (Breakaway) ve Tanh Sürtünme Telafisi", fontsize=10)
-    ax.legend(loc="upper left", fontsize=8.5)
-    ax.grid(True)
+    ax.set_xlabel("Raw Controller Voltage Command u_balance (V)", fontweight="bold")
+    ax.set_ylabel("Breakaway Shaft Torque (N·m, ω = 0)", fontweight="bold")
+    ax.set_title("Breakaway Voltage Deadband and Smooth Tanh Compensation", fontsize=10.2)
+    ax.legend(loc="upper left", fontsize=8.4)
+    style_axes(ax)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig4_sensor_fusion_and_motor_characteristics.png"
@@ -527,11 +518,10 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
 
 
 def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
-    """Fig 5: Modül C & E 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma Analizi."""
+    """Fig 5: Module C & E Dual-Beam 38 kHz IR Homing Time-Series Response."""
     ev = data["eval"]
     t = ev["time"]
 
-    # 2x TSOP2238 + 2x 38 kHz IR LED & 28 mm siyah bölme yanal (X) kesit profili (Y = 1.18 m)
     homing = IRHomingController()
     lat_cm = np.linspace(-15.0, 15.0, 300)
     ir_left_curve = []
@@ -560,73 +550,73 @@ def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
     final_x_cm = abs(float(ev["position_x"][-1])) * 100.0 if "position_x" in ev else 0.0
     final_yaw_deg = abs(math.degrees(float(ev["yaw"][-1]))) if "yaw" in ev else 0.0
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8.5))
+    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.8))
     fig.suptitle(
-        "Modül C & E: 2x TSOP2238 + 2x 38 kHz IR LED & 28 mm Siyah Bölme S-Eğrisi Yanaşması",
+        "Module C & E: Dual-Beam 38 kHz IR Homing with 2x TSOP2238 and 28 mm Optical Septum",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel (0,0): 2x TSOP2238 Sol/Sağ Alıcı ve 28 mm Siyah Bölme Koridor Ofseti
+    # Panel (0,0): Lateral IR Profile
     ax = axes[0, 0]
-    ax.plot(lat_cm, ir_left_curve, color=COLOR_PRIMARY, lw=1.6, label="Sol TSOP2238 (X = -42.5 mm)")
-    ax.plot(lat_cm, ir_right_curve, color=COLOR_SECONDARY, lw=1.6, label="Sağ TSOP2238 (X = +42.5 mm)")
-    ax.plot(lat_cm, ir_diff_curve, color=COLOR_ACCENT, ls="--", lw=1.5, label="Normalize Fark (ir_diff)")
-    ax.plot(lat_cm, corridor_bias_curve, color=COLOR_PURPLE, ls="-.", lw=1.5, label="28 mm Bölme Ofseti (corridor_bias)")
+    ax.plot(lat_cm, ir_left_curve, color=COLOR_PRIMARY, lw=1.6, label="Left TSOP2238 (X = -42.5 mm)")
+    ax.plot(lat_cm, ir_right_curve, color=COLOR_SECONDARY, lw=1.6, label="Right TSOP2238 (X = +42.5 mm)")
+    ax.plot(lat_cm, ir_diff_curve, color=COLOR_ACCENT, ls="--", lw=1.5, label="Normalized Diff (ir_diff)")
+    ax.plot(lat_cm, corridor_bias_curve, color=COLOR_PURPLE, ls="-.", lw=1.5, label="28 mm Septum Bias (corridor_bias)")
     ax.axvline(0.0, color=COLOR_REF, ls=":", lw=0.9)
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_xlabel("Yanal Konum X (cm, Y = 1.18 m)", fontweight="bold")
-    ax.set_ylabel("Normalize IR Sinyal / Ofset", fontweight="bold")
-    ax.set_title("Çift TSOP2238 + 2x IR LED Siyah Bölme Yanal Karakteristiği", fontsize=10)
-    ax.legend(loc="upper right", fontsize=7.6)
-    ax.grid(True)
+    ax.set_xlabel("Lateral Position X (cm, at Y = 1.18 m)", fontweight="bold")
+    ax.set_ylabel("Normalized IR Signal / Bias", fontweight="bold")
+    ax.set_title("Dual TSOP2238 + 2x IR LED Optical Septum Lateral Profile", fontsize=10.2)
+    ax.legend(loc="upper right", fontsize=7.8)
+    style_axes(ax)
 
-    # Panel (0,1): İstasyona Kalan Mesafe ve Hedef Duruş
+    # Panel (0,1): Distance to Dock & Final Alignment
     ax = axes[0, 1]
-    ax.plot(t, front_dist_cm, color=COLOR_PRIMARY, lw=1.8, label="Robot Ön Kenar – IR Verici Mesafesi (cm)")
+    ax.plot(t, front_dist_cm, color=COLOR_PRIMARY, lw=1.8, label="Front Bumper to Beacon Distance (cm)")
     ax.axhline(
         CONFIG.homing.dock_stop_distance_m * 100.0,
         color=COLOR_ACCENT,
         ls="--",
         lw=1.3,
-        label=f"Frenleme Başlangıç Eşiği ({CONFIG.homing.dock_stop_distance_m * 100:.1f} cm)",
+        label=f"Braking Threshold ({CONFIG.homing.dock_stop_distance_m * 100:.1f} cm)",
     )
-    ax.axhspan(0.0, 30.0, color=COLOR_SECONDARY, alpha=0.12, label="30 cm Yaklaşma Bölgesi")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("İstasyona Mesafe (cm)", fontweight="bold")
+    ax.axhspan(0.0, 30.0, color=COLOR_SECONDARY, alpha=0.12, label="30 cm Approach Cone")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Distance to Beacon (cm)", fontweight="bold")
     ax.set_title(
-        f"Son Mesafe: {final_dist_cm:.1f} cm | Son Ön Y: {final_front_y:.3f} m | "
-        f"Son |X|: {final_x_cm:.2f} cm | Son |Yaw|: {final_yaw_deg:.1f}°",
-        fontsize=9.5,
+        f"Final Dist: {final_dist_cm:.1f} cm | Front Y: {final_front_y:.3f} m | "
+        f"|X|: {final_x_cm:.2f} cm | |Yaw|: {final_yaw_deg:.1f}°",
+        fontsize=9.6,
     )
     ax.legend(loc="upper right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
-    # Panel (1,0): Yanaşma Esnasında Doğrusal Hız ve Dönüş Hızı
+    # Panel (1,0): Linear & Angular Velocities
     ax = axes[1, 0]
-    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.5, label="Doğrusal Yaklaşma Hızı (m/s)")
-    ax.plot(t, ev["yaw_rate"], color=COLOR_PURPLE, lw=1.3, ls="--", label="Gövde Dönüş Hızı yaw_rate (rad/s)")
+    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.6, label="Linear Approach Speed (m/s)")
+    ax.plot(t, ev["yaw_rate"], color=COLOR_PURPLE, lw=1.4, ls="--", label="Body Yaw Rate (rad/s)")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Hız (m/s) / Dönüş (rad/s)", fontweight="bold")
-    ax.set_title("Açısal Hizalanma, Hassas Yanaşma (Creep Speed) ve Otomatik Duruş", fontsize=10)
-    ax.legend(loc="upper right", fontsize=8.5)
-    ax.grid(True)
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Speed (m/s) / Yaw Rate (rad/s)", fontweight="bold")
+    ax.set_title("Angular Alignment, Creep Approach, and TCRT5000 Zero-Velocity Lock", fontsize=10.0)
+    ax.legend(loc="upper right", fontsize=8.4)
+    style_axes(ax)
 
-    # Panel (1,1): Yanaşma Esnasında Gövde Eğimi ve Motor Gerilimleri
+    # Panel (1,1): Pitch Stability & Motor Voltages
     ax = axes[1, 1]
-    ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.5, label="Gövde Eğim Açısı (derece)")
-    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.1, alpha=0.85, label="Sol Motor Gerilimi (V)")
-    ax.plot(t, ev["right_volts"], color=COLOR_PRIMARY, lw=1.1, ls="--", alpha=0.85, label="Sağ Motor Gerilimi (V)")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Eğim (derece) / Gerilim (V)", fontweight="bold")
+    ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.6, label="Body Pitch Angle (deg)")
+    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.1, alpha=0.85, label="Left Motor Voltage (V)")
+    ax.plot(t, ev["right_volts"], color=COLOR_PRIMARY, lw=1.1, ls="--", alpha=0.85, label="Right Motor Voltage (V)")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Pitch (deg) / Voltage (V)", fontweight="bold")
     ax.set_title(
-        f"Yanaşma Sırasında Denge Kararlılığı | İlaç Kutusu Düşme: {int(np.max(ev['box_dropped']))}",
-        fontsize=10,
+        f"Balance Stability During Docking | Medicine Box Drops: {int(np.max(ev['box_dropped']))}",
+        fontsize=10.2,
     )
     ax.legend(loc="upper right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig5_ir_homing_docking_response.png"
@@ -635,61 +625,57 @@ def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
 
 
 def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.ndarray]]]) -> Path:
-    """Fig 6: Kuş Bakışı 2D S-Eğrisi Yörünge ve Dual-Beam Optik Koridor Haritası."""
+    """Fig 6: Top-Down 2D S-Curve Trajectory and Dual-Beam Optical Corridor Map."""
     beacon_y = 1.462
     bumper_y = 1.453
     fwd_off = CONFIG.homing.receiver_forward_offset_m
 
-    fig = plt.figure(figsize=(14, 7.2))
-    gs = fig.add_gridspec(2, 2, width_ratios=[1.35, 1.0], wspace=0.28, hspace=0.34)
+    fig = plt.figure(figsize=(14.2, 7.4))
+    gs = fig.add_gridspec(2, 2, width_ratios=[1.35, 1.0], wspace=0.28, hspace=0.35)
     ax_map = fig.add_subplot(gs[:, 0])
     ax_x = fig.add_subplot(gs[0, 1])
     ax_yaw = fig.add_subplot(gs[1, 1], sharex=ax_x)
 
     fig.suptitle(
-        "Modül C & E: Kuş Bakışı 2D S-Eğrisi Yörünge Haritası ve 2x 38 kHz IR LED Optik Koridoru",
+        "Module C & E: Top-Down 2D S-Curve Trajectory and Dual-Beam 38 kHz Optical Corridor Map",
         fontsize=13,
         fontweight="bold",
         y=0.98,
     )
 
-    # 1. Optik Koridor Bölgeleri (28 mm Mat Siyah Bölme Gölgelemesi)
+    # 1. Optical Corridor Zones (28 mm Matte-Black Septum Shadowing)
     y_grid = np.linspace(1.06, beacon_y, 200)
     half_corr_cm = (0.007 + 0.038 * np.maximum(0.0, beacon_y - y_grid)) * 100.0
-    ax_map.fill_betweenx(y_grid, -24.0, -half_corr_cm, color="#AED6F1", alpha=0.22, label="Sol LED Bölgesi (%12.5 -> +0.48)")
-    ax_map.fill_betweenx(y_grid, -half_corr_cm, half_corr_cm, color="#A9DFBF", alpha=0.32, label="Orta Koridor (%40 -> 0.0)")
-    ax_map.fill_betweenx(y_grid, half_corr_cm, 24.0, color="#FAD7A0", alpha=0.22, label="Sağ LED Bölgesi (%27.5 -> -0.48)")
+    ax_map.fill_betweenx(y_grid, -24.0, -half_corr_cm, color="#BFDBFE", alpha=0.30, label="Left LED Zone (12.5% -> +0.48)")
+    ax_map.fill_betweenx(y_grid, -half_corr_cm, half_corr_cm, color="#A7F3D0", alpha=0.35, label="Center Corridor (40% -> 0.0)")
+    ax_map.fill_betweenx(y_grid, half_corr_cm, 24.0, color="#FDE68A", alpha=0.28, label="Right LED Zone (27.5% -> -0.48)")
 
-    # 2. Şartname 30 cm / +/-45 Derece Yaklaşma Konisi
+    # 2. Specification 30 cm / ±45° Approach Cone
     angles = np.linspace(-math.pi / 4.0, math.pi / 4.0, 120)
     cone_x = 30.0 * np.sin(angles)
     cone_y = beacon_y - 0.30 * np.cos(angles)
-    ax_map.plot(cone_x, cone_y, color="#B7950B", ls="--", lw=1.3, label="30 cm / +/-45° Yaklaşma Konisi")
-    ax_map.plot([0.0, cone_x[0]], [beacon_y, cone_y[0]], color="#B7950B", ls="--", lw=1.1)
-    ax_map.plot([0.0, cone_x[-1]], [beacon_y, cone_y[-1]], color="#B7950B", ls="--", lw=1.1)
+    ax_map.plot(cone_x, cone_y, color=COLOR_ACTUATOR, ls="--", lw=1.3, label="30 cm / ±45° Approach Cone")
+    ax_map.plot([0.0, cone_x[0]], [beacon_y, cone_y[0]], color=COLOR_ACTUATOR, ls="--", lw=1.1)
+    ax_map.plot([0.0, cone_x[-1]], [beacon_y, cone_y[-1]], color=COLOR_ACTUATOR, ls="--", lw=1.1)
 
-    # 3. Fiziksel İstasyon Geometrisi (Tampon, Mavi Huni Kılavuzları, 2x IR LED, 28 mm Siyah Bölme)
-    ax_map.plot([-14.0, 14.0], [1.480, 1.480], color="#444444", lw=5.0, solid_capstyle="butt")
-    ax_map.plot([-7.0, 7.0], [bumper_y, bumper_y], color=COLOR_ACCENT, lw=3.0, label="Tampon Ön Yüzeyi (Y = 1.453 m)")
-    # Mavi huni kılavuz kolları (dış daralan + iç düz raylar)
+    # 3. Physical Dock Geometry
+    ax_map.plot([-14.0, 14.0], [1.480, 1.480], color="#475569", lw=5.0, solid_capstyle="butt")
+    ax_map.plot([-7.0, 7.0], [bumper_y, bumper_y], color=COLOR_ACCENT, lw=3.0, label="Dock Bumper Face (Y = 1.453 m)")
     for sign in (-1.0, 1.0):
-        # Dış daralan ray (center +/-10.4 cm, Y=1.4025 m, length 10.5 cm, rot +/-0.3756 rad)
         cx, cy = sign * 10.4, 1.4025
         ang = sign * 0.3756
         dx = -5.25 * math.sin(ang)
         dy = 0.0525 * math.cos(ang)
-        ax_map.plot([cx - dx, cx + dx], [cy - dy, cy + dy], color="#1F77B4", lw=3.2)
-        # İç düz ray (X = +/-8.5 cm, Y = 1.450..1.480 m)
-        ax_map.plot([sign * 8.5, sign * 8.5], [1.450, 1.480], color="#1F77B4", lw=3.2)
-    # 2x IR LED ve 28 mm Mat Siyah Bölme
-    ax_map.scatter([-1.2, 1.2], [1.464, 1.464], color="#E74C3C", s=38, zorder=7, label="2x 38 kHz IR LED (X = +/-12 mm)")
-    ax_map.plot([0.0, 0.0], [1.440, 1.468], color="#111111", lw=3.0, zorder=8, label="28 mm Siyah Bölme (DOCK_IR_SEPTUM)")
+        ax_map.plot([cx - dx, cx + dx], [cy - dy, cy + dy], color=COLOR_PRIMARY, lw=3.2)
+        ax_map.plot([sign * 8.5, sign * 8.5], [1.450, 1.480], color=COLOR_PRIMARY, lw=3.2)
+    ax_map.scatter([-1.2, 1.2], [1.464, 1.464], color=COLOR_ACCENT, s=38, zorder=7, label="2x 38 kHz IR LEDs (X = ±12 mm)")
+    ax_map.plot([0.0, 0.0], [1.440, 1.468], color="#0F172A", lw=3.0, zorder=8, label="28 mm Septum (DOCK_IR_SEPTUM)")
 
-    # 4. Üç Senaryonun Gerçek Webots 2D Yörüngeleri
+    # 4. Three Real Webots 2D Trajectories
     runs = [
-        ("homing", "Sol Çapraz (-10 cm, -12.6°)", COLOR_PRIMARY, "-"),
-        ("homing_right", "Sağ Sınır (+14 cm, +16.0°)", COLOR_SECONDARY, "-"),
-        ("homing_scan", "Kör Tarama (-12 cm, +80.0°)", COLOR_PURPLE, "--"),
+        ("homing", "Left Diagonal (-10 cm, -12.6°)", COLOR_PRIMARY, "-"),
+        ("homing_right", "Right Boundary (+14 cm, +16.0°)", COLOR_SECONDARY, "-"),
+        ("homing_scan", "Blind Scan (-12 cm, +80.0°)", COLOR_PURPLE, "--"),
     ]
     for key, label, col, ls in runs:
         ev = traces[key]["eval"]
@@ -703,7 +689,6 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
         ax_map.scatter([front_x_cm[0]], [front_y[0]], color=col, marker="o", s=45, zorder=6)
         ax_map.scatter([front_x_cm[-1]], [front_y[-1]], color=col, marker="*", s=95, zorder=7)
 
-        # Yörünge boyunca yönelim okları
         for idx in np.linspace(150, len(t) - 1, 5, dtype=int):
             u_dir = -math.sin(float(yaw[idx])) * 2.0
             v_dir = math.cos(float(yaw[idx])) * 0.020
@@ -714,32 +699,31 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
                 arrowprops={"arrowstyle": "->", "color": col, "lw": 1.2},
             )
 
-        # Sağ paneller: Yanal Sapma X(t) ve Gövde Açısı Yaw(t)
-        ax_x.plot(t, x_cm, color=col, lw=1.6, ls=ls, label=f"{label} (Son: {abs(x_cm[-1]):.2f} cm)")
-        ax_yaw.plot(t, np.degrees(yaw), color=col, lw=1.6, ls=ls, label=f"Son |Yaw|: {abs(math.degrees(float(yaw[-1]))):.1f}°")
+        ax_x.plot(t, x_cm, color=col, lw=1.6, ls=ls, label=f"{label} (Final: {abs(x_cm[-1]):.2f} cm)")
+        ax_yaw.plot(t, np.degrees(yaw), color=col, lw=1.6, ls=ls, label=f"Final |Yaw|: {abs(math.degrees(float(yaw[-1]))):.1f}°")
 
     ax_map.set_xlim(-22.0, 22.0)
     ax_map.set_ylim(0.96, 1.50)
-    ax_map.set_xlabel("Yanal Konum X (cm)", fontweight="bold")
-    ax_map.set_ylabel("Boyuna Konum Y (m)", fontweight="bold")
-    ax_map.set_title("Robot Ön Kenar Yörüngesi, Huni Kılavuzları ve Optik Koridorlar", fontsize=10.5)
-    ax_map.legend(loc="lower center", fontsize=7.2, ncol=2, framealpha=0.94)
-    ax_map.grid(True)
+    ax_map.set_xlabel("Lateral Position X (cm)", fontweight="bold")
+    ax_map.set_ylabel("Longitudinal Position Y (m)", fontweight="bold")
+    ax_map.set_title("Front-Edge Trajectory, Funnel Guides, and Optical Corridors", fontsize=10.5)
+    ax_map.legend(loc="lower center", fontsize=7.2, ncol=2, framealpha=0.95)
+    style_axes(ax_map)
 
-    ax_x.axhspan(-1.40, 1.40, color=COLOR_SECONDARY, alpha=0.14, label="Huni Güvenlik Koridoru (+/-1.40 cm)")
+    ax_x.axhspan(-1.40, 1.40, color=COLOR_SECONDARY, alpha=0.14, label="Funnel Safe Corridor (±1.40 cm)")
     ax_x.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax_x.set_ylabel("Yanal Sapma X (cm)", fontweight="bold")
-    ax_x.set_title("Merkez Eksenine (X = 0) Yakınsama", fontsize=10.5)
+    ax_x.set_ylabel("Lateral Offset X (cm)", fontweight="bold")
+    ax_x.set_title("Centerline Convergence (X → 0)", fontsize=10.5)
     ax_x.legend(loc="upper right", fontsize=7.8)
-    ax_x.grid(True)
+    style_axes(ax_x)
 
-    ax_yaw.axhspan(-6.0, 6.0, color=COLOR_SECONDARY, alpha=0.14, label="Dik Yanaşma Toleransı (+/-6.0°)")
+    ax_yaw.axhspan(-6.0, 6.0, color=COLOR_SECONDARY, alpha=0.14, label="Dock Alignment Tolerance (±6.0°)")
     ax_yaw.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
-    ax_yaw.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax_yaw.set_ylabel("Gövde Açısı Yaw (derece)", fontweight="bold")
-    ax_yaw.set_title("İstasyon Duvarına Dikleşme (Yaw -> 0°)", fontsize=10.5)
+    ax_yaw.set_xlabel("Time (s)", fontweight="bold")
+    ax_yaw.set_ylabel("Body Yaw Angle (deg)", fontweight="bold")
+    ax_yaw.set_title("Perpendicular Dock Alignment (Yaw → 0°)", fontsize=10.5)
     ax_yaw.legend(loc="upper right", fontsize=7.8)
-    ax_yaw.grid(True)
+    style_axes(ax_yaw)
 
     fig.subplots_adjust(top=0.90, bottom=0.09, left=0.07, right=0.97)
     out_path = FIG_DIR / "python_fig6_ir_homing_2d_scurve_map.png"
@@ -748,7 +732,7 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
 
 
 def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.ndarray]]]) -> Path:
-    """Fig 7: Model Tabanlı Motor Akımı, TB6612FNG / 3A Cam Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü."""
+    """Fig 7: Model-Based Motor Current, TB6612FNG / 3 A Fuse Margin, and 3S 2000 mAh Runtime."""
     motor = DCMotorModel()
     v_batt = CONFIG.motor.v_battery
     w_over_2r = CONFIG.mechanics.track_width / (2.0 * CONFIG.mechanics.wheel_radius)
@@ -785,88 +769,88 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
         }
 
     scenarios = [
-        ("push", "Statik Denge\n(+/-1.5 N Dürtme)"),
-        ("driving", "İleri/Geri Sürüş\n(0.8-1.2 m)"),
-        ("turns", "Diferansiyel\nPI Dönüş"),
-        ("homing", "Otonom 38 kHz\nIR Yanaşma"),
+        ("push", "Static Balance\n(±1.5 N Push)"),
+        ("driving", "Linear Cruise\n(0.8–1.2 m)"),
+        ("turns", "Differential\nPI Turning"),
+        ("homing", "Autonomous 38 kHz\nIR Homing"),
     ]
     elec = {key: compute_electrical(traces[key]["eval"]) for key, _ in scenarios}
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8.8))
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 8.8))
     fig.suptitle(
-        "Model Tabanlı Güç Bütçesi: Motor Akımı, TB6612FNG / 3A Sigorta Emniyeti ve 3S 2000 mAh Pil Ömrü",
+        "Model-Based Power Budget: Motor Current, TB6612FNG / 3 A Fuse Margin, and 3S 2000 mAh Runtime",
         fontsize=12.6,
         fontweight="bold",
         y=0.98,
     )
 
-    # Panel (0,0): Sürüş Senaryosunda Kanal Akımı ve Batarya Bara Akımı
+    # Panel (0,0): Channel & Bus Current During Driving
     ax = axes[0, 0]
     d_el = elec["driving"]
-    ax.plot(d_el["time"], d_el["i_bus"], color=COLOR_PRIMARY, lw=1.4, label=f"Toplam Batarya Akımı (Ort: {d_el['i_avg']:.2f} A)")
-    ax.plot(d_el["time"], d_el["i_chan"], color=COLOR_ACTUATOR, lw=1.1, ls="--", label=f"Tek Kanal Motor Akımı (Tepe: {d_el['i_chan_max']:.2f} A)")
-    ax.axhline(3.0, color=COLOR_ACCENT, ls=":", lw=1.4, label="3.0 A Cam Sigorta Eşiği")
-    ax.axhline(1.2, color=COLOR_PURPLE, ls="-.", lw=1.1, label="TB6612FNG Sürekli Kanal Sınırı (1.2 A)")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Akım (A)", fontweight="bold")
-    ax.set_title("Modül B (0.8-1.2 m Sürüş): Anlık Akım Profili ve Güvenlik Sınırları", fontsize=10)
+    ax.plot(d_el["time"], d_el["i_bus"], color=COLOR_PRIMARY, lw=1.5, label=f"Total Battery Current (Mean: {d_el['i_avg']:.2f} A)")
+    ax.plot(d_el["time"], d_el["i_chan"], color=COLOR_ACTUATOR, lw=1.2, ls="--", label=f"Single-Channel Current (Peak: {d_el['i_chan_max']:.2f} A)")
+    ax.axhline(3.0, color=COLOR_ACCENT, ls=":", lw=1.4, label="3.0 A Glass Fuse Rating")
+    ax.axhline(1.2, color=COLOR_PURPLE, ls="-.", lw=1.1, label="TB6612FNG Continuous Limit (1.2 A)")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Current (A)", fontweight="bold")
+    ax.set_title("Module B (0.8–1.2 m Drive): Current Profile and Safety Limits", fontsize=10.2)
     ax.legend(loc="upper right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
-    # Panel (0,1): Statik + Dürtme ve IR Yanaşmada Toplam Güç Tüketimi (W)
+    # Panel (0,1): Total Power Consumption
     ax = axes[0, 1]
     p_el = elec["push"]
     h_el = elec["homing"]
-    ax.plot(p_el["time"], p_el["p_total"], color=COLOR_PRIMARY, lw=1.3, label=f"Statik + +/-1.5 N Dürtme (Ort: {np.mean(p_el['p_total']):.2f} W)")
-    ax.plot(h_el["time"], h_el["p_total"], color=COLOR_SECONDARY, lw=1.3, ls="--", label=f"Otonom IR Yanaşma (Ort: {np.mean(h_el['p_total']):.2f} W)")
-    ax.axhline(36.0, color=COLOR_ACCENT, ls=":", lw=1.3, label="3A Sigorta Güç Sınırı (36 W @ 12V)")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylabel("Anlık Toplam Güç (W)", fontweight="bold")
-    ax.set_title("12V Batarya Barası Toplam Güç Tüketimi (Lojik + 2x JGB37)", fontsize=10)
+    ax.plot(p_el["time"], p_el["p_total"], color=COLOR_PRIMARY, lw=1.4, label=f"Static + ±1.5 N Push (Mean: {np.mean(p_el['p_total']):.2f} W)")
+    ax.plot(h_el["time"], h_el["p_total"], color=COLOR_SECONDARY, lw=1.4, ls="--", label=f"Autonomous IR Homing (Mean: {np.mean(h_el['p_total']):.2f} W)")
+    ax.axhline(36.0, color=COLOR_ACCENT, ls=":", lw=1.3, label="3 A Fuse Power Limit (36 W @ 12 V)")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylabel("Instantaneous Power (W)", fontweight="bold")
+    ax.set_title("12 V Battery Bus Total Power Draw (Logic + 2x JGB37)", fontsize=10.2)
     ax.legend(loc="upper right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
-    # Panel (1,0): Tüm Senaryolarda Ortalama vs. Tepe Akım Kıyaslaması
+    # Panel (1,0): Average vs Peak Current Across All Modes
     ax = axes[1, 0]
     x_pos = np.arange(len(scenarios))
     w_bar = 0.28
     avg_vals = [float(elec[k]["i_avg"]) for k, _ in scenarios]
     peak_vals = [float(elec[k]["i_peak"]) for k, _ in scenarios]
     chan_vals = [float(elec[k]["i_chan_max"]) for k, _ in scenarios]
-    ax.bar(x_pos - w_bar, avg_vals, width=w_bar, color=COLOR_PRIMARY, label="Ortalama Batarya Akımı (A)")
-    ax.bar(x_pos, peak_vals, width=w_bar, color=COLOR_ACTUATOR, label="Tepe Batarya Akımı (A)")
-    ax.bar(x_pos + w_bar, chan_vals, width=w_bar, color=COLOR_PURPLE, label="Tek Kanal Tepe Akımı (A)")
-    ax.axhline(3.0, color=COLOR_ACCENT, ls="--", lw=1.3, label="3.0 A Cam Sigorta Sınırı")
-    ax.axhline(1.2, color="#7F8C8D", ls=":", lw=1.2, label="TB6612 Sürekli Sınır (1.2 A)")
+    ax.bar(x_pos - w_bar, avg_vals, width=w_bar, color=COLOR_PRIMARY, label="Mean Battery Current (A)")
+    ax.bar(x_pos, peak_vals, width=w_bar, color=COLOR_ACTUATOR, label="Peak Battery Current (A)")
+    ax.bar(x_pos + w_bar, chan_vals, width=w_bar, color=COLOR_PURPLE, label="Single-Channel Peak (A)")
+    ax.axhline(3.0, color=COLOR_ACCENT, ls="--", lw=1.3, label="3.0 A Glass Fuse Limit")
+    ax.axhline(1.2, color=PALETTE["slate"], ls=":", lw=1.2, label="TB6612 Cont. Limit (1.2 A)")
     ax.set_xticks(x_pos)
-    ax.set_xticklabels([lbl for _, lbl in scenarios], fontsize=8.5)
-    ax.set_ylabel("Akım (A)", fontweight="bold")
+    ax.set_xticklabels([lbl for _, lbl in scenarios], fontsize=8.6)
+    ax.set_ylabel("Current (A)", fontweight="bold")
     ax.set_ylim(0.0, 3.45)
-    ax.set_title("Tüm Görev Modlarında Akım Emniyet Payı", fontsize=10)
+    ax.set_title("Current Safety Margins Across All Operating Modes", fontsize=10.2)
     ax.legend(loc="upper right", fontsize=7.6, ncol=2)
-    ax.grid(True, axis="y")
+    style_axes(ax, grid_axis="y")
 
-    # Panel (1,1): 3S 18650 (2000 mAh) Tahmini Çalışma Süresi
+    # Panel (1,1): Estimated 3S 18650 (2000 mAh) Runtime
     ax = axes[1, 1]
     runtimes = [float(elec[k]["runtime_h"]) for k, _ in scenarios]
-    bars = ax.barh(x_pos, runtimes, color=COLOR_SECONDARY, alpha=0.85, height=0.52)
+    bars = ax.barh(x_pos, runtimes, color=COLOR_SECONDARY, alpha=0.88, height=0.52)
     ax.set_yticks(x_pos)
     ax.set_yticklabels([lbl for _, lbl in scenarios], fontsize=8.8)
     ax.invert_yaxis()
-    ax.set_xlim(0.0, max(runtimes) * 1.55)
-    ax.set_xlabel("Tahmini Kesintisiz Çalışma Süresi (saat, 2000 mAh)", fontweight="bold")
-    ax.set_title("3S 18650 (2000 mAh) Batarya Ömrü Kestirimi", fontsize=10)
-    for bar, rt, i_a in zip(bars, runtimes, avg_vals):
+    ax.set_xlim(0.0, max(runtimes) * 1.58)
+    ax.set_xlabel("Estimated Continuous Runtime (h, 2000 mAh Ideal Floor Model)", fontweight="bold")
+    ax.set_title("3S 18650 (2000 mAh) Theoretical Runtime Estimate", fontsize=10.2)
+    for bar, rt, i_a in zip(bars, runtimes, avg_vals, strict=True):
         ax.text(
             bar.get_width() + 0.15,
             bar.get_y() + bar.get_height() / 2.0,
-            f"{rt:.1f} saat (I_ort = {i_a:.2f} A)",
+            f"{rt:.1f} h (I_mean = {i_a:.2f} A)",
             va="center",
             fontsize=8.5,
             fontweight="bold",
-            color="#1B4F1B",
+            color="#0F4C3A",
         )
-    ax.grid(True, axis="x")
+    style_axes(ax, grid_axis="x")
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig7_power_budget_and_current_safety.png"
@@ -875,17 +859,17 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
 
 
 def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[str, np.ndarray]]]) -> Path:
-    """Fig 8: Donanım Sapmaları Altında Gürbüzlük (Düşük Pil, +10% Kütle, +1° IMU Ofset)."""
+    """Fig 8: Robustness Under Hardware Domain Randomization (Low Battery, +10% Mass, +1.0° IMU Offset)."""
     cases = [
-        ("push", "Nominal (12.0 V, 1.00x Kütle, 0.0°)", COLOR_PRIMARY, "-"),
-        ("rob_low_batt", "Düşük Batarya (10.5 V)", COLOR_ACTUATOR, "--"),
-        ("rob_heavy_mass", "Ağır Gövde (+10% Kütle)", COLOR_SECONDARY, "-."),
-        ("rob_imu_offset", "MPU-6050 Montaj Ofseti (+1.0°)", COLOR_PURPLE, ":"),
+        ("push", "Nominal (12.0 V, 1.00x Mass, 0.0°)", COLOR_PRIMARY, "-"),
+        ("rob_low_batt", "Low Battery (10.5 V)", COLOR_ACTUATOR, "--"),
+        ("rob_heavy_mass", "Heavy Chassis (+10% Mass)", COLOR_SECONDARY, "-."),
+        ("rob_imu_offset", "MPU-6050 Mounting Offset (+1.0°)", COLOR_PURPLE, ":"),
     ]
 
-    fig, axes = plt.subplots(2, 2, figsize=(13, 8.8))
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 9.0))
     fig.suptitle(
-        "Gürbüzlük (Robustness) Analizi: Donanım Sapmaları Altında +/-1.5 N Dürtme Toparlanması",
+        "Robustness Analysis: ±1.5 N Push Recovery Under Hardware Domain Randomization",
         fontsize=13,
         fontweight="bold",
         y=0.98,
@@ -895,7 +879,7 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
     tail_rms_vels = []
     max_drifts_cm = []
     dropped_counts = []
-    short_labels = ["Nominal\n(12.0 V)", "Düşük Pil\n(10.5 V)", "Ağır Gövde\n(+10% Kütle)", "IMU Ofset\n(+1.0°)"]
+    short_labels = ["Nominal\n(12.0 V)", "Low Battery\n(10.5 V)", "Heavy Body\n(+10% Mass)", "IMU Offset\n(+1.0°)"]
 
     for key, label, col, ls in cases:
         ev = traces[key]["eval"]
@@ -918,41 +902,47 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
 
     if max_drifts_cm[-1] >= 30.0 or tail_rms_vels[-1] >= 0.03:
         raise RuntimeError(
-            f"IMU montaj ofseti (+1.0°) senaryosu kararlılık sınırı aşıldı: "
-            f"Max|Y|={max_drifts_cm[-1]:.1f} cm (sınır 30.0 cm), "
-            f"tail_rms={tail_rms_vels[-1]:.3f} m/s (sınır 0.030 m/s)"
+            f"IMU mounting offset (+1.0°) stability bound exceeded: "
+            f"Max|Y|={max_drifts_cm[-1]:.1f} cm (limit 30.0 cm), "
+            f"tail_rms={tail_rms_vels[-1]:.3f} m/s (limit 0.030 m/s)"
         )
 
     for ax in (axes[0, 0], axes[0, 1], axes[1, 0]):
         ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.0, alpha=0.7)
         ax.axvline(17.0, color=COLOR_ACCENT, ls=":", lw=1.0, alpha=0.7)
-        ax.grid(True)
+        style_axes(ax)
 
-    axes[0, 0].set_ylabel("Eğim Açısı (derece)", fontweight="bold")
-    axes[0, 0].set_xlabel("Zaman (saniye)", fontweight="bold")
-    axes[0, 0].set_title("Gövde Eğim Açısı Kararlılığı (+/-1.5 N Dürtme @ 5 s, 17 s)", fontsize=10)
+    axes[0, 0].set_ylabel("Pitch Angle (deg)", fontweight="bold")
+    axes[0, 0].set_xlabel("Time (s)", fontweight="bold")
+    axes[0, 0].set_title("Body Pitch Angle Stability (±1.5 N Impulse @ 5 s, 17 s)", fontsize=10.2)
     axes[0, 0].legend(loc="upper right", fontsize=8.0)
 
-    axes[0, 1].set_ylabel("Çizgisel Hız (m/s)", fontweight="bold")
-    axes[0, 1].set_xlabel("Zaman (saniye)", fontweight="bold")
-    axes[0, 1].set_title("Dürtme Sonrası Hız Sönümleme Yanıtı", fontsize=10)
+    axes[0, 1].set_ylabel("Linear Velocity (m/s)", fontweight="bold")
+    axes[0, 1].set_xlabel("Time (s)", fontweight="bold")
+    axes[0, 1].set_title("Post-Impulse Velocity Damping Response", fontsize=10.2)
     axes[0, 1].legend(loc="upper right", fontsize=8.0)
 
-    axes[1, 0].set_ylabel("Sol Motor Gerilimi (V)", fontweight="bold")
-    axes[1, 0].set_xlabel("Zaman (saniye)", fontweight="bold")
-    axes[1, 0].set_title("Batarya Gerilimi Ölçeklemeli Kontrolcü Çıkışı (V)", fontsize=10)
+    axes[1, 0].set_ylabel("Left Motor Voltage (V)", fontweight="bold")
+    axes[1, 0].set_xlabel("Time (s)", fontweight="bold")
+    axes[1, 0].set_title("Battery-Scaled Controller Output Voltage (V)", fontsize=10.2)
     axes[1, 0].legend(loc="upper right", fontsize=8.0)
 
-    # Panel (1,1): Tepe Eğim ve Son Hız Özet Karşılaştırması
+    # Panel (1,1): Summary Metrics
     ax = axes[1, 1]
     x_pos = np.arange(len(cases))
-    bars = ax.bar(x_pos, peak_pitches, width=0.50, color=[COLOR_PRIMARY, COLOR_ACTUATOR, COLOR_SECONDARY, COLOR_PURPLE], alpha=0.88)
+    bars = ax.bar(
+        x_pos,
+        peak_pitches,
+        width=0.50,
+        color=[COLOR_PRIMARY, COLOR_ACTUATOR, COLOR_SECONDARY, COLOR_PURPLE],
+        alpha=0.90,
+    )
     ax.set_xticks(x_pos)
     ax.set_xticklabels(short_labels, fontsize=8.8)
-    ax.set_ylabel("Tepe Eğim Sapması (derece)", fontweight="bold")
-    ax.set_ylim(0.0, max(peak_pitches) * 1.48)
-    axes[1, 1].set_title(f"Tepe Sapma, Max |Y| ve İlaç Kutusu Emniyeti (Toplam Düşme: {sum(dropped_counts)})", fontsize=10)
-    for bar, pp, trms, md in zip(bars, peak_pitches, tail_rms_vels, max_drifts_cm):
+    ax.set_ylabel("Peak Pitch Deviation (deg)", fontweight="bold")
+    ax.set_ylim(0.0, max(peak_pitches) * 1.52)
+    ax.set_title(f"Peak Tilt, Max |Y| Drift & Box Safety (Total Drops: {sum(dropped_counts)})", fontsize=10.2)
+    for bar, pp, trms, md in zip(bars, peak_pitches, tail_rms_vels, max_drifts_cm, strict=True):
         ax.text(
             bar.get_x() + bar.get_width() / 2.0,
             bar.get_height() + 0.05,
@@ -962,7 +952,7 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
             fontsize=7.8,
             fontweight="bold",
         )
-    ax.grid(True, axis="y")
+    style_axes(ax, grid_axis="y")
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig8_robustness_domain_randomization.png"
@@ -972,7 +962,7 @@ def plot_fig8_robustness_domain_randomization(traces: dict[str, dict[str, dict[s
 
 def main() -> None:
     print("=" * 72)
-    print("Webots Dijital İkiz Doğrulama ve Akademik Grafik Üreticisi Başlatılıyor...")
+    print("Webots Digital Twin Validation & Thesis Figure Generator...")
     print("=" * 72)
     traces = run_webots_scenarios()
 
@@ -987,10 +977,9 @@ def main() -> None:
         plot_fig8_robustness_domain_randomization(traces),
     ]
     for p in paths:
-        print(f"[OK] Grafik kaydedildi: {p.relative_to(PROJECT_ROOT)}")
+        print(f"[OK] Saved figure: {p.relative_to(PROJECT_ROOT)}")
     print("=" * 72)
 
 
 if __name__ == "__main__":
     main()
-

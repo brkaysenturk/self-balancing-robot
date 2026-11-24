@@ -27,132 +27,154 @@ class Feature:
 
 def plates():
     """Coordinates in mm: origin at rear left, front is local y=100."""
-    common = [Feature("Plaka 150 x 100 / R5", "CUT_OUTLINE", 0, 0, 150, 100, 5)]
-    common += [Feature("M4 tij / cap 4.4", "CUT_HOLES", x, y, 4.4)
+    common = [Feature("Plate 150 x 100 / R5", "CUT_OUTLINE", 0, 0, 150, 100, 5)]
+    common += [Feature("M4 rod / dia 4.4", "CUT_HOLES", x, y, 4.4)
                for x in (6, 144) for y in (6, 94)]
-    common += [Feature("Kablo bacasi 40 x 20", "CUT_HOLES", 55, 15, 40, 20)]
+    common += [Feature("Cable riser 40 x 20", "CUT_HOLES", 55, 15, 40, 20)]
     return [
-        ("KATMAN 1 - TABAN", 10, 25, common + [
-            Feature("Motor L-braket (olculecek)", "REFERENCE", 12, 28, 18, 44),
-            Feature("Motor L-braket (olculecek)", "REFERENCE", 120, 28, 18, 44),
+        ("DECK 1 - BASE", 10, 25, common + [
+            Feature("Motor L-bracket (measure)", "REFERENCE", 12, 28, 18, 44),
+            Feature("Motor L-bracket (measure)", "REFERENCE", 120, 28, 18, 44),
             Feature("TB6612FNG", "REFERENCE", 64, 39, 22, 22),
-            Feature("Sarj pedi (+) 15 x 6", "REFERENCE", 52.5, 91, 15, 6),
-            Feature("Sarj pedi (-) 15 x 6", "REFERENCE", 82.5, 91, 15, 6),
+            Feature("Charge pad (+) 15 x 6", "REFERENCE", 52.5, 91, 15, 6),
+            Feature("Charge pad (-) 15 x 6", "REFERENCE", 82.5, 91, 15, 6),
         ]),
-        ("KATMAN 2 - GUC", 185, 25, common + [
+        ("DECK 2 - POWER", 185, 25, common + [
             Feature("Switch 19 x 13", "CUT_HOLES", 10.5, 11.5, 19, 13),
-            Feature("Sigorta / cap 12.2", "CUT_HOLES", 130, 18, 12.2),
-            Feature("Batarya (yerlesim)", "REFERENCE", 37.5, 38, 75, 24),
-            Feature("Mini PDB (yerlesim)", "REFERENCE", 13, 68, 35, 25),
-            Feature("XL4016 (yerlesim)", "REFERENCE", 90, 68, 45, 25),
-            *[Feature("Kayis 16 x 8", "CUT_HOLES", x, y, 16, 8)
+            Feature("Fuse / dia 12.2", "CUT_HOLES", 130, 18, 12.2),
+            Feature("Battery (footprint)", "REFERENCE", 37.5, 38, 75, 24),
+            Feature("Mini PDB (footprint)", "REFERENCE", 13, 68, 35, 25),
+            Feature("XL4016 (footprint)", "REFERENCE", 90, 68, 45, 25),
+            *[Feature("Strap slot 16 x 8", "CUT_HOLES", x, y, 16, 8)
               for x in (17, 117) for y in (38, 54)],
         ]),
-        ("KATMAN 3 - KONTROL", 10, 150, common + [
-            Feature("MPU-6050 (yerlesim)", "REFERENCE", 65, 42.5, 20, 15),
-            Feature("ESP32 shield (olculecek)", "REFERENCE", 42.5, 62, 65, 28),
-            Feature("TSOP2238 sol", "REFERENCE", 32.5, 100, 3),
-            Feature("TSOP2238 sag", "REFERENCE", 117.5, 100, 3),
+        ("DECK 3 - CONTROL", 10, 150, common + [
+            Feature("MPU-6050 (footprint)", "REFERENCE", 65, 42.5, 20, 15),
+            Feature("ESP32 shield (measure)", "REFERENCE", 42.5, 62, 65, 28),
+            Feature("TSOP2238 left", "REFERENCE", 32.5, 100, 3),
+            Feature("TSOP2238 right", "REFERENCE", 117.5, 100, 3),
         ]),
-        ("KATMAN 4 - ILAC", 185, 150, common + [
-            Feature("Kaset IC SINIRI 80 x 26", "POCKET", 35, 37, 80, 26),
-            Feature("LED / cap 5", "CUT_HOLES", 75, 92, 5),
+        ("DECK 4 - PAYLOAD", 185, 150, common + [
+            Feature("Cassette INNER BOUNDARY 80 x 26", "POCKET", 35, 37, 80, 26),
+            Feature("LED / dia 5", "CUT_HOLES", 75, 92, 5),
         ]),
     ]
 
 
 def svg_text():
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="350mm" height="285mm" '
-           'viewBox="0 0 350 285" font-family="sans-serif" font-size="2.5" fill="#c9d1d9">',
-           '<rect width="350" height="285" fill="#0d1117"/>',
-           '<path d="' + ' '.join(f'M {x} 0 V 285' for x in range(0, 351, 5))
-           + ' ' + ' '.join(f'M 0 {y} H 350' for y in range(0, 286, 5))
-           + '" fill="none" stroke="#222b38" stroke-width="0.12"/>',
-           '<rect x="5" y="3" width="340" height="15" rx="2" fill="#161b22" stroke="#30363d" stroke-width="0.3"/>',
-           '<text x="10" y="9" fill="#58a6ff" font-size="4" font-weight="bold">'
-           'YTÜ ÇDTP — İKİ TEKERLEKLİ İLAÇ TAŞIMA ROBOTU</text>',
-           '<text x="10" y="14" fill="#8b949e" font-size="2.4">'
-           '150 × 100 mm Dekota | 40 × 20 mm kablo bacası | 190 mm iz: fiziksel montaj teyidi gerekli</text>',
-           '<text x="337" y="9" text-anchor="end" fill="#f0883e" font-size="3" font-weight="bold">TEKNİK YERLEŞİM</text>',
-           '<text x="337" y="14" text-anchor="end" fill="#79c0ff">mm / 1:1 · 35 × 50 cm tabaka</text>']
-    titles = ["KATMAN 1: TABAN / MOTORLAR", "KATMAN 2: GÜÇ VE DAĞITIM",
-              "KATMAN 3: KONTROL VE ALGILAMA", "KATMAN 4: İLAÇ TAŞIMA"]
+    out = [
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        'style="background: #FFFFFF; background-color: #FFFFFF; color-scheme: light;" '
+        'width="350mm" height="285mm" viewBox="0 0 350 285" '
+        'font-family="Arial, Helvetica, sans-serif" font-size="2.5" fill="#0F172A">',
+        '<rect width="350" height="285" fill="#FFFFFF"/>',
+        '<path d="' + ' '.join(f'M {x} 0 V 285' for x in range(0, 351, 5))
+        + ' ' + ' '.join(f'M 0 {y} H 350' for y in range(0, 286, 5))
+        + '" fill="none" stroke="#E2E8F0" stroke-width="0.15"/>',
+        '<rect x="5" y="3" width="340" height="15" rx="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.35"/>',
+        '<text x="10" y="9" fill="#1B4F72" font-size="3.9" font-weight="bold">'
+        'YTU CDTP - SELF-BALANCING MEDICINE CARRIER ROBOT</text>',
+        '<text x="10" y="14" fill="#475569" font-size="2.35">'
+        '150 x 100 mm Dekota | 40 x 20 mm cable riser | 190 mm wheel track: verify physical assembly</text>',
+        '<text x="337" y="9" text-anchor="end" fill="#B45309" font-size="3" font-weight="bold">TECHNICAL LAYOUT</text>',
+        '<text x="337" y="14" text-anchor="end" fill="#1B4F72">mm / 1:1 Scale · 35 x 50 cm sheet</text>',
+    ]
+    titles = [
+        "DECK 1: BASE / MOTORS & DRIVER",
+        "DECK 2: POWER & DISTRIBUTION",
+        "DECK 3: CONTROL & SENSING",
+        "DECK 4: PAYLOAD BAY & STATUS LED",
+    ]
     for index, (title, ox, oy, features) in enumerate(plates()):
         out.append(f'<g transform="translate({ox},{oy})">')
-        out.append(f'<text x="0" y="-2" fill="#f0883e" font-size="3.2" font-weight="bold">{titles[index]}</text>')
+        out.append(f'<text x="0" y="-2" fill="#1B4F72" font-size="3.2" font-weight="bold">{escape(titles[index])}</text>')
         for f in features:
-            color, fill = {"CUT_OUTLINE": ("#388bfd", "#161b22"),
-                           "CUT_HOLES": ("#f0883e", "#0d1117"),
-                           "REFERENCE": ("#3fb950", "#14231b"),
-                           "POCKET": ("#f0883e", "#261b15")}[f.layer]
+            color, fill = {
+                "CUT_OUTLINE": ("#1B4F72", "#FFFFFF"),
+                "CUT_HOLES": ("#B91C1C", "#FEF2F2"),
+                "REFERENCE": ("#0F766E", "#F0FDFA"),
+                "POCKET": ("#B45309", "#FFFBEB"),
+            }[f.layer]
             if f.name.startswith(("M4", "M3")):
-                color, fill = "#f85149", "#ff7b72"
-            elif f.name.startswith("Kablo"):
-                color, fill = "#58a6ff", "#13233a"
+                color, fill = "#B91C1C", "#FEE2E2"
+            elif f.name.startswith("Cable"):
+                color, fill = "#1B4F72", "#EFF6FF"
             elif f.name.startswith("Mini PDB"):
-                color, fill = "#bc8cff", "#1e192c"
+                color, fill = "#6C3483", "#F5F3FF"
             elif f.name.startswith("XL4016"):
-                color, fill = "#d29922", "#241d14"
-            elif f.name.startswith(("ESP32", "Batarya")):
-                color, fill = "#14b8a6", "#132426"
+                color, fill = "#B45309", "#FFFBEB"
+            elif f.name.startswith(("ESP32", "Battery")):
+                color, fill = "#0F766E", "#F0FDFA"
             elif f.name.startswith("MPU"):
-                color, fill = "#f0883e", "#261914"
-            attrs = (f'id="{title.split()[1]}-{features.index(f)}" class="{f.layer}" '
-                     f'fill="{fill}" stroke="{color}" stroke-width="0.4"')
+                color, fill = "#B45309", "#FFF7ED"
+            attrs = (
+                f'id="{title.split()[1]}-{features.index(f)}" class="{f.layer}" '
+                f'fill="{fill}" stroke="{color}" stroke-width="0.45"'
+            )
             if f.layer in ("REFERENCE", "POCKET"):
                 attrs += ' stroke-dasharray="1.4 0.8"'
             if f.height:
-                out.append(f'<rect {attrs} x="{f.x}" y="{f.y}" width="{f.width}" '
-                           f'height="{f.height}" rx="{f.radius}"><title>{escape(f.name)}</title></rect>')
+                out.append(
+                    f'<rect {attrs} x="{f.x}" y="{f.y}" width="{f.width}" '
+                    f'height="{f.height}" rx="{f.radius}"><title>{escape(f.name)}</title></rect>'
+                )
             else:
-                out.append(f'<circle {attrs} cx="{f.x}" cy="{f.y}" r="{f.width / 2}">'
-                           f'<title>{escape(f.name)}</title></circle>')
-            if not f.name.startswith(("M4", "M3", "Plaka")):
+                out.append(
+                    f'<circle {attrs} cx="{f.x}" cy="{f.y}" r="{f.width / 2}">'
+                    f'<title>{escape(f.name)}</title></circle>'
+                )
+            if not f.name.startswith(("M4", "M3", "Plate")):
                 tx = f.x + f.width / 2 if f.height else f.x
                 ty = f.y + f.height / 2 if f.height else f.y - f.width / 2 - 2
                 label, detail = {
-                    "Kablo bacasi 40 x 20": ("KABLO BACASI", "40 × 20 mm / dikey geçiş"),
-                    "Motor L-braket (olculecek)": ("JGB37", "L-braket"),
-                    "TB6612FNG": ("TB6612FNG", "Motor sürücü"),
-                    "Batarya (yerlesim)": ("3S 18650 Li-ion BATARYA", "Merkezde / yerleşim referansı"),
-                    "Mini PDB (yerlesim)": ("MİNİ PDB", "KF301 klemensler"),
-                    "XL4016 (yerlesim)": ("XL4016 REGÜLATÖR", "12 V → 5 V / yerleşim"),
-                    "MPU-6050 (yerlesim)": ("MPU-6050", "Tam merkez"),
-                    "ESP32 shield (olculecek)": ("ESP32 38-PIN SHIELD", "Vidalı terminal / ölçülecek"),
-                    "Kaset IC SINIRI 80 x 26": ("İLAÇ KASETİ / İÇ SINIR", "80 × 26 mm / tam kesilmez"),
-                    "Switch 19 x 13": ("SWITCH", "19 × 13 mm"),
-                    "Kayis 16 x 8": ("KAYIŞ GEÇİŞİ", "16 × 8 mm"),
-                    "Sigorta / cap 12.2": ("SİGORTA Ø12.2", ""),
-                    "LED / cap 5": ("DURUM LEDİ Ø5", ""),
-                    "TSOP2238 sol": ("TSOP2238 / SOL", ""),
-                    "TSOP2238 sag": ("TSOP2238 / SAĞ", ""),
-                    "Sarj pedi (+) 15 x 6": ("ŞARJ PEDİ (+)", "15 × 6 mm"),
-                    "Sarj pedi (-) 15 x 6": ("ŞARJ PEDİ (−)", "15 × 6 mm"),
+                    "Cable riser 40 x 20": ("CABLE RISER", "40 x 20 mm / vertical shaft"),
+                    "Motor L-bracket (measure)": ("JGB37", "L-bracket"),
+                    "TB6612FNG": ("TB6612FNG", "Motor driver"),
+                    "Battery (footprint)": ("3S 18650 Li-Ion BATTERY", "Centered / placement ref"),
+                    "Mini PDB (footprint)": ("MINI PDB", "KF301 terminals"),
+                    "XL4016 (footprint)": ("XL4016 REGULATOR", "12 V -> 5 V / placement"),
+                    "MPU-6050 (footprint)": ("MPU-6050", "Exact center"),
+                    "ESP32 shield (measure)": ("ESP32 38-PIN SHIELD", "Screw terminal / measure"),
+                    "Cassette INNER BOUNDARY 80 x 26": ("MEDICINE CASSETTE / INNER", "80 x 26 mm / no through-cut"),
+                    "Switch 19 x 13": ("SWITCH", "19 x 13 mm"),
+                    "Strap slot 16 x 8": ("STRAP SLOT", "16 x 8 mm"),
+                    "Fuse / dia 12.2": ("FUSE Ø12.2", ""),
+                    "LED / dia 5": ("STATUS LED Ø5", ""),
+                    "TSOP2238 left": ("TSOP2238 / LEFT", ""),
+                    "TSOP2238 right": ("TSOP2238 / RIGHT", ""),
+                    "Charge pad (+) 15 x 6": ("CHARGE PAD (+)", "15 x 6 mm"),
+                    "Charge pad (-) 15 x 6": ("CHARGE PAD (-)", "15 x 6 mm"),
                 }.get(f.name, (f.name, ""))
                 size = 2.1 if f.width <= 22 else 2.8
-                if f.name.startswith(("Sarj pedi", "Kayis")):
+                if f.name.startswith(("Charge pad", "Strap slot")):
                     size = 1.8
                 if not f.height:
                     size = 2.3
-                out.append(f'<text x="{tx}" y="{ty - 1 if detail else ty + 0.8}" '
-                           f'text-anchor="middle" fill="#e6edf3" font-weight="bold" '
-                           f'font-size="{size}">{escape(label)}</text>')
+                out.append(
+                    f'<text x="{tx}" y="{ty - 1 if detail else ty + 0.8}" '
+                    f'text-anchor="middle" fill="#0F172A" font-weight="bold" '
+                    f'font-size="{size}">{escape(label)}</text>'
+                )
                 if detail:
-                    out.append(f'<text x="{tx}" y="{ty + 3}" text-anchor="middle" '
-                               f'fill="{color}" font-size="{min(size, 2.3)}">{escape(detail)}</text>')
-        out.append('<path d="M 0 103 V 106 M 0 104.5 H 150 M 150 103 V 106" '
-                   'fill="none" stroke="#58a6ff" stroke-width="0.2" stroke-dasharray="1 1"/>')
-        out.append('<text x="75" y="110" text-anchor="middle" fill="#79c0ff">150 mm × 100 mm · ÖN / +Y</text></g>')
-    out.append('<rect x="5" y="263" width="340" height="19" rx="2" fill="#161b22" stroke="#30363d" stroke-width="0.3"/>')
+                    out.append(
+                        f'<text x="{tx}" y="{ty + 3}" text-anchor="middle" '
+                        f'fill="{color}" font-size="{min(size, 2.25)}">{escape(detail)}</text>'
+                    )
+        out.append(
+            '<path d="M 0 103 V 106 M 0 104.5 H 150 M 150 103 V 106" '
+            'fill="none" stroke="#1B4F72" stroke-width="0.25" stroke-dasharray="1 1"/>'
+        )
+        out.append('<text x="75" y="110" text-anchor="middle" fill="#1B4F72" font-weight="bold">150 mm x 100 mm · FRONT / +Y</text></g>')
+    out.append('<rect x="5" y="263" width="340" height="19" rx="2" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="0.35"/>')
     notes = [
-        "MAVİ: dış kesim  |  TURUNCU: açıklıklar  |  KIRMIZI: Ø4.4 mm M4 tij, kenardan 6 mm",
-        "KESİLMEZ: kesikli kart / IR / ped referansları ve 80 × 26 mm kaset iç sınırı. Kaset sağlam tavan üzerine çerçevelenir.",
-        "Kart / braket delikleri ve TSOP2238 tutucusu ölçülecek. CAM: yalnız CUT_OUTLINE + CUT_HOLES katmanlarını seçin.",
-        "1:1 baskı: %100 / sayfaya sığdırma kapalı. Kontrol çubuğu: 50 mm",
+        "NAVY: outer profile cut  |  CRIMSON: through-holes & Ø4.4 mm M4 threaded rods (6 mm edge inset)",
+        "DO NOT THROUGH-CUT: dashed PCB/IR/pad references and 80 x 26 mm cassette inner pocket (framed atop solid deck).",
+        "Verify PCB/bracket holes and TSOP2238 mount against physical parts. CAM export: select CUT_OUTLINE + CUT_HOLES only.",
+        "1:1 Print Verification: 100% scale / disable fit-to-page. Calibration bar: 50 mm",
     ]
     for i, note in enumerate(notes):
-        out.append(f'<text x="10" y="{267 + i * 4}" fill="#c9d1d9" font-size="2.4">{escape(note)}</text>')
-    out.append('<path d="M 265 279 h 50 m -50 -1 v 2 m 50 -2 v 2" fill="none" stroke="#79c0ff" stroke-width="0.2"/>')
+        out.append(f'<text x="10" y="{267 + i * 4}" fill="#334155" font-size="2.35">{escape(note)}</text>')
+    out.append('<path d="M 265 279 h 50 m -50 -1 v 2 m 50 -2 v 2" fill="none" stroke="#1B4F72" stroke-width="0.3"/>')
     return "\n".join(out + ["</svg>", ""])
 
 

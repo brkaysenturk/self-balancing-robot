@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODUL: KASKAD PID vs. 5-DURUMLU LQI GERCEK WEBOTS KARSILASTIRMA GRAFIGI
+MODULE: CASCADE PID vs. 5-STATE LQI WEBOTS COMPARISON PLOTTER
 ================================================================================
-Ayni Webots dijital ikiz ortaminda (Tohum=42) mevcut Kaskad PID kontrolcusu ile
-DARE tabanli 5 durumlu LQI kontrolcusunu 5 temel senaryoda (push, driving, turns,
-rob_imu_offset, homing) kafa kafaya kosturarak 300 DPI `pid_vs_lqi_comparison.png`
-grafigini uretir.
+Runs the active Cascade PID (#15) and DARE-synthesized 5-state discrete LQI (#0)
+controllers head-to-head across 5 scenarios (push, driving, turns, imu_offset,
+homing) in Webots R2025a (Seed=42) and produces the 300 DPI thesis figure:
+- Output: `analysis/figures/python/pid_vs_lqi_comparison.png`
 ================================================================================
 """
 
@@ -27,10 +27,9 @@ for p in (str(PROJECT_ROOT), str(PID_DIR), str(COMP_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from analysis.thesis_style import PALETTE, apply_thesis_style, style_axes  # noqa: E402
 from plot_tuned_system import (  # noqa: E402
-    COLOR_PRIMARY,
     COLOR_REF,
-    COLOR_SECONDARY,
     FIG_DIR,
     load_csv_columns,
     safe_savefig,
@@ -38,14 +37,16 @@ from plot_tuned_system import (  # noqa: E402
 from self_balancing_robot import CONFIG, DCMotorModel  # noqa: E402
 import simulation_runner as simulation  # noqa: E402
 
-COLOR_PID = COLOR_PRIMARY       # Mavi
-COLOR_LQI = COLOR_SECONDARY     # Yesil
+apply_thesis_style()
+
+COLOR_PID = PALETTE["navy"]
+COLOR_LQI = PALETTE["teal"]
 
 
 def run_controller_suite(mode: str, base_port: int) -> dict[str, dict[str, np.ndarray]]:
-    """Verilen kontrolcu modu ('pid' veya 'lqi') icin 5 Webots senaryosunu kosar."""
+    """Run all 5 Webots benchmark scenarios for a controller mode ('pid' or 'lqi')."""
     webots_exe = simulation.get_webots_executable()
-    world_path = PROJECT_ROOT / "webots" / "worlds" / "webots_self_balancing_robot.wbt"
+    world_path = PROJECT_ROOT / "webots" / "worlds" / "self_balancing_robot.wbt"
 
     specs = {
         "push": (3000, {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5"}),
@@ -117,7 +118,7 @@ def plot_pid_vs_lqi(
     pid_tr: dict[str, dict[str, np.ndarray]],
     lqi_tr: dict[str, dict[str, np.ndarray]],
 ) -> Path:
-    """6 panelli Kaskad PID vs. 5-Durumlu LQI karsilastirma grafigini uretir."""
+    """Generate the 6-panel Cascade PID vs. 5-State LQI thesis comparison figure."""
     motor = DCMotorModel(
         v_battery=CONFIG.motor.v_battery,
         r_armature=CONFIG.motor.r_armature,
@@ -137,16 +138,16 @@ def plot_pid_vs_lqi(
         max_pwm=CONFIG.motor.max_pwm,
     )
 
-    fig, axes = plt.subplots(3, 2, figsize=(14.0, 12.2))
+    fig, axes = plt.subplots(3, 2, figsize=(14.2, 12.4))
     fig.suptitle(
-        "Kontrolcü Karşılaştırması: Kaskad PID vs. 5-Durumlu Ayrık Zamanlı LQI (DARE, Webots Tohum=42)",
+        "Controller Comparison: Cascade PID (#15) vs. 5-State Discrete LQI (DARE #0, Webots Seed = 42)",
         fontsize=13.5,
         fontweight="bold",
         y=0.985,
     )
 
     # ------------------------------------------------------------------
-    # Panel (0, 0): +/-1.5 N Durtme Toparlanmasi - Govde Egim Acisi
+    # Panel (0, 0): ±1.5 N Push Recovery - Body Pitch Angle
     # ------------------------------------------------------------------
     ax = axes[0, 0]
     p_psh = pid_tr["push"]
@@ -163,27 +164,27 @@ def plot_pid_vs_lqi(
         lw=1.3,
         ls="--",
         alpha=0.9,
-        label=f"Kaskad PID (Tepe: {p_peak:.2f}°, Son 3s RMS: {p_tail_vel*1000:.2f} mm/s)",
+        label=f"Cascade PID (Peak: {p_peak:.2f}°, Final 3 s RMS: {p_tail_vel*1000:.2f} mm/s)",
     )
     ax.plot(
         l_psh["time"],
         l_psh["pitch"],
         color=COLOR_LQI,
-        lw=1.5,
-        label=f"5-Durumlu LQI (Tepe: {l_peak:.2f}°, Son 3s RMS: {l_tail_vel*1000:.2f} mm/s)",
+        lw=1.6,
+        label=f"5-State LQI (Peak: {l_peak:.2f}°, Final 3 s RMS: {l_tail_vel*1000:.2f} mm/s)",
     )
     ax.axvline(5.0, color=COLOR_REF, ls=":", lw=0.9, alpha=0.6)
     ax.axvline(17.0, color=COLOR_REF, ls=":", lw=0.9, alpha=0.6)
-    ax.set_ylabel("Eğim Açısı (derece)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     ymax = max(p_peak, l_peak, 2.0)
-    ax.set_ylim(-ymax * 1.25, ymax * 1.38)
-    ax.set_title("Modül A: +/-1.5 N Dürtme Sırasında Gövde Eğim Yanıtı", fontsize=10.5)
+    ax.set_ylim(-ymax * 1.25, ymax * 1.42)
+    ax.set_title("Module A: Body Pitch Response During ±1.5 N Impulses", fontsize=10.5)
     ax.legend(loc="upper right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (0, 1): Modul B Surus & Durdurma Sonrasi Konum Oturmasi
+    # Panel (0, 1): Module B Drive & Post-Brake Position Hold
     # ------------------------------------------------------------------
     ax = axes[0, 1]
     p_drv = pid_tr["driving"]
@@ -198,32 +199,32 @@ def plot_pid_vs_lqi(
     p_hold_vel_rms = float(np.sqrt(np.mean(p_drv["velocity"][p_stop] ** 2))) * 1000.0
     l_hold_vel_rms = float(np.sqrt(np.mean(l_drv["velocity"][l_stop] ** 2))) * 1000.0
 
-    ax.axhspan(0.80, 1.20, color="#27AE60", alpha=0.12, label="Hedef Bölge (0.80–1.20 m)")
-    ax.axvspan(13.0, 16.0, color="#F39C12", alpha=0.14, label="3s Duruş Penceresi (13–16 s)")
+    ax.axhspan(0.80, 1.20, color=PALETTE["teal"], alpha=0.12, label="Spec Target Band (0.80–1.20 m)")
+    ax.axvspan(13.0, 16.0, color=PALETTE["amber"], alpha=0.14, label="3 s Hold Window (13–16 s)")
     ax.plot(
         p_drv["time"],
         p_pos,
         color=COLOR_PID,
         lw=1.4,
         ls="--",
-        label=f"PID ({p_hold_dist:.3f} m | Duruş RMS: {p_hold_vel_rms:.2f} mm/s)",
+        label=f"PID ({p_hold_dist:.3f} m | Hold RMS: {p_hold_vel_rms:.2f} mm/s)",
     )
     ax.plot(
         l_drv["time"],
         l_pos,
         color=COLOR_LQI,
         lw=1.7,
-        label=f"LQI ({l_hold_dist:.3f} m | Duruş RMS: {l_hold_vel_rms:.2f} mm/s)",
+        label=f"LQI ({l_hold_dist:.3f} m | Hold RMS: {l_hold_vel_rms:.2f} mm/s)",
     )
-    ax.set_ylabel("Katedilen Mesafe (m)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
-    ax.set_ylim(-0.15, max(float(np.max(p_pos)), float(np.max(l_pos)), 1.25) * 1.28)
-    ax.set_title("Modül B: İleri/Geri Sürüş ve Fren Sonrası Konum Oturması", fontsize=10.5)
+    ax.set_ylabel("Travel Distance (m)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
+    ax.set_ylim(-0.15, max(float(np.max(p_pos)), float(np.max(l_pos)), 1.25) * 1.30)
+    ax.set_title("Module B: Forward/Reverse Cruise and Post-Brake Position Hold", fontsize=10.5)
     ax.legend(loc="upper right", fontsize=7.9)
-    ax.grid(True)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (1, 0): +1.0° IMU Montaj Ofseti Altinda Konum Stabilitesi
+    # Panel (1, 0): Position Stability Under +1.0° IMU Mounting Offset
     # ------------------------------------------------------------------
     ax = axes[1, 0]
     p_off = pid_tr["rob_imu_offset"]
@@ -239,27 +240,27 @@ def plot_pid_vs_lqi(
         color=COLOR_PID,
         lw=1.4,
         ls="--",
-        label=f"Kaskad PID (Max |Y|: {p_max_drift:.1f} cm)",
+        label=f"Cascade PID (Max |Y|: {p_max_drift:.1f} cm)",
     )
     ax.plot(
         l_off["time"],
         l_drift_cm,
         color=COLOR_LQI,
         lw=1.7,
-        label=f"5-Durumlu LQI (Max |Y|: {l_max_drift:.1f} cm)",
+        label=f"5-State LQI (Max |Y|: {l_max_drift:.1f} cm)",
     )
-    ax.axhline(15.0, color="#7F8C8D", ls=":", lw=1.0)
-    ax.axhline(-15.0, color="#7F8C8D", ls=":", lw=1.0)
-    ax.set_ylabel("Konum Sapması Y (cm)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.axhline(15.0, color=PALETTE["slate"], ls=":", lw=1.0)
+    ax.axhline(-15.0, color=PALETTE["slate"], ls=":", lw=1.0)
+    ax.set_ylabel("Position Drift Y (cm)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     ymax_off = max(p_max_drift, l_max_drift, 16.0)
-    ax.set_ylim(-ymax_off * 1.15, ymax_off * 1.38)
-    ax.set_title("Gürbüzlük: +1.0° IMU Montaj Ofseti Telafisi", fontsize=10.5)
+    ax.set_ylim(-ymax_off * 1.15, ymax_off * 1.40)
+    ax.set_title("Robustness: +1.0° IMU Mounting Offset Compensation", fontsize=10.5)
     ax.legend(loc="upper right", fontsize=8.4)
-    ax.grid(True)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (1, 1): Motor Gerilimi ve Ortalama Batarya Akimi (Verimlilik)
+    # Panel (1, 1): Battery Current Efficiency During Cruise
     # ------------------------------------------------------------------
     ax = axes[1, 1]
     w_over_2r = CONFIG.mechanics.track_width / (2.0 * CONFIG.mechanics.wheel_radius)
@@ -267,7 +268,7 @@ def plot_pid_vs_lqi(
     def _compute_ibatt(ev: dict[str, np.ndarray]) -> np.ndarray:
         vals = []
         for vl, vr, om, yr in zip(
-            ev["left_volts"], ev["right_volts"], ev["omega"], ev["yaw_rate"]
+            ev["left_volts"], ev["right_volts"], ev["omega"], ev["yaw_rate"], strict=True
         ):
             dw = float(yr) * w_over_2r
             _, i_l = motor.compute_torque(float(vl), float(om) + dw)
@@ -287,25 +288,25 @@ def plot_pid_vs_lqi(
         lw=1.2,
         ls="--",
         alpha=0.88,
-        label=f"Kaskad PID (Sürüş Ort. Akım: {p_i_mean:.3f} A)",
+        label=f"Cascade PID (Mean Current: {p_i_mean:.3f} A)",
     )
     ax.plot(
         l_drv["time"],
         l_ibatt,
         color=COLOR_LQI,
-        lw=1.4,
-        label=f"5-Durumlu LQI (Sürüş Ort. Akım: {l_i_mean:.3f} A)",
+        lw=1.5,
+        label=f"5-State LQI (Mean Current: {l_i_mean:.3f} A)",
     )
-    ax.set_ylabel("Toplam Batarya Akımı (A)", fontweight="bold")
-    ax.set_xlabel("Zaman (saniye)", fontweight="bold")
+    ax.set_ylabel("Total Battery Current (A)", fontweight="bold")
+    ax.set_xlabel("Time (s)", fontweight="bold")
     imax = max(float(np.max(p_ibatt)), float(np.max(l_ibatt)), 0.5)
     ax.set_ylim(0.0, imax * 1.28)
-    ax.set_title("Enerji Verimliliği: Sürüş Sırasında Anlık Batarya Akımı (12 V)", fontsize=10.5)
+    ax.set_title("Energy Efficiency: Instantaneous Battery Current During Cruise (12 V)", fontsize=10.5)
     ax.legend(loc="upper right", fontsize=8.3)
-    ax.grid(True)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (2, 0): Modul C 2.5 cm TCRT5000 Otonom IR Yanaşma
+    # Panel (2, 0): Module C Autonomous 38 kHz IR Homing
     # ------------------------------------------------------------------
     ax = axes[2, 0]
     p_hom = pid_tr["homing"]
@@ -324,65 +325,65 @@ def plot_pid_vs_lqi(
         color=COLOR_PID,
         lw=1.5,
         ls="--",
-        label=f"PID (Ön Y={float(p_fy[-1]):.3f} m, |Yaw|={p_yaw_fin:.1f}°)",
+        label=f"PID (Front Y={float(p_fy[-1]):.3f} m, |Yaw|={p_yaw_fin:.1f}°)",
     )
     ax.plot(
         l_fx,
         l_fy,
         color=COLOR_LQI,
         lw=1.8,
-        label=f"LQI (Ön Y={float(l_fy[-1]):.3f} m, |Yaw|={l_yaw_fin:.1f}°)",
+        label=f"LQI (Front Y={float(l_fy[-1]):.3f} m, |Yaw|={l_yaw_fin:.1f}°)",
     )
-    ax.axhline(1.453, color="#D9534F", ls="-", lw=2.0, alpha=0.65, label="Tampon Yüzeyi (Y = 1.453 m)")
-    ax.scatter([0.0], [1.453], color="#27AE60", marker="s", s=65, zorder=6)
+    ax.axhline(1.453, color=PALETTE["crimson"], ls="-", lw=2.0, alpha=0.70, label="Dock Bumper Face (Y = 1.453 m)")
+    ax.scatter([0.0], [1.453], color=PALETTE["teal"], marker="s", s=65, zorder=6)
     ax.axvline(0.0, color=COLOR_REF, ls=":", lw=0.9, alpha=0.6)
-    ax.set_ylabel("Ön Tampon Y Konumu (m)", fontweight="bold")
-    ax.set_xlabel("Ön Tampon X Konumu (cm)", fontweight="bold")
+    ax.set_ylabel("Front Bumper Y (m)", fontweight="bold")
+    ax.set_xlabel("Front Bumper X (cm)", fontweight="bold")
     ax.set_xlim(-14.0, 14.0)
     ax.set_ylim(1.13, 1.49)
-    ax.set_title("Modül C: 2.5 cm TCRT5000 İstasyona Otonom IR Yanaşma", fontsize=10.5)
+    ax.set_title("Module C: Sensor-Only 2.5 cm TCRT5000 Autonomous IR Docking", fontsize=10.5)
     ax.legend(loc="lower right", fontsize=8.0)
-    ax.grid(True)
+    style_axes(ax)
 
     # ------------------------------------------------------------------
-    # Panel (2, 1): Nicel Karsilastirma Ozeti (PID = %100 Referans)
+    # Panel (2, 1): Quantitative Comparison Summary (PID = 100% Baseline)
     # ------------------------------------------------------------------
     ax = axes[2, 1]
     metric_labels = [
-        "1.5 N İtme Sonrası\nSon 3s Hız RMS",
-        "1.5 N Dürtme\nTepe Eğim Sapması",
-        "Sürüş Sonrası 3s\nDuruş Hız RMS",
-        "Sürüş Ortalama\nBatarya Akımı",
-        "+1.0° IMU Ofseti\nMax |Y| Sapma",
+        "Post-1.5 N Push\nFinal 3 s Speed RMS",
+        "±1.5 N Impulse\nPeak Pitch Angle",
+        "Post-Drive 3 s\nHold Speed RMS",
+        "Cruise Mean\nBattery Current",
+        "+1.0° IMU Offset\nMax |Y| Drift",
     ]
     pid_vals = [p_tail_vel * 1000.0, p_peak, p_hold_vel_rms, p_i_mean * 1000.0, p_max_drift]
     lqi_vals = [l_tail_vel * 1000.0, l_peak, l_hold_vel_rms, l_i_mean * 1000.0, l_max_drift]
     units = [" mm/s", "°", " mm/s", " mA", " cm"]
 
-    pct_lqi = [(lv / pv * 100.0) if pv > 1e-9 else 100.0 for pv, lv in zip(pid_vals, lqi_vals)]
+    pct_lqi = [(lv / pv * 100.0) if pv > 1e-9 else 100.0 for pv, lv in zip(pid_vals, lqi_vals, strict=True)]
     y_idx = np.arange(len(metric_labels))
 
-    ax.barh(y_idx + 0.17, [100.0] * len(metric_labels), height=0.30, color=COLOR_PID, alpha=0.50, label="Kaskad PID (%100 Referans)")
+    ax.barh(y_idx + 0.17, [100.0] * len(metric_labels), height=0.30, color=COLOR_PID, alpha=0.50, label="Cascade PID (100% Ref.)")
     bars = ax.barh(
         y_idx - 0.17,
         pct_lqi,
         height=0.30,
-        color=[COLOR_LQI if p <= 100.0 else "#E67E22" for p in pct_lqi],
+        color=[COLOR_LQI if p <= 100.0 else PALETTE["amber"] for p in pct_lqi],
         alpha=0.90,
-        label="5-Durumlu LQI (% PID'e Göre; Küçük = Daha İyi)",
+        label="5-State LQI (% of PID; Lower = Better)",
     )
     ax.axvline(100.0, color=COLOR_REF, ls="--", lw=1.0)
     ax.set_yticks(y_idx)
     ax.set_yticklabels(metric_labels, fontsize=8.3)
     ax.set_ylim(4.65, -1.25)
     max_pct = max([100.0, *pct_lqi])
-    ax.set_xlim(0.0, max_pct * 1.85)
-    ax.set_xlabel("Kaskad PID'e Göre Bağıl Değer (%)", fontweight="bold")
-    ax.set_title("Nicel Performans Özeti (Gerçek Webots: PID -> LQI)", fontsize=10.5)
-    ax.legend(loc="upper center", ncol=2, fontsize=7.6, frameon=True)
-    ax.grid(True, axis="x")
+    ax.set_xlim(0.0, max_pct * 1.92)
+    ax.set_xlabel("Relative Metric Value vs. Cascade PID (%)", fontweight="bold")
+    ax.set_title("Quantitative Performance Summary (Webots: PID → LQI)", fontsize=10.5)
+    ax.legend(loc="upper center", ncol=2, fontsize=7.8)
+    style_axes(ax, grid_axis="x")
 
-    for bar, pv, lv, u, pct in zip(bars, pid_vals, lqi_vals, units, pct_lqi):
+    for bar, pv, lv, u, pct in zip(bars, pid_vals, lqi_vals, units, pct_lqi, strict=True):
         fmt = ".0f" if u == " mA" else ".2f"
         txt = f"{pv:{fmt}}{u} -> {lv:{fmt}}{u} ({pct:.0f}%)"
         txt_x = max(bar.get_width(), 100.0) + max_pct * 0.03
@@ -403,11 +404,11 @@ def plot_pid_vs_lqi(
 
 
 def main() -> None:
-    print("Kaskad PID ve 5-Durumlu LQI Webots karsilastirmasi baslatiliyor...")
+    print("Running Webots Cascade PID vs. 5-State LQI benchmark...")
     pid_traces = run_controller_suite("pid", 1350)
     lqi_traces = run_controller_suite("lqi", 1360)
     out = plot_pid_vs_lqi(pid_traces, lqi_traces)
-    print(f"[OK] PID vs LQI karsilastirma grafigi kaydedildi: {out}")
+    print(f"[OK] Saved PID vs. LQI figure: {out}")
 
 
 if __name__ == "__main__":
