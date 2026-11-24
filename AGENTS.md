@@ -1,4 +1,4 @@
-# YTU ÇDTP — İki Tekerlekli Ev İçi Hasta Destek ve İlaç Taşıma Robotu
+# İki Tekerlekli Ev İçi Hasta Destek ve İlaç Taşıma Denge Robotu
 
 ## Kapsamlı Proje Hafızası, Mimari Kararlar ve Gelişim Dokümanı (AGENTS.md)
 
@@ -14,6 +14,7 @@
   Tüm matematik, açılar, birimler ve formüller düz metin (plain text) olarak yazılacaktır:
   Örnek: `45 derece`, `5.0 saniye`, `30 FPS`, `50 Hz`, `Kp = 0.16`, `v_max = A * w`, `+/- 45 derece`, `tau = 45 ms`.
 - **DOKÜMANTASYONA VE COMMITLERE ANLIK KONUŞMA SAYILARI YAZILMAYACAK:**
+- **GIT COMMIT DİLİ VE FORMATI (STRICT ENGLISH):** Tüm Git commit mesajları istisnasız İngilizce ve Conventional Commits formatında (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, `test:`) yazılacaktır.
 - **DOSYA BAĞLANTILARI:** Kod ve tasarım dosyalarına her zaman GitHub markdown link formatında (`[dosya_adi](file:///c:/YTU/self-balancing-robot/...)`) tıklanabilir referans verilecektir.
 
 ---
@@ -161,7 +162,7 @@ self_balancing_robot/
 │   ├── specs/                            # Resmi şartname, takvim ve tanıtım PDF'leri
 │   ├── reports/                          # FR-1558 yönetim planı ve proje raporları
 │   ├── cad/                              # Lazer kesim DXF ve teknik SVG şablonları (150x100 mm)
-│   ├── assets/                           # Durum akışı (durum_akisi.svg), sistem mimarisi (sistem_mimarisi.svg) ve renderlar
+│   ├── assets/                           # self_balancing_robot_architecture.svg, self_balancing_robot_flowchart.svg
 │   ├── voltage_model.md                  # DC motor ve TB6612 gerilim/tork modeli varsayımları
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
@@ -173,14 +174,17 @@ self_balancing_robot/
 │   ├── dc_motor_model.py                 # JGB37 armatür direnci, ters EMK, redüktör ve sürtünme modeli
 │   ├── disturbance_observer.py           # Paylaşılan açısal-momentum Q-filtreli bozucu gözlemleyicisi
 │   ├── ir_homing.py                      # 38 kHz IR verici, 2x TSOP2238 ve TCRT5000 yanaşma kontrolcüsü
+│   ├── launcher.py                       # Kök çalıştırıcı CLI modülü
 │   ├── lqi_controller.py                 # 5-durumlu ayrık zamanlı LQI (DARE) ve PI dönüş kontrolcüsü
 │   ├── pid_controller.py                 # Gerilim tabanlı kaskad denge kontrolü ve PI dönüş kontrolcüsü
 │   ├── sensor_fusion.py                  # 2-durumlu [pitch, gyro_bias] Kalman filtresi + kol telafisi
 │   └── telemetry.py                      # Zaman serisi CSV telemetri kaydedicisi
-├── tests/                                # Pytest / unittest birim ve Webots doğrulama testleri
+├── tests/                                # Kategorize testler (platform, control, optimization, webots)
 ├── webots/                               # Webots R2025a dijital ikiz ortamı
-│   ├── worlds/webots_self_balancing_robot.wbt  # Dijital ikiz simülasyon dünyası
-│   └── controllers/                      # Webots adaptörleri (webots_main/ ve ir_beacon/)
+│   ├── worlds/self_balancing_robot.wbt   # Dijital ikiz simülasyon dünyası
+│   └── controllers/                      # Webots adaptörleri (webots_self_balancing_robot/ ve ir_beacon/)
+├── main.bat                              # Windows kök başlatıcı betiği
+├── robot_launcher.py                     # Python kök başlatıcı giriş noktası
 ├── pyproject.toml                        # Paket ve pytest yapılandırması
 ├── setup_env.bat                         # Python sanal ortamı ve pyproject bağımlılık kurulumu
 ├── pyrightconfig.json                    # Pyright tip ve modül yolu yapılandırması
@@ -196,8 +200,8 @@ self_balancing_robot/
 
 ## 7. Webots Simülasyonu ve Gerilim Kontrolü
 
-- **Simülasyon Dünyası:** [webots_self_balancing_robot.wbt](file:///c:/YTU/self-balancing-robot/webots/worlds/webots_self_balancing_robot.wbt)
-- **Webots Adaptörü:** [webots_main.py](file:///c:/YTU/self-balancing-robot/webots/controllers/webots_main/webots_main.py)
+- **Simülasyon Dünyası:** [self_balancing_robot.wbt](file:///c:/YTU/self-balancing-robot/webots/worlds/self_balancing_robot.wbt)
+- **Webots Adaptörü:** [webots_self_balancing_robot.py](file:///c:/YTU/self-balancing-robot/webots/controllers/webots_self_balancing_robot/webots_self_balancing_robot.py)
 - **Çekirdek Paket (`self_balancing_robot`):**
   - Robot & Kontrolör Konfigürasyonu (SSOT): [config.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/config.py) (`CONFIG`, `RobotConfig`)
   - JGB37 & TB6612 Fiziksel Motor Modeli: [dc_motor_model.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/dc_motor_model.py) (`DCMotorModel`)
@@ -206,7 +210,7 @@ self_balancing_robot/
   - Paylaşılan Açısal-Momentum DOB: [disturbance_observer.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/disturbance_observer.py) (`DisturbanceObserver`)
   - 2-Durumlu Kalman Sensör Füzyonu: [sensor_fusion.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/sensor_fusion.py) (`SensorFusion`)
   - Zaman Serisi Telemetri Kaydedici: [telemetry.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/telemetry.py) (`TelemetryLogger`)
-  - Sistem ve Durum Diyagramları: [durum_akisi.svg](file:///c:/YTU/self-balancing-robot/docs/assets/durum_akisi.svg), [sistem_mimarisi.svg](file:///c:/YTU/self-balancing-robot/docs/assets/sistem_mimarisi.svg)
+  - Sistem ve Durum Diyagramları: [self_balancing_robot_flowchart.svg](file:///c:/YTU/self-balancing-robot/docs/assets/self_balancing_robot_flowchart.svg), [self_balancing_robot_architecture.svg](file:///c:/YTU/self-balancing-robot/docs/assets/self_balancing_robot_architecture.svg)
 
 ### 7.1. Fiziksel ve Kinematik Modelleme
 
@@ -238,9 +242,9 @@ self_balancing_robot/
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
 - **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **55 testin tamamı (51 birim + 4 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 51 birim testi 1 saniyenin altında tamamlanır.
-- **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
-- **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
-- **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.
-- **IR Alıcı-Verici İstasyona Yanaşma Testi ([test_simulation_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/test_simulation_ir_homing.py)):** 30 cm yaklaşma konisi içinden 3 farklı başlangıçla (sol çapraz, sağ sınır, +80 derece kör tarama) 2x TSOP2238 + TCRT5000 + 2x 38 kHz IR LED & 28 mm siyah bölme S-eğrisi nirengisiyle çarpışmasız yanaşma (`max_front_y <= 1.448 m`, huni içi `|X| <= 1.40 cm`, son `|Yaw| <= 6.0 derece`).
-- **Birim Testleri:** [test_config_consistency.py](file:///c:/YTU/self-balancing-robot/tests/test_config_consistency.py), [test_dc_motor_model.py](file:///c:/YTU/self-balancing-robot/tests/test_dc_motor_model.py), [test_sensor_fusion.py](file:///c:/YTU/self-balancing-robot/tests/test_sensor_fusion.py), [test_pid_controller.py](file:///c:/YTU/self-balancing-robot/tests/test_pid_controller.py), [test_lqi_controller.py](file:///c:/YTU/self-balancing-robot/tests/test_lqi_controller.py), [test_disturbance_observer.py](file:///c:/YTU/self-balancing-robot/tests/test_disturbance_observer.py), [test_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/test_ir_homing.py), [test_pid_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/test_pid_optimizer.py) ve [test_unified_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/test_unified_optimizer.py).
+- **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
+- **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
+- **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.
+- **IR Alıcı-Verici İstasyona Yanaşma Testi ([test_simulation_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_ir_homing.py)):** 30 cm yaklaşma konisi içinden 3 farklı başlangıçla (sol çapraz, sağ sınır, +80 derece kör tarama) 2x TSOP2238 + TCRT5000 + 2x 38 kHz IR LED & 28 mm siyah bölme S-eğrisi nirengisiyle çarpışmasız yanaşma (`max_front_y <= 1.448 m`, huni içi `|X| <= 1.40 cm`, son `|Yaw| <= 6.0 derece`).
+- **Birim Testleri:** [test_config_consistency.py](file:///c:/YTU/self-balancing-robot/tests/platform/test_config_consistency.py), [test_chassis_geometry.py](file:///c:/YTU/self-balancing-robot/tests/platform/test_chassis_geometry.py), [test_dc_motor_model.py](file:///c:/YTU/self-balancing-robot/tests/control/test_dc_motor_model.py), [test_sensor_fusion.py](file:///c:/YTU/self-balancing-robot/tests/control/test_sensor_fusion.py), [test_pid_controller.py](file:///c:/YTU/self-balancing-robot/tests/control/test_pid_controller.py), [test_lqi_controller.py](file:///c:/YTU/self-balancing-robot/tests/control/test_lqi_controller.py), [test_disturbance_observer.py](file:///c:/YTU/self-balancing-robot/tests/control/test_disturbance_observer.py), [test_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/control/test_ir_homing.py), [test_pid_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/optimization/test_pid_optimizer.py) ve [test_unified_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/optimization/test_unified_optimizer.py).
 - **Telemetri ve Kutu Denetimi:** Eğim telemetrisinde `pitch_deg` gerçek fizik açısı, `pitch_est_deg` 2-durumlu Kalman filtresi kestirimidir. Gerilim komut sütunları volt birimindedir (`cmd_left_volts`, `cmd_right_volts`). Kutu güvenliği robotun yerel ekseninde denetlenir. Eşzamanlı sürüş/dönüş ve gerçek donanım bu testlerle doğrulanmış sayılmaz.

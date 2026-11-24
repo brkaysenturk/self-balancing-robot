@@ -31,7 +31,7 @@ jobs:
 
     - name: Lint (ruff)
       run: |
-        python -m ruff check self_balancing_robot tests analysis webots docs/cad
+        python -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad
 
     - name: Run Test Suite
       env:

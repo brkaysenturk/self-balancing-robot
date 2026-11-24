@@ -1,4 +1,4 @@
-# Donanım Bileşen Testi (`component_test`)
+# Donanım Bileşen Testi (`component_test/`)
 
 Bu klasör, **ESP32 DevKit V1 + MPU-6050 + TB6612FNG + JGB37 Motorlar (ve Enkoderler)** için güvenli masaüstü (bench) doğrulama yazılımını içerir.
 

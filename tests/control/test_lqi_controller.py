@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from analysis.controllers.lqi.design_lqi import design_lqi
 from self_balancing_robot import CONFIG, LQIController, PIDController

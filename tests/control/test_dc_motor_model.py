@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from self_balancing_robot.dc_motor_model import DCMotorModel
 
@@ -32,7 +32,7 @@ class MotorModelTests(unittest.TestCase):
         motor = DCMotorModel()
         positive = motor.compute_torque(6.0, 10.0)
         negative = motor.compute_torque(-6.0, -10.0)
-        for a, b in zip(positive, negative):
+        for a, b in zip(positive, negative, strict=True):
             self.assertAlmostEqual(a, -b)
 
     def test_pwm_resolution(self):

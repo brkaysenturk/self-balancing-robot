@@ -56,8 +56,8 @@ def has_webots() -> bool:
 
 
 def run_pid_test() -> None:
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    world_path = os.path.join(project_root, "webots", "worlds", "webots_self_balancing_robot.wbt")
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    world_path = os.path.join(project_root, "webots", "worlds", "self_balancing_robot.wbt")
     webots_exe = get_webots_executable()
 
     telemetry_dir = os.path.join(project_root, "logs", "validation", "pid_balance")

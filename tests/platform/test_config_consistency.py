@@ -6,7 +6,7 @@ import re
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from self_balancing_robot import (
     CONFIG,
@@ -109,7 +109,7 @@ class ConfigConsistencyTests(unittest.TestCase):
 
     def test_every_config_field_is_read(self):
         """SSOT: her CONFIG alt veri sinifi alani uretim kodunda en az bir kez okunmalidir."""
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         sources = []
         for pattern in ("self_balancing_robot/**/*.py", "webots/controllers/**/*.py", "analysis/**/*.py"):
             for path in root.glob(pattern):

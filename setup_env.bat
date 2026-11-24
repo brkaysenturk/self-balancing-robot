@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 chcp 65001 >nul
 cd /d "%~dp0"
 
@@ -84,11 +84,33 @@ echo [Dogrulama] Proje ve ana bagimliliklar kontrol ediliyor...
 "%VENV_PY%" -B -c "import matplotlib, numpy, optuna, pytest, self_balancing_robot; print('[OK] numpy', numpy.__version__, '| matplotlib', matplotlib.__version__, '| optuna', optuna.__version__, '| pytest', pytest.__version__)"
 if errorlevel 1 goto :verify_failed
 
+rem ------------------------------------------------------------------
+rem 6) Webots runtime.ini dosyalarini yerel mutlak yola gore yapilandir.
+rem ------------------------------------------------------------------
+echo.
+echo [Webots] Webots kontrolculeri icin runtime.ini yapilandiriliyor...
+set "VENV_ABS_PY=%~dp0venv\Scripts\python.exe"
+set "VENV_ABS_PY=!VENV_ABS_PY:\=/!"
+for %%C in (ir_beacon webots_self_balancing_robot) do (
+    if exist "webots\controllers\%%C" (
+        (
+            echo [python]
+            echo COMMAND = !VENV_ABS_PY!
+            echo.
+            echo [environment variables]
+            echo PYTHONUNBUFFERED = 1
+            echo PYTHONDONTWRITEBYTECODE = 1
+        ) > "webots\controllers\%%C\runtime.ini"
+    )
+)
+echo [OK] Webots runtime.ini dosyalari hazirlandi (!VENV_ABS_PY!).
+
 echo.
 echo ==============================================================
 echo  [TAMAMLANDI] Proje ortami venv icinde hazir.
-echo  Testler: venv\Scripts\python.exe -B -m pytest tests\ -q
-echo  Lint:    venv\Scripts\python.exe -B -m ruff check self_balancing_robot tests analysis webots docs/cad
+echo  Baslatma: main.bat
+echo  Testler:  venv\Scripts\python.exe -B -m pytest tests\ -q
+echo  Lint:     venv\Scripts\python.exe -B -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad
 echo ==============================================================
 goto :done
 

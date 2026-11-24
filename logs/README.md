@@ -1,4 +1,4 @@
-# Log düzeni
+# Log ve Telemetri Düzeni (`logs/`)
 
 Bu klasördeki CSV dosyaları test ve simülasyon telemetrisidir. Bunlar yeniden
 üretilebilir olsalar da tarihli ölçüm kayıtları olduklarından saklanır.

@@ -10,7 +10,7 @@ import pytest
 from self_balancing_robot import CONFIG
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 CAD = ROOT / "docs/cad"
 NS = {"s": "http://www.w3.org/2000/svg"}
 
@@ -50,7 +50,7 @@ def test_dxf_circles_match_svg_and_ir_is_not_cut():
     lines = (CAD / "pleksi_katmanlari.dxf").read_text().splitlines()
     dxf_circles = set()
     entity = {}
-    for code, value in zip(lines[::2], lines[1::2]):
+    for code, value in zip(lines[::2], lines[1::2], strict=False):
         if code == "0":
             if entity.get("0") == "CIRCLE":
                 dxf_circles.add((entity["8"], float(entity["10"]), float(entity["20"]), float(entity["40"])))
@@ -61,14 +61,14 @@ def test_dxf_circles_match_svg_and_ir_is_not_cut():
 
 
 def test_webots_wheels_clear_full_width_base_and_match_odometry():
-    world = (ROOT / "webots/worlds/webots_self_balancing_robot.wbt").read_text(encoding="utf-8")
+    world = (ROOT / "webots/worlds/self_balancing_robot.wbt").read_text(encoding="utf-8")
     centers = [float(v) for v in re.findall(r'name "(?:left|right)_wheel"\s+translation ([-\d.]+) 0 0', world)]
     assert len(centers) == 2
     assert centers[1] - centers[0] == pytest.approx(CONFIG.mechanics.track_width)
     assert "size 0.150 0.100 0.005" in world
     widths = [float(v) for v in re.findall(r'geometry Cylinder\s*{\s*height ([\d.]+)\s*radius 0.0425', world)]
     assert len(widths) == 2
-    for center, width in zip(centers, widths):
+    for center, width in zip(centers, widths, strict=True):
         assert abs(center) - width / 2 - 0.150 / 2 >= 0.0025 - 1e-9
 
 
@@ -80,7 +80,7 @@ def test_printable_pdf_features_match_chassis_ssot():
     pdf_pages = pdf_mod["get_layer_features"]()
     assert len(pdf_pages) == len(ssot_plates)
 
-    for (_, _, _, raw_features), (_, _, pdf_features) in zip(ssot_plates, pdf_pages):
+    for (_, _, _, raw_features), (_, _, pdf_features) in zip(ssot_plates, pdf_pages, strict=True):
         expected = [
             (f.layer, f.x, f.y, f.width, f.height)
             for f in raw_features

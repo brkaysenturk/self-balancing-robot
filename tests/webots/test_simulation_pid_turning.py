@@ -11,7 +11,7 @@ import sys
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 for path_entry in (str(ROOT), str(ROOT / "analysis/controllers/pid")):
     if path_entry not in sys.path:
         sys.path.insert(0, path_entry)
@@ -20,7 +20,7 @@ from self_balancing_robot import CONFIG
 from self_balancing_robot.pid_controller import PIDController
 import simulation_runner as simulation
 from simulation_runner import KEYS
-from tests.test_simulation_pid import has_webots
+from tests.webots.test_simulation_pid import has_webots
 
 
 def main() -> None:

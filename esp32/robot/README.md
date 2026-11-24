@@ -1,8 +1,8 @@
-# ESP32 Gerçek Zamanlı Denge Robotu Firmware'i
+# ESP32 Gerçek Zamanlı Denge Robotu Gömülü Yazılımı (`esp32/robot/`)
 
 Bu dizin, Yıldız Teknik Üniversitesi ÇDTP İki Tekerlekli Hasta Destek ve İlaç Taşıma Denge Robotunun **ESP32 DevKit V1** üzerinde çalışan, FreeRTOS tabanlı gerçek zamanlı gömülü kontrol yazılımını içerir.
 
-Simülasyonda ([Webots R2025a](../../webots/worlds/webots_self_balancing_robot.wbt)) doğrulanan kaskad PID (Optuna #15), 5-durumlu ayrık zamanlı LQI (DARE #0), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB`, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi, motor ters EMK ileri beslemesi ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür.
+Simülasyonda ([Webots R2025a](../../webots/worlds/self_balancing_robot.wbt)) doğrulanan kaskad PID (Optuna #15), 5-durumlu ayrık zamanlı LQI (DARE #0), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB`, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi, motor ters EMK ileri beslemesi ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür.
 
 ---
 

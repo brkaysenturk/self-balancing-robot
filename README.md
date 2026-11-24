@@ -4,14 +4,16 @@
 
 Çok Disiplinli Tasarım Projesi (ÇDTP)
 
+[![Release: v1.2](https://img.shields.io/badge/Release-v1.2-success.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v1.2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
+[![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/Tests-55%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
 [![Sensors](https://img.shields.io/badge/Sensors-MPU6050%206--DoF-00AEEF.svg)](https://invensense.tdk.com/)
 [![Control](https://img.shields.io/badge/Control-PID%20%2B%205--State%20LQI-orange.svg)](self_balancing_robot/)
 [![Comms](https://img.shields.io/badge/Comms-ESP--NOW%202.4GHz-brightgreen.svg)](https://www.espressif.com/en/solutions/low-power-solutions/esp-now)
-[![Tests](https://img.shields.io/badge/Tests-55%20passed-brightgreen.svg)](tests/)
 
 Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disiplinli Tasarım Projesi (ÇDTP) kapsamında geliştirilen, **ters sarkaç (Inverted Pendulum) prensibiyle iki tekerleği üzerinde aktif dengelenen, giyilebilir eldiven arayüzüyle yönlendirilen ve ev içinde standart bir ilaç kutusunu otonom olarak taşıyıp şarj istasyonuna yanaşan mobil sağlık asistanı robotudur**.
 
@@ -23,14 +25,14 @@ Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disi
 
 | Şartname Modülü | Kapsam | Durum | Doğrulama Ortamı |
 | :--- | :--- | :--- | :--- |
-| **Modül A (Statik Denge)** | Dış destek olmadan 30 saniye dik denge ve harici 1.5 N darbe sönümleme | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid.py`) |
-| **Modül B (Sürüş & Duruş)** | 0.8 m – 1.2 m mesafe katetme, 3 sn hareketsiz duruş ve geri sürüş | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid_driving.py`) |
+| **Modül A (Statik Denge)** | Dış destek olmadan 30 saniye dik denge ve harici 1.5 N darbe sönümleme | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid.py`) |
+| **Modül B (Sürüş & Duruş)** | 0.8 m – 1.2 m mesafe katetme, 3 sn hareketsiz duruş ve geri sürüş | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid_driving.py`) |
 | **Modül B (Giyilebilir Eldiven)** | ESP32 + MPU-6050 ile ESP-NOW üzerinden kablosuz el jesti kontrolü | **KAPSAM DIŞI / PLANLAMA** | Robot alıcısı hazır (`esp32/robot/`); eldiven donanımı takım kapsamında harici |
 | **ESP32 Robot Firmware** | FreeRTOS çift çekirdekli 100 Hz PID/LQI (+ opsiyonel DOB), Kalman füzyonu, 4x enkoder (1320 PPR) ve 5 durumlu TSOP2238 + TCRT5000 IR homing | **YAZILIM HAZIR; DONANIM BEKLİYOR** | `esp32/robot/` ve `component_test/` |
-| **Modül C (Otonom IR Yanaşma)** | 38 kHz dual-beam IR verici, 2x TSOP2238 ve TCRT5000 (2.5 cm temassız kilit, fiziksel tampon butonu yok) ile 5 durumlu salt sensör tabanlı yanaşma | **SİMÜLASYON DOĞRULANDI; DONANIM BEKLİYOR** | Webots R2025a (`tests/test_simulation_ir_homing.py`) |
+| **Modül C (Otonom IR Yanaşma)** | 38 kHz dual-beam IR verici, 2x TSOP2238 ve TCRT5000 (2.5 cm temassız kilit, fiziksel tampon butonu yok) ile 5 durumlu salt sensör tabanlı yanaşma | **SİMÜLASYON DOĞRULANDI; DONANIM BEKLİYOR** | Webots R2025a (`tests/webots/test_simulation_ir_homing.py`) |
 | **Modül D (Şarj Göstergesi)** | Fiziksel temasla şarj başlangıcı/ayrılış durum LED'i | **DONANIM ŞEMASI HAZIR** | Katman 4 durum LED devresi |
 | **Modül E (İlaç Kutusu Taşıma)** | Standart kapalı karton ilaç (Aspirin) kutusunun düşmeden taşınması | **DOĞRULANDI** | Katman 4 dinamik hazne + yerel eksen denetimi |
-| **DC Motor Tork/PWM Modeli** | TB6612 PWM, JGB37 Ters-EMK, armatür direnci ve sürekli kalkış ölü bölgesi | **DOĞRULANDI** | Webots R2025a (`tests/test_simulation_pid.py`) |
+| **DC Motor Tork/PWM Modeli** | TB6612 PWM, JGB37 Ters-EMK, armatür direnci ve sürekli kalkış ölü bölgesi | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid.py`) |
 | **Modül 5.2 (Mobil Doğrulama)** | Telefon kamerasıyla süre, eğim ve konum ölçüm arayüzü | **PLANLAMA AŞAMASINDA** | Harici değerlendirme arayüzü |
 
 
@@ -84,7 +86,7 @@ Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı ol
 
 ## 3. Güncel Sistem Mimarisi
 
-Sistem dört ana katmandan oluşur. Üst katmanlar stratejik referans üretir, alt katmanlar bu referansı refleks düzeyinde eyleme dönüştürür ([Sistem Mimarisi](docs/assets/sistem_mimarisi.svg) | [Durum Akışı](docs/assets/durum_akisi.svg)):
+Sistem dört ana katmandan oluşur. Üst katmanlar stratejik referans üretir, alt katmanlar bu referansı refleks düzeyinde eyleme dönüştürür ([Sistem Mimarisi](docs/assets/self_balancing_robot_architecture.svg) | [Durum Akışı](docs/assets/self_balancing_robot_flowchart.svg)):
 
 ```text
 [Klavye / ESP-NOW komutları + [M] PID/LQI + [O] DOB]
@@ -161,9 +163,10 @@ Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek pak
 - [ir_homing.py](self_balancing_robot/ir_homing.py): Salt donanım paketi/yoğunluğu tabanlı diferansiyel IR nirengisi, olduğu yerde radar tarama (scan) ve 5-bölge S-eğrisi + TCRT5000 (2.5 cm) yanaşma kontrolcüsü.
 - [sensor_fusion.py](self_balancing_robot/sensor_fusion.py): 2-durumlu `[pitch, gyro_bias]` Kalman filtresi + kol ivmesi telafisi.
 - [telemetry.py](self_balancing_robot/telemetry.py): Gerçek ve kestirilmiş eğim, hız, konum ve gerilim telemetrisi.
-- [webots_main.py](webots/controllers/webots_main/webots_main.py): Webots dijital ikiz adaptörü; sensörleri okur, simülasyon gürültüsünü ekler, HUD üzerinden `[M]`/`[O]` canlı kontrol sunar ve motorlara fiziksel tork uygular.
+- [webots_self_balancing_robot.py](webots/controllers/webots_self_balancing_robot/webots_self_balancing_robot.py): Webots dijital ikiz adaptörü; sensörleri okur, simülasyon gürültüsünü ekler, HUD üzerinden `[M]`/`[O]` canlı kontrol sunar ve motorlara fiziksel tork uygular.
+- [launcher.py](self_balancing_robot/launcher.py) / [robot_launcher.py](robot_launcher.py) / [main.bat](main.bat): Webots simülasyonunu (`--controller pid|lqi`, `--dob`), test paketini (`--mode test`) ve 300 DPI grafik üretimini (`--mode plots`) tek komuttan başlatan kök çalıştırıcı.
 
-Sistem diyagramları: [Durum Akışı ve Kontrol Diyagramı](docs/assets/durum_akisi.svg) ve [Sistem Mimarisi](docs/assets/sistem_mimarisi.svg).
+Sistem diyagramları: [Durum Akışı ve Kontrol Diyagramı](docs/assets/self_balancing_robot_flowchart.svg) ve [Sistem Mimarisi](docs/assets/self_balancing_robot_architecture.svg).
 
 İç döngü 100 Hz hızında seçili kontrolcüyle (Kaskad PID Trial #15: `KP_VOLT = 62.6165`, `KD_VOLT = 1.7053` veya 5-Durumlu LQI Trial #0: `k_x = 10.6835`, `k_v = 19.9004`, `k_theta = 50.3282`, `k_i = 2.5043`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (`[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve PWM nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir; gerilim doyumunda dengeye öncelik verilir.
 
@@ -183,12 +186,12 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([op
 ## 8. Doğrulama ve Simülasyon Testleri
 
 ```bash
-pytest                                # Tüm 55 testi (51 birim + 4 Webots simülasyon) koşar
-pytest -m "not simulation"            # Yalnızca 51 birim testini hızlıca (< 1 sn) koşar
-python tests/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları
-python tests/test_simulation_pid_driving.py
-python tests/test_simulation_pid_turning.py
-python tests/test_simulation_ir_homing.py
+pytest                                       # Tüm 55 testi (51 birim + 4 Webots simülasyon) koşar
+pytest -m "not simulation"                   # Yalnızca 51 birim testini hızlıca (< 1 sn) koşar
+python tests/webots/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları
+python tests/webots/test_simulation_pid_driving.py
+python tests/webots/test_simulation_pid_turning.py
+python tests/webots/test_simulation_ir_homing.py
 ```
 
 | Test | Kontrol edilen davranış |
@@ -227,7 +230,10 @@ Webots'un indirdiği PROTO dosyaları ve Matplotlib'in kullanıcı düzeyindeki 
 ### Webots Simülasyonunu Açma
 
 ```bash
-webots webots/worlds/webots_self_balancing_robot.wbt
+main.bat                                     # Windows kök çalıştırıcı (PID, DOB kapalı)
+main.bat --controller lqi --dob              # LQI + DOB ile başlatma
+python -B robot_launcher.py --mode test      # Doğrudan test paketini koşma
+webots webots/worlds/self_balancing_robot.wbt
 ```
 
 ### Klavye ile Teleoperasyon Kontrolleri
@@ -249,8 +255,8 @@ Simülasyon penceresine tıkladıktan sonra aşağıdaki tuşlarla robot kontrol
 ## 10. Dizin Yapısı
 
 ```text
-self_balancing_robot/
-├── .github/workflows/ci.yml              # Python 3.10-3.12 test ve ruff matrisi
+self-balancing-robot/
+├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI hattı
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
 │   ├── comparison/                       # Sistem dinamiği ve Webots doğrulama grafik motoru
@@ -268,7 +274,7 @@ self_balancing_robot/
 │   ├── specs/                            # Şartname, akademik takvim ve tanıtım PDF'leri
 │   ├── reports/                          # FR-1558 yönetim planı ve proje raporları
 │   ├── cad/                              # Lazer kesim DXF, teknik SVG ve A4 PDF şablonları
-│   ├── assets/                           # Durum akışı (durum_akisi.svg), sistem mimarisi (sistem_mimarisi.svg) ve renderlar
+│   ├── assets/                           # self_balancing_robot_architecture.svg, self_balancing_robot_flowchart.svg
 │   ├── voltage_model.md                  # DC motor ve TB6612 gerilim/tork modeli varsayımları
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
@@ -285,16 +291,19 @@ self_balancing_robot/
 │   ├── dc_motor_model.py                 # JGB37 direnç, ters EMK, redüktör ve sürtünme modeli
 │   ├── disturbance_observer.py           # Paylaşılan açısal-momentum Q-filtreli bozucu gözlemleyicisi
 │   ├── ir_homing.py                      # Diferansiyel IR nirengi ve istasyona yanaşma kontrolcüsü
+│   ├── launcher.py                       # Kök çalıştırıcı CLI modülü (sim / test / plots)
 │   ├── lqi_controller.py                 # 5-durumlu ayrık zamanlı LQI (DARE) ve PI dönüş kontrolcüsü
 │   ├── pid_controller.py                 # Gerilim tabanlı kaskad denge ve PI dönüş kontrolcüsü
 │   ├── sensor_fusion.py                  # 2-durumlu Kalman eğim ve gyro bias kestirimi
 │   └── telemetry.py                      # Zaman serisi CSV telemetri kaydedicisi
-├── tests/                                # Pytest birim testleri ve Webots doğrulama testleri
+├── tests/                                # Kategorize testler (platform, control, optimization, webots)
 ├── webots/                               # Webots R2025a dijital ikiz ortamı
-│   ├── worlds/webots_self_balancing_robot.wbt  # Dijital ikiz simülasyon dünyası
-│   └── controllers/                      # Webots adaptörleri (webots_main/ ve ir_beacon/)
+│   ├── worlds/self_balancing_robot.wbt   # Dijital ikiz simülasyon dünyası
+│   └── controllers/                      # Webots adaptörleri (webots_self_balancing_robot/ ve ir_beacon/)
+├── main.bat                              # Windows kök başlatıcı betiği
+├── robot_launcher.py                     # Python kök başlatıcı giriş noktası
 ├── pyproject.toml                        # Paket ve pytest yapılandırması
-├── setup_env.bat                         # venv oluşturma ve pyproject.toml bağımlılık kurulumu
+├── setup_env.bat                         # venv oluşturma ve pyproject bağımlılık kurulumu
 ├── pyrightconfig.json                    # Pyright tip ve modül yolu yapılandırması
 ├── ruff.toml                             # Ruff lint yapılandırması
 ├── CITATION.cff                          # Akademik atıf üstverisi

@@ -39,6 +39,7 @@ temp/
 
 
 # Webots Generated Thumbnails & Cache
+webots/controllers/*/runtime.ini
 webots/worlds/.*.jpg
 webots/worlds/.*.png
 .wbcache/

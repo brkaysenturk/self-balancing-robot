@@ -14,16 +14,16 @@ import sys
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from self_balancing_robot import CONFIG
-from tests.test_simulation_pid import get_webots_executable, has_webots
+from tests.webots.test_simulation_pid import get_webots_executable, has_webots
 
 
 def run_single_pose(pose_str: str, steps: int = 2400) -> None:
-    world_path = ROOT / "webots" / "worlds" / "webots_self_balancing_robot.wbt"
+    world_path = ROOT / "webots" / "worlds" / "self_balancing_robot.wbt"
     webots_exe = get_webots_executable()
 
     run_dir = ROOT / "logs" / "validation" / "homing" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")

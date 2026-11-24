@@ -27,11 +27,11 @@ Gerilim kontrolcüsünde dönüş komutu artık sabit diferansiyel gerilim olara
 
 Diferansiyel gerilim `MAX_TURN_VOLTS = 3.00 V` ile sınırlıdır; denge çıkışı doyuma yaklaşınca dönüşe ayrılan gerilim azalır. İntegral doyumda büyütülmez ve duruşta sıfırlanır. Aktif dönüş kazançları `KP_TURN = 0.70`, `KI_TURN = 4.00` değerleridir; bunlar düz sürüş Optuna aramasından elde edilmiş kazançlar değildir.
 
-`python tests/test_simulation_pid_turning.py` izole bir projede iki gürültü tohumu ile sol/sağ dönüşü, duruşu, kutu güvenliğini ve kaymayı kontrol eder. Bu test düz sürüş sırasında eşzamanlı dönüş veya gerçek donanım doğrulaması değildir.
+`python tests/webots/test_simulation_pid_turning.py` izole bir projede iki gürültü tohumu ile sol/sağ dönüşü, duruşu, kutu güvenliğini ve kaymayı kontrol eder. Bu test düz sürüş sırasında eşzamanlı dönüş veya gerçek donanım doğrulaması değildir.
 
-- `python tests/test_dc_motor_model.py`: gerilim etkisi, ters EMK/fren, yön simetrisi, PWM çözünürlüğü ve isteğe bağlı akım sınırı.
-- `python tests/test_pid_controller.py`: denge doyumunda dönüş anti-windup koruması, enkoder geri beslemesi ve tekerlek başına ters EMK ileri beslemesi.
-- `python tests/test_simulation_pid.py`: 30 saniye denge, 1.5 N / 80 ms dürtme, kutu kontrolü ve son 3 saniyede hızın 0.03 m/s altında olması.
+- `python tests/control/test_dc_motor_model.py`: gerilim etkisi, ters EMK/fren, yön simetrisi, PWM çözünürlüğü ve isteğe bağlı akım sınırı.
+- `python tests/control/test_pid_controller.py`: denge doyumunda dönüş anti-windup koruması, enkoder geri beslemesi ve tekerlek başına ters EMK ileri beslemesi.
+- `python tests/webots/test_simulation_pid.py`: 30 saniye denge, 1.5 N / 80 ms dürtme, kutu kontrolü ve son 3 saniyede hızın 0.03 m/s altında olması.
 
 Gerilim telemetrisinin komut sütunları `cmd_left_volts` ve `cmd_right_volts` olarak adlandırılır. Bu test gerçek donanım veya gerilim modunda sürüş/dönüş kabul testi yerine geçmez.
 
@@ -39,4 +39,4 @@ Gerilim telemetrisinin komut sütunları `cmd_left_volts` ve `cmd_right_volts` o
 
 Aktif giriş noktası `analysis/controllers/pid/optimize_pid_controller.py` dosyasıdır. Adaylar doğrudan Webots üzerinde ölçülür; seçim ve bağımsız son test ayrı tohumlarda yapılır. Aktif kazançlar otomatik değiştirilmez. Motor/enkoder, batarya ve IMU ölçümleri donanım hazır olduğunda yapılacaktır. Ayrıntılar için [optimizasyon kılavuzuna](pid_optimization.md) bakın.
 
-Sensör gürültüsü yalnız Webots adaptöründe (`webots/controllers/webots_main/webots_main.py`) eklenir. `SensorFusion` verilen örnekleri filtreler; rastgele gürültü üretmez. Kontrolcü ileri besleme ve gerilim sınırından sonra PWM komutlarını döndürür; adaptör bu PWM değerlerini motor modeline uygular.
+Sensör gürültüsü yalnız Webots adaptöründe (`webots/controllers/webots_self_balancing_robot/webots_self_balancing_robot.py`) eklenir. `SensorFusion` verilen örnekleri filtreler; rastgele gürültü üretmez. Kontrolcü ileri besleme ve gerilim sınırından sonra PWM komutlarını döndürür; adaptör bu PWM değerlerini motor modeline uygular.
