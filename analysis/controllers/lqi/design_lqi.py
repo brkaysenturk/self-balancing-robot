@@ -136,8 +136,8 @@ def solve_dare(
 
 
 def design_lqi(
-    q_diag: tuple[float, float, float, float, float] = (873.9217, 331.2999, 31604.7882, 0.3701, 314.8866),
-    r_weight: float = 0.6158,
+    q_diag: tuple[float, float, float, float, float] = (1785.0591, 191.6501, 40264.7278, 0.2487, 158.9742),
+    r_weight: float = 0.0635,
     plant: PlantParameters = PlantParameters(),
 ) -> dict[str, object]:
     """

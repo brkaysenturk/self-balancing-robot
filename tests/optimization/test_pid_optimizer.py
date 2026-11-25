@@ -123,7 +123,7 @@ class DirectTuningTests(unittest.TestCase):
             baseline = {k: getattr(PIDController(), k) for k in tuning.KEYS}
             self.assertEqual(
                 list(baseline.values()),
-                [87.7487, 1.0972, 0.4482, 0.3569, 0.3277],
+                [93.1481, 2.8327, 0.6256, 0.4863, 0.5142],
             )
             calls = []
 

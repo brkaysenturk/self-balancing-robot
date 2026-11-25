@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Parallel Persistent Webots `<extern>` Optuna TPE Suite (`analysis/controllers/optuna_utils.py`, `analysis/controllers/webots_optuna_runtime.py`, `analysis/controllers/run_all_webots_optuna.py`, `optimize_controllers.py`):** Ported the persistent `<extern>` Webots parallel worker architecture with SQLite WAL storage, cross-process file locking (`CrossProcessFileLock`), dimension-scaled trial budgeting (`20 * d` via `recommended_total_trials` / `recommended_startup_trials`), multivariate TPE sampling, atomic live checkpoints, and in-memory `score_arrays` / `PersistentWebotsRobotSession` reuse (`--workers`, `--port`, `--fresh`, `--trials 0`).
+- **Optuna Validation & Convergence Dashboard (`analysis/comparison/plot_webots_optuna_before_after.py`):** Added 300 DPI thesis-grade figure generator producing [webots_optuna_before_after_comparison.png](file:///c:/YTU/self-balancing-robot/analysis/figures/python/webots_optuna_before_after_comparison.png) and [webots_optuna_convergence_all3.png](file:///c:/YTU/self-balancing-robot/analysis/figures/python/webots_optuna_convergence_all3.png).
+
+### Changed
+- **320-Trial Parallel Webots Optuna Sweep & Seed 73 Validated SSOT Gains (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`, `analysis/controllers/lqi/`, `tests/optimization/test_pid_optimizer.py`):** Completed 120 PID (`startup=36`), 120 Auto-LQI (`startup=36`), and 80 DOB (`startup=24`) trials in 43.4 min across 3 parallel workers (`266/320` eligible) and validated every candidate on unseen `Seed = 73 + IR Homing`:
+  - **PID (`Trial #100`):** `KP_VOLT = 93.1481`, `KD_VOLT = 2.8327`, `KV_VEL = 0.6256`, `KP_POS = 0.4863`, `KP_VEL_DRIVE = 0.5142`, `KI_VEL_TRIM = 0.0183` (Seed 42: `1.1421 -> 1.0590` [-7.27%]; unseen Seed 73 + Homing: `1.0139 -> 0.9117` [-10.08%]). Widened `PID_SPACE` (`simulation_runner.py` / `optimize_controllers.py`).
+  - **Auto-LQI (`Trial #71`):** `q_diag = (1785.0591, 191.6501, 40264.7278, 0.2487, 158.9742)`, `r_weight = 0.0635` synthesizing `k_x = 30.6264`, `k_v = 38.8549`, `k_theta = 109.4850`, `k_theta_dot = 4.2746`, `k_i = 6.4302` (spectral radius `0.997016`; Seed 42: `1.5177 -> 1.1818` [-22.13%]; Seed 73 + Homing: `1.1744 -> 1.0709` [-8.81%]).
+  - **Shared DOB (`Trial #39`):** `dob_omega = 0.2618`, `dob_q_omega = 5.7290`, `dob_max_slew_rad_s = 0.0067`, `dob_max_angle_rad = 0.0365` with `enable_dob = False` default preserved (Seed 42: `1.6033 -> 1.3950` [-13.00%]; Seed 73 + Homing: `1.4901 -> 1.2630` [-15.24%]; combined `LQI + DOB` achieves `1.0525` on Seed 73 + Homing).
+
+### Fixed
+- **Sensor-Only Near-Dock Creep, Septum Centering & Blind-Spot Guard (`self_balancing_robot/ir_homing.py`, `esp32/robot/src/ir_homing.cpp`):** Kept final pre-dock creep speed (`0.013 m/s`) strictly above `hold_cmd_threshold` (`0.010 m/s`) so sharper controllers do not enter Position Hold at `3.9 cm` before docking; raised S-curve `corridor_bias` centering weight (`0.85 -> 1.00`) for tighter funnel entry; and guarded `in_creep and distance_m <= 0.055` before `SCAN` fallback so simultaneous 28 mm septum shadowing of both TSOP2238 receivers does not trigger a spurious last-second spin. All **61 automated tests (`57` unit + `4` Webots)** and the ESP32 PlatformIO release build pass.
+
 ## [1.3.0] - 2026-11-24
 
 ### Added

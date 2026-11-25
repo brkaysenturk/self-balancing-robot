@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+from dataclasses import replace as dc_replace
 from datetime import datetime
 import json
 import math
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -37,13 +39,35 @@ import optuna
 ROOT = Path(__file__).resolve().parents[2]
 PID_OPT_DIR = ROOT / "analysis" / "controllers" / "pid"
 LQI_OPT_DIR = ROOT / "analysis" / "controllers" / "lqi"
-for _p in (str(ROOT), str(PID_OPT_DIR), str(LQI_OPT_DIR)):
+CTRL_OPT_DIR = ROOT / "analysis" / "controllers"
+for _p in (str(ROOT), str(PID_OPT_DIR), str(LQI_OPT_DIR), str(CTRL_OPT_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
 from design_lqi import design_lqi  # noqa: E402
-from self_balancing_robot import CONFIG, DCMotorModel  # noqa: E402
+from optuna_utils import recommended_startup_trials, recommended_total_trials  # noqa: E402
+from self_balancing_robot import (  # noqa: E402
+    CONFIG,
+    DCMotorModel,
+    IRHomingController,
+    LQIGains,
+    LQIController,
+    PIDController,
+    RobotConfig,
+    SensorFusion,
+)
 from simulation_runner import domain_params_for_seed, get_webots_executable  # noqa: E402
+from webots_optuna_runtime import (  # noqa: E402
+    atomic_write_json,
+    cleanup_webots,
+    create_extern_world,
+    init_wal_study,
+    launch_webots_extern,
+    make_rdb_storage,
+    run_locked_ask_tell_optimize,
+    run_parallel_worker_pool,
+    setup_webots_python_env,
+)
 
 TARGETS: tuple[str, ...] = ("pid", "lqi", "dob", "lqi_dob", "pid_dob")
 
@@ -56,11 +80,11 @@ PID_KEYS: tuple[str, ...] = (
 )
 
 PID_SPACE: dict[str, tuple[float, float]] = {
-    "KP_VOLT": (40.0, 100.0),
-    "KD_VOLT": (0.8, 3.0),
-    "KV_VEL": (0.06, 0.55),
-    "KP_POS": (0.08, 0.40),
-    "KP_VEL_DRIVE": (0.06, 0.35),
+    "KP_VOLT": (35.0, 125.0),
+    "KD_VOLT": (0.6, 3.2),
+    "KV_VEL": (0.05, 0.70),
+    "KP_POS": (0.06, 0.55),
+    "KP_VEL_DRIVE": (0.06, 0.55),
 }
 
 PID_TRIM_SPACE: dict[str, tuple[float, float]] = {
@@ -68,19 +92,19 @@ PID_TRIM_SPACE: dict[str, tuple[float, float]] = {
 }
 
 LQI_QR_SPACE: dict[str, tuple[float, float]] = {
-    "q_x": (40.0, 1200.0),
-    "q_v": (200.0, 4000.0),
-    "q_theta": (4000.0, 45000.0),
-    "q_theta_dot": (0.3, 15.0),
-    "q_i": (10.0, 400.0),
+    "q_x": (30.0, 2000.0),
+    "q_v": (100.0, 5000.0),
+    "q_theta": (4000.0, 60000.0),
+    "q_theta_dot": (0.15, 18.0),
+    "q_i": (10.0, 600.0),
     "r_weight": (0.05, 8.0),
 }
 
 DOB_SPACE: dict[str, tuple[float, float]] = {
-    "dob_omega": (0.4, 5.0),
-    "dob_q_omega": (1.5, 10.0),
-    "dob_max_slew_rad_s": (0.008, 0.12),
-    "dob_max_angle_rad": (0.020, 0.080),
+    "dob_omega": (0.25, 6.0),
+    "dob_q_omega": (1.5, 12.0),
+    "dob_max_slew_rad_s": (0.005, 0.14),
+    "dob_max_angle_rad": (0.015, 0.090),
 }
 
 LOG_SCALE_PARAMS: frozenset[str] = frozenset(LQI_QR_SPACE.keys())
@@ -205,12 +229,12 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
     if target in ("lqi", "lqi_dob"):
         params.update(
             {
-                "q_x": 873.9217,
-                "q_v": 331.2999,
-                "q_theta": 31604.7882,
-                "q_theta_dot": 0.3701,
-                "q_i": 314.8866,
-                "r_weight": 0.6158,
+                "q_x": 1785.0591,
+                "q_v": 191.6501,
+                "q_theta": 40264.7278,
+                "q_theta_dot": 0.2487,
+                "q_i": 158.9742,
+                "r_weight": 0.0635,
             }
         )
     if target in ("dob", "lqi_dob", "pid_dob"):
@@ -338,6 +362,110 @@ def _build_motor_model() -> DCMotorModel:
     )
 
 
+def score_arrays(
+    *,
+    step: np.ndarray,
+    time_arr: np.ndarray,
+    pitch: np.ndarray,
+    velocity: np.ndarray,
+    target: np.ndarray,
+    left_volts: np.ndarray,
+    right_volts: np.ndarray,
+    box_dropped: np.ndarray,
+    omega: np.ndarray,
+    yaw_rate: np.ndarray | None = None,
+    slip_speed: np.ndarray | None = None,
+    steps: int,
+    scenario_name: str,
+    weight: float = 1.0,
+    stdout: str = "",
+    homing_docked_flag: bool | None = None,
+    v_battery: float = CONFIG.motor.v_battery,
+) -> dict[str, Any]:
+    """Bellek ici dizilerden veya CSV'den fiziksel metrik sozlugunu hesaplar."""
+    n_rows = int(len(step))
+    if n_rows == 0 or n_rows != steps - 1 or int(round(float(step[-1]))) != steps:
+        return {
+            "scenario": scenario_name,
+            "weight": float(weight),
+            "failure": f"Incomplete trace ({n_rows}/{steps - 1} rows)",
+        }
+
+    yaw_rate_arr = yaw_rate if yaw_rate is not None else np.zeros_like(omega)
+    slip_arr = slip_speed if slip_speed is not None else np.zeros_like(pitch)
+
+    arrays_to_check = (
+        step,
+        time_arr,
+        pitch,
+        velocity,
+        target,
+        left_volts,
+        right_volts,
+        box_dropped,
+        omega,
+        yaw_rate_arr,
+        slip_arr,
+    )
+    if not all(np.isfinite(arr).all() for arr in arrays_to_check):
+        return {
+            "scenario": scenario_name,
+            "weight": float(weight),
+            "failure": "Non-finite telemetry values",
+        }
+
+    expected_steps = np.arange(2, steps + 1, dtype=float)
+    if not np.array_equal(step, expected_steps) or not np.allclose(
+        np.diff(time_arr), 0.01, atol=1e-4
+    ):
+        return {
+            "scenario": scenario_name,
+            "weight": float(weight),
+            "failure": "Disordered sample timestamps",
+        }
+
+    motor = _build_motor_model()
+    wheel_half_track = CONFIG.mechanics.track_width / (2.0 * CONFIG.mechanics.wheel_radius)
+
+    batt_currents = np.empty(n_rows, dtype=float)
+    for idx in range(n_rows):
+        dw = float(yaw_rate_arr[idx]) * wheel_half_track
+        _, i_l = motor.compute_torque(float(left_volts[idx]), float(omega[idx]) + dw)
+        _, i_r = motor.compute_torque(float(right_volts[idx]), float(omega[idx]) - dw)
+        batt_currents[idx] = motor.estimate_battery_current(
+            float(left_volts[idx]), i_l, float(right_volts[idx]), i_r, v_batt=v_battery
+        )
+
+    tail = time_arr >= (steps * 0.01 - 3.0)
+    if not tail.any():
+        tail = np.ones(n_rows, dtype=bool)
+
+    dv = np.diff(np.column_stack([left_volts, right_volts]), axis=0) / 0.01
+    homing_required = scenario_name == "homing"
+    if homing_docked_flag is None:
+        homing_docked = "[IR DOCKED]" in stdout if homing_required else True
+    else:
+        homing_docked = bool(homing_docked_flag) if homing_required else True
+
+    return {
+        "scenario": scenario_name,
+        "weight": float(weight),
+        "box_dropped": bool(box_dropped.any()),
+        "peak_pitch_deg": float(np.max(np.abs(pitch))),
+        "pitch_rms_deg": float(np.sqrt(np.mean(pitch ** 2))),
+        "vel_err_rms": float(np.sqrt(np.mean((velocity - target) ** 2))),
+        "tail_rms_speed": float(np.sqrt(np.mean(velocity[tail] ** 2))),
+        "tail_max_speed": float(np.max(np.abs(velocity[tail]))),
+        "voltage_rms": float(np.sqrt(np.mean(0.5 * (left_volts ** 2 + right_volts ** 2)))),
+        "voltage_slew_rms": float(np.sqrt(np.mean(dv ** 2))) if len(dv) else 0.0,
+        "slip_rms": float(np.sqrt(np.mean(slip_arr ** 2))),
+        "slip_over_005_fraction": float(np.mean(np.abs(slip_arr) > 0.05)),
+        "batt_current_rms": float(np.sqrt(np.mean(batt_currents ** 2))),
+        "homing_required": homing_required,
+        "homing_docked": homing_docked,
+    }
+
+
 def parse_and_measure_trace(
     csv_path: Path,
     steps: int,
@@ -357,74 +485,32 @@ def parse_and_measure_trace(
     with csv_path.open(encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
 
-    if not rows or len(rows) != steps - 1 or int(float(rows[-1]["step"])) != steps:
+    if not rows:
         return {
             "scenario": scenario_name,
-            "weight": weight,
-            "failure": f"Incomplete trace ({len(rows)}/{steps - 1} rows)",
+            "weight": float(weight),
+            "failure": f"Incomplete trace (0/{steps - 1} rows)",
         }
 
     trace = {key: np.array([float(row[key]) for row in rows]) for key in rows[0]}
-    if not all(np.isfinite(values).all() for values in trace.values()):
-        return {
-            "scenario": scenario_name,
-            "weight": weight,
-            "failure": "Non-finite telemetry values",
-        }
-
-    expected_steps = np.arange(2, steps + 1, dtype=float)
-    if not np.array_equal(trace["step"], expected_steps) or not np.allclose(
-        np.diff(trace["time"]), 0.01, atol=1e-4
-    ):
-        return {
-            "scenario": scenario_name,
-            "weight": weight,
-            "failure": "Disordered sample timestamps",
-        }
-
-    motor = _build_motor_model()
-    wheel_half_track = CONFIG.mechanics.track_width / (2.0 * CONFIG.mechanics.wheel_radius)
-    yaw_rate = trace.get("yaw_rate", np.zeros_like(trace["omega"]))
-    left_volts = trace["left_volts"]
-    right_volts = trace["right_volts"]
-    omega_arr = trace["omega"]
-
-    batt_currents = np.empty(len(rows), dtype=float)
-    for idx in range(len(rows)):
-        dw = float(yaw_rate[idx]) * wheel_half_track
-        _, i_l = motor.compute_torque(float(left_volts[idx]), float(omega_arr[idx]) + dw)
-        _, i_r = motor.compute_torque(float(right_volts[idx]), float(omega_arr[idx]) - dw)
-        batt_currents[idx] = motor.estimate_battery_current(
-            float(left_volts[idx]), i_l, float(right_volts[idx]), i_r, v_batt=v_battery
-        )
-
-    tail = trace["time"] >= (steps * 0.01 - 3.0)
-    if not tail.any():
-        tail = np.ones(len(rows), dtype=bool)
-
-    dv = np.diff(np.column_stack([left_volts, right_volts]), axis=0) / 0.01
-    slip = trace.get("slip_speed", np.zeros_like(trace["pitch"]))
-
-    homing_required = scenario_name == "homing"
-    homing_docked = "[IR DOCKED]" in stdout if homing_required else True
-
-    return {
-        "scenario": scenario_name,
-        "weight": float(weight),
-        "box_dropped": bool(trace["box_dropped"].any()),
-        "peak_pitch_deg": float(np.max(np.abs(trace["pitch"]))),
-        "pitch_rms_deg": float(np.sqrt(np.mean(trace["pitch"] ** 2))),
-        "vel_err_rms": float(np.sqrt(np.mean((trace["velocity"] - trace["target"]) ** 2))),
-        "tail_rms_speed": float(np.sqrt(np.mean(trace["velocity"][tail] ** 2))),
-        "tail_max_speed": float(np.max(np.abs(trace["velocity"][tail]))),
-        "voltage_rms": float(np.sqrt(np.mean(0.5 * (left_volts ** 2 + right_volts ** 2)))),
-        "voltage_slew_rms": float(np.sqrt(np.mean(dv ** 2))) if len(dv) else 0.0,
-        "slip_rms": float(np.sqrt(np.mean(slip ** 2))),
-        "slip_over_005_fraction": float(np.mean(np.abs(slip) > 0.05)),
-        "batt_current_rms": float(np.sqrt(np.mean(batt_currents ** 2))),
-        "homing_required": homing_required,
-        "homing_docked": homing_docked,
-    }
+    return score_arrays(
+        step=trace["step"],
+        time_arr=trace["time"],
+        pitch=trace["pitch"],
+        velocity=trace["velocity"],
+        target=trace["target"],
+        left_volts=trace["left_volts"],
+        right_volts=trace["right_volts"],
+        box_dropped=trace["box_dropped"],
+        omega=trace["omega"],
+        yaw_rate=trace.get("yaw_rate"),
+        slip_speed=trace.get("slip_speed"),
+        steps=steps,
+        scenario_name=scenario_name,
+        weight=weight,
+        stdout=stdout,
+        v_battery=v_battery,
+    )
 
 
 def score_run_bundle(bundle: dict[str, dict[str, Any]]) -> tuple[bool, float, dict[str, Any]]:
@@ -722,6 +808,643 @@ class UnifiedWebotsEvaluator:
         return eligible, total_cost, summary
 
 
+def _parse_simulated_key(step: int, seq_str: str) -> int:
+    """Ortam degiskeninden gelen adim tabanli test surus komutlarini cozumler."""
+    if not seq_str:
+        return 0
+    sim_key = 0
+    for item in seq_str.split(","):
+        if ":" in item:
+            step_str, k_str = item.split(":", 1)
+            if step >= int(step_str):
+                k = k_str.strip().upper()
+                if k in ("W", "UP"):
+                    sim_key = ord("W")
+                elif k in ("S", "DOWN"):
+                    sim_key = ord("S")
+                elif k in ("A", "LEFT"):
+                    sim_key = ord("A")
+                elif k in ("D", "RIGHT"):
+                    sim_key = ord("D")
+                elif k in ("H", "HOME", "DOCK"):
+                    sim_key = ord("H")
+                elif k in ("M", "MODE"):
+                    sim_key = ord("M")
+                elif k in ("O", "DOB"):
+                    sim_key = ord("O")
+                elif k in ("SPACE", "STOP"):
+                    sim_key = ord(" ")
+    return sim_key
+
+
+def _build_runtime_controller(
+    target: str,
+    base_controller: str | None,
+    params: dict[str, float],
+) -> tuple[RobotConfig, str, bool, LQIController | PIDController, dict[str, object]]:
+    """Deneme parametrelerinden bellek-ici RobotConfig ve kontrolcu ornegi olusturur."""
+    controller_mode = resolve_base_controller(target, base_controller)
+    dob_enabled = target in ("dob", "lqi_dob", "pid_dob")
+    ctrl_kwargs: dict[str, object] = {"enable_dob": dob_enabled}
+    meta: dict[str, object] = {
+        "target": target,
+        "base_controller": controller_mode,
+        "dob_enabled": dob_enabled,
+    }
+
+    if target in ("pid", "pid_dob"):
+        pid_payload = {k: float(params[k]) for k in PID_KEYS}
+        ctrl_kwargs.update(
+            kp_volt=pid_payload["KP_VOLT"],
+            kd_volt=pid_payload["KD_VOLT"],
+            kv_vel=pid_payload["KV_VEL"],
+            kp_pos=pid_payload["KP_POS"],
+            kp_vel_drive=pid_payload["KP_VEL_DRIVE"],
+        )
+        meta["pid_params"] = pid_payload
+        if "KI_VEL_TRIM" in params:
+            trim_val = float(params["KI_VEL_TRIM"])
+            ctrl_kwargs["ki_vel_trim"] = trim_val
+            meta["ki_vel_trim"] = trim_val
+
+    lqi_gains: LQIGains | None = None
+    if target in ("lqi", "lqi_dob"):
+        try:
+            lqi_result = design_lqi(
+                q_diag=(
+                    float(params["q_x"]),
+                    float(params["q_v"]),
+                    float(params["q_theta"]),
+                    float(params["q_theta_dot"]),
+                    float(params["q_i"]),
+                ),
+                r_weight=float(params["r_weight"]),
+            )
+        except RuntimeError as exc:
+            raise ValueError(f"DARE failed to converge: {exc}") from exc
+        spectral_radius = float(lqi_result["spectral_radius"])
+        gains_only = (
+            float(lqi_result["k_x"]),
+            float(lqi_result["k_v"]),
+            float(lqi_result["k_theta"]),
+            float(lqi_result["k_theta_dot"]),
+            float(lqi_result["k_i"]),
+        )
+        if (
+            not math.isfinite(spectral_radius)
+            or spectral_radius >= 0.9999
+            or any(not math.isfinite(g) or g <= 0.0 for g in gains_only)
+        ):
+            raise ValueError(f"Unstable or invalid DARE solution (rho={spectral_radius})")
+        lqi_gains = LQIGains(*gains_only)
+        ctrl_kwargs.update(
+            lqi_k_x=gains_only[0],
+            lqi_k_v=gains_only[1],
+            lqi_k_theta=gains_only[2],
+            lqi_k_theta_dot=gains_only[3],
+            lqi_k_i=gains_only[4],
+        )
+        meta["lqi_design"] = {
+            "k_x": gains_only[0],
+            "k_v": gains_only[1],
+            "k_theta": gains_only[2],
+            "k_theta_dot": gains_only[3],
+            "k_i": gains_only[4],
+            "spectral_radius": spectral_radius,
+        }
+
+    if dob_enabled:
+        dob_payload = {
+            "omega": float(params["dob_omega"]),
+            "q_omega": float(params["dob_q_omega"]),
+            "max_slew_rad_s": float(params["dob_max_slew_rad_s"]),
+            "max_angle_rad": float(params["dob_max_angle_rad"]),
+        }
+        ctrl_kwargs.update(
+            dob_omega=dob_payload["omega"],
+            dob_q_omega=dob_payload["q_omega"],
+            dob_max_slew_rad_s=dob_payload["max_slew_rad_s"],
+            dob_max_angle_rad=dob_payload["max_angle_rad"],
+        )
+        meta["dob_params"] = dob_payload
+
+    cfg = dc_replace(CONFIG, control=dc_replace(CONFIG.control, **ctrl_kwargs))
+    if controller_mode == "lqi":
+        controller: LQIController | PIDController = LQIController(cfg, gains=lqi_gains)
+    else:
+        controller = PIDController(cfg)
+    controller.dob.set_enabled(dob_enabled)
+    return cfg, controller_mode, dob_enabled, controller, meta
+
+
+class PersistentWebotsRobotSession:
+    """
+    Tek bir kalici Webots `<extern>` sureci uzerinde tum senaryolari ve Optuna
+    denemelerini fizik/durum sifirlamasi ile hizli bicimde yurutur.
+    """
+
+    def __init__(
+        self,
+        seeds: tuple[int, ...] = (42,),
+        fast: bool = False,
+        include_homing: bool = False,
+        port: int = 1320,
+        executable: str | None = None,
+    ) -> None:
+        self.seeds = tuple(seeds) if seeds else (42,)
+        self.fast = fast
+        self.include_homing = include_homing
+        self.port = int(port)
+        self.executable = executable or get_webots_executable()
+
+        for key in CLEARED_ENV_KEYS:
+            os.environ.pop(key, None)
+
+        self._temp_ctx = tempfile.TemporaryDirectory(prefix=f"optuna_extern_{self.port}_")
+        self.project = Path(self._temp_ctx.name) / "project"
+        self.project.mkdir(parents=True, exist_ok=True)
+        for folder in ("self_balancing_robot", "webots"):
+            shutil.copytree(
+                ROOT / folder,
+                self.project / folder,
+                ignore=shutil.ignore_patterns("__pycache__", "*.wbproj", ".*.jpg", ".*.png"),
+            )
+
+        orig_world = self.project / "webots" / "worlds" / "self_balancing_robot.wbt"
+        if not orig_world.is_file():
+            raise FileNotFoundError(f"Active Webots world missing: {orig_world}")
+
+        self.world_path = self.project / "webots" / "worlds" / f"optuna_extern_{self.port}.wbt"
+        create_extern_world(
+            orig_world=orig_world,
+            worlds_dir=orig_world.parent,
+            out_path=self.world_path,
+            extern_controller="webots_self_balancing_robot",
+            none_controllers=() if include_homing else ("ir_beacon",),
+            random_seed=self.seeds[0],
+        )
+
+        setup_webots_python_env(self.project, executable=self.executable)
+        self.proc: subprocess.Popen[str] | None = None
+        self.robot: Any = None
+        self.proc, url = launch_webots_extern(
+            executable=self.executable,
+            world_path=self.world_path,
+            port=self.port,
+            robot_name="robot",
+            timeout_s=75.0,
+        )
+        os.environ["WEBOTS_CONTROLLER_URL"] = url
+
+        from controller import Supervisor  # noqa: E402
+
+        self.robot = Supervisor()
+        self.timestep = int(self.robot.getBasicTimeStep()) or 10
+        self.dt = self.timestep / 1000.0
+
+        self.imu = self.robot.getDevice("imu")
+        self.imu.enable(self.timestep)
+        self.gyro = self.robot.getDevice("gyro")
+        self.gyro.enable(self.timestep)
+        self.accel = self.robot.getDevice("accel")
+        self.accel.enable(self.timestep)
+
+        self.left_motor = self.robot.getDevice("left_motor")
+        self.right_motor = self.robot.getDevice("right_motor")
+        self.left_encoder = self.robot.getDevice("left_encoder")
+        self.right_encoder = self.robot.getDevice("right_encoder")
+        self.left_encoder.enable(self.timestep)
+        self.right_encoder.enable(self.timestep)
+
+        self.tcrt5000 = self.robot.getDevice("tcrt5000")
+        if self.tcrt5000:
+            self.tcrt5000.enable(self.timestep)
+        self.tsop_left = self.robot.getDevice("tsop_left")
+        if self.tsop_left:
+            self.tsop_left.enable(self.timestep)
+        self.tsop_right = self.robot.getDevice("tsop_right")
+        if self.tsop_right:
+            self.tsop_right.enable(self.timestep)
+
+        self.robot_node = self.robot.getSelf()
+        physics_field = self.robot_node.getField("physics")
+        physics_node = physics_field.getSFNode() if physics_field else None
+        self.mass_field = physics_node.getField("mass") if physics_node else None
+        self.base_body_mass = self.mass_field.getSFFloat() if self.mass_field else CONFIG.mechanics.body_mass
+
+        self.wheel_nodes = [
+            self.robot.getFromDef("pid_left_wheel"),
+            self.robot.getFromDef("pid_right_wheel"),
+        ]
+        self.init_trans = list(self.robot_node.getField("translation").getSFVec3f())
+        self.init_rot = list(self.robot_node.getField("rotation").getSFRotation())
+
+        self.aspirin_node = self.robot.getFromDef("aspirin_box")
+        self.init_aspirin_trans = (
+            list(self.aspirin_node.getField("translation").getSFVec3f())
+            if self.aspirin_node
+            else None
+        )
+        self.init_aspirin_rot = (
+            list(self.aspirin_node.getField("rotation").getSFRotation())
+            if self.aspirin_node
+            else None
+        )
+        self.dock_node = self.robot.getFromDef("ir_dock_station")
+
+        base_scenarios = dict(FAST_SCENARIOS if fast else DEFAULT_SCENARIOS)
+        if include_homing:
+            base_scenarios["homing"] = HOMING_SCENARIO
+        self.scenarios = base_scenarios
+
+    def close(self) -> None:
+        cleanup_webots(self.robot, self.proc)
+        self.robot = None
+        self.proc = None
+        try:
+            self._temp_ctx.cleanup()
+        except OSError:
+            shutil.rmtree(self._temp_ctx.name, ignore_errors=True)
+
+    def __enter__(self) -> "PersistentWebotsRobotSession":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def _run_scenario(
+        self,
+        *,
+        cfg: RobotConfig,
+        controller: LQIController | PIDController,
+        seed: int,
+        scen_name: str,
+        steps: int,
+        weight: float,
+        scen_env: dict[str, str],
+    ) -> dict[str, Any]:
+        random.seed(int(seed))
+        fusion = SensorFusion(cfg)
+        controller.reset()
+        homing = IRHomingController(cfg)
+        motor_model = controller.motor
+
+        domain_v_batt = float(scen_env.get("DOMAIN_V_BATTERY", str(cfg.motor.v_battery)))
+        domain_mass_scale = float(scen_env.get("DOMAIN_MASS_SCALE", "1.0"))
+        domain_pitch_offset_rad = math.radians(
+            float(scen_env.get("DOMAIN_PITCH_OFFSET_DEG", "0.0"))
+        )
+        domain_encoder_ppr = float(scen_env.get("DOMAIN_ENCODER_PPR", "0.0"))
+        physical_motor = (
+            DCMotorModel(v_battery=domain_v_batt)
+            if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
+            else motor_model
+        )
+
+        # Fizik ve baslangic durusu sifirlama (sub-process ile birebir esdeger)
+        self.left_motor.setAvailableTorque(physical_motor.max_torque)
+        self.right_motor.setAvailableTorque(physical_motor.max_torque)
+        self.left_motor.setTorque(0.0)
+        self.right_motor.setTorque(0.0)
+        if self.mass_field is not None:
+            self.mass_field.setSFFloat(self.base_body_mass * domain_mass_scale)
+
+        spawn_trans = list(self.init_trans)
+        spawn_rot = list(self.init_rot)
+        box_trans = list(self.init_aspirin_trans) if self.init_aspirin_trans else None
+        box_rot = list(self.init_aspirin_rot) if self.init_aspirin_rot else None
+        init_spawn_pose = scen_env.get("TEST_INIT_POSE", "")
+        if init_spawn_pose:
+            parts = [float(x) for x in init_spawn_pose.split(",")]
+            if len(parts) >= 3:
+                spawn_trans = [parts[0], parts[1], self.init_trans[2]]
+                spawn_rot = [0.0, 0.0, 1.0, parts[2]]
+                if box_trans is not None:
+                    box_trans = [parts[0], parts[1], self.init_aspirin_trans[2]]
+                    box_rot = list(spawn_rot)
+
+        self.robot_node.getField("translation").setSFVec3f(spawn_trans)
+        self.robot_node.getField("rotation").setSFRotation(spawn_rot)
+        if self.aspirin_node is not None and box_trans is not None and box_rot is not None:
+            self.aspirin_node.getField("translation").setSFVec3f(box_trans)
+            self.aspirin_node.getField("rotation").setSFRotation(box_rot)
+
+        self.robot.simulationResetPhysics()
+        self.robot_node.resetPhysics()
+        if self.aspirin_node is not None:
+            self.aspirin_node.resetPhysics()
+
+        # On-adim sayisi kadar bellek dizileri
+        n_expected = max(0, steps - 1)
+        step_arr = np.empty(n_expected, dtype=float)
+        time_arr = np.empty(n_expected, dtype=float)
+        pitch_arr = np.empty(n_expected, dtype=float)
+        vel_arr = np.empty(n_expected, dtype=float)
+        target_arr = np.empty(n_expected, dtype=float)
+        left_v_arr = np.empty(n_expected, dtype=float)
+        right_v_arr = np.empty(n_expected, dtype=float)
+        box_arr = np.empty(n_expected, dtype=float)
+        omega_arr = np.empty(n_expected, dtype=float)
+        yaw_rate_arr = np.empty(n_expected, dtype=float)
+        slip_arr = np.empty(n_expected, dtype=float)
+
+        push_schedule: dict[int, float] = {}
+        test_push_seq = scen_env.get("TEST_PUSH_COMMANDS", "")
+        if test_push_seq:
+            for item in test_push_seq.split(","):
+                if ":" in item:
+                    s_str, f_str = item.split(":", 1)
+                    push_schedule[int(s_str)] = float(f_str)
+        test_drive_seq = scen_env.get("TEST_DRIVE_COMMANDS", "")
+
+        last_left_pos = 0.0
+        last_right_pos = 0.0
+        prev_raw_vel = 0.0
+        linear_accel_est = 0.0
+        first_step = True
+        step_count = 0
+        sim_time = 0.0
+        rec_idx = 0
+
+        desired_v = 0.0
+        desired_turn = 0.0
+        target_velocity = 0.0
+        turn_command = 0.0
+        push_remaining_steps = 0
+        push_force_y = 0.0
+        box_dropped = False
+        homing_docked_seen = False
+
+        dt = self.dt
+        c_off = math.cos(domain_pitch_offset_rad)
+        s_off = math.sin(domain_pitch_offset_rad)
+        has_pitch_offset = abs(domain_pitch_offset_rad) > 1e-9
+
+        while self.robot.step(self.timestep) != -1:
+            step_count += 1
+            sim_time += dt
+
+            gyro_vals = self.gyro.getValues()
+            accel_vals = self.accel.getValues()
+            raw_ay = accel_vals[1]
+            raw_az = accel_vals[2]
+            if has_pitch_offset:
+                raw_ay, raw_az = (
+                    raw_ay * c_off + raw_az * s_off,
+                    -raw_ay * s_off + raw_az * c_off,
+                )
+
+            gyro_x = gyro_vals[0] + random.gauss(0.0, cfg.fusion.gyro_noise_std)
+            accel_y = raw_ay + random.gauss(0.0, cfg.fusion.accel_noise_std)
+            accel_z = raw_az + random.gauss(0.0, cfg.fusion.accel_noise_std)
+
+            left_pos = self.left_encoder.getValue()
+            right_pos = self.right_encoder.getValue()
+            if domain_encoder_ppr > 0.0:
+                tick_rad = (2.0 * math.pi) / domain_encoder_ppr
+                left_pos = round(left_pos / tick_rad) * tick_rad
+                right_pos = round(right_pos / tick_rad) * tick_rad
+
+            if first_step:
+                last_left_pos = left_pos
+                last_right_pos = right_pos
+                prev_raw_vel = 0.0
+                linear_accel_est = 0.0
+                fusion.update(gyro_x, accel_y, accel_z, dt)
+                first_step = False
+                continue
+
+            omega_left = (left_pos - last_left_pos) / dt
+            omega_right = (right_pos - last_right_pos) / dt
+            last_left_pos = left_pos
+            last_right_pos = right_pos
+
+            raw_wheel_vel = -0.5 * (omega_left + omega_right) * cfg.mechanics.wheel_radius
+            raw_linear_accel = (raw_wheel_vel - prev_raw_vel) / dt
+            prev_raw_vel = raw_wheel_vel
+            linear_accel_est = 0.80 * linear_accel_est + 0.20 * raw_linear_accel
+
+            imu_rpy = self.imu.getRollPitchYaw()
+            true_pitch_deg = math.degrees(imu_rpy[0])
+
+            pitch_angle, filtered_rate = fusion.update(
+                gyro_x, accel_y, accel_z, dt, linear_accel_y=linear_accel_est
+            )
+            pitch_deg = math.degrees(pitch_angle)
+            controller.update_odometry(omega_left, omega_right, dt, pitch_rate=filtered_rate)
+
+            if self.aspirin_node is not None:
+                box_pos = self.aspirin_node.getPosition()
+                rob_pos = self.robot_node.getPosition()
+                dw = [box_pos[0] - rob_pos[0], box_pos[1] - rob_pos[1], box_pos[2] - rob_pos[2]]
+                rot = self.robot_node.getOrientation()
+                dx_loc = rot[0] * dw[0] + rot[3] * dw[1] + rot[6] * dw[2]
+                dy_loc = rot[1] * dw[0] + rot[4] * dw[1] + rot[7] * dw[2]
+                dz_loc = rot[2] * dw[0] + rot[5] * dw[1] + rot[8] * dw[2]
+                if (
+                    abs(dx_loc) > cfg.mechanics.payload_max_dx_m
+                    or abs(dy_loc) > cfg.mechanics.payload_max_dy_m
+                    or dz_loc < cfg.mechanics.payload_min_dz_m
+                    or dz_loc > cfg.mechanics.payload_max_dz_m
+                ):
+                    self.left_motor.setTorque(0.0)
+                    self.right_motor.setTorque(0.0)
+                    return {
+                        "scenario": scen_name,
+                        "weight": float(weight),
+                        "failure": "box_dropped_stdout",
+                    }
+
+            desired_v = 0.0
+            desired_turn = 0.0
+            sim_key = _parse_simulated_key(step_count, test_drive_seq)
+            if step_count in push_schedule:
+                push_remaining_steps = 8
+                push_force_y = push_schedule[step_count]
+
+            if sim_key > 0:
+                if sim_key == ord("W"):
+                    homing.stop()
+                    desired_v += cfg.mechanics.drive_speed
+                elif sim_key == ord("S"):
+                    homing.stop()
+                    desired_v -= cfg.mechanics.drive_speed
+                elif sim_key == ord("A"):
+                    homing.stop()
+                    desired_turn -= cfg.mechanics.turn_speed
+                elif sim_key == ord("D"):
+                    homing.stop()
+                    desired_turn += cfg.mechanics.turn_speed
+                elif sim_key == ord("H"):
+                    if not homing.active:
+                        homing.start()
+                elif sim_key == ord(" "):
+                    homing.stop()
+                    desired_v = 0.0
+                    desired_turn = 0.0
+                    target_velocity = 0.0
+
+            if homing.active and self.dock_node is not None:
+                homing.update_odometry(gyro_vals[2], dt)
+                tcrt_val = self.tcrt5000.getValue() if self.tcrt5000 else None
+                ir_reading = homing.observe_webots_receivers(
+                    self.tsop_left,
+                    self.tsop_right,
+                    tcrt5000_raw=tcrt_val,
+                )
+                desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
+                if is_docked and step_count % 20 == 0:
+                    homing_docked_seen = True
+
+            if max(abs(true_pitch_deg), abs(pitch_deg)) > cfg.mechanics.fall_limit_deg:
+                self.left_motor.setTorque(0.0)
+                self.right_motor.setTorque(0.0)
+                return {
+                    "scenario": scen_name,
+                    "weight": float(weight),
+                    "failure": "robot_tipped",
+                }
+
+            if homing.active and homing.docked:
+                target_velocity = 0.0
+                turn_command = 0.0
+            else:
+                vel_alpha = cfg.control.cmd_vel_alpha
+                turn_alpha = cfg.control.cmd_turn_alpha
+                target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
+                turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
+
+            _, _, pwm_left, pwm_right = controller.compute(
+                pitch_angle,
+                filtered_rate,
+                target_velocity,
+                desired_v,
+                turn_command,
+                dt,
+                v_battery_meas=domain_v_batt,
+            )
+
+            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=domain_v_batt)
+            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=domain_v_batt)
+            tau_left, _ = physical_motor.compute_torque(v_left, omega_left)
+            tau_right, _ = physical_motor.compute_torque(v_right, omega_right)
+
+            if push_remaining_steps > 0:
+                push_remaining_steps -= 1
+                try:
+                    self.robot_node.addForceWithOffset(
+                        [0.0, push_force_y, 0.0], [0.0, 0.0, 0.08], True
+                    )
+                except Exception:
+                    try:
+                        self.robot_node.addForce([0.0, push_force_y, 0.0], True)
+                    except Exception:
+                        pass
+
+            self.left_motor.setTorque(tau_left)
+            self.right_motor.setTorque(tau_right)
+
+            orientation = self.robot_node.getOrientation()
+            velocity = self.robot_node.getVelocity()
+            forward_velocity = sum(orientation[i * 3 + 1] * velocity[i] for i in range(3))
+            wheel_slips = []
+            for node in self.wheel_nodes:
+                if node:
+                    wv = node.getVelocity()
+                    slip = (
+                        (wv[0] - wv[4] * cfg.mechanics.wheel_radius) * orientation[1]
+                        + (wv[1] + wv[3] * cfg.mechanics.wheel_radius) * orientation[4]
+                    )
+                    wheel_slips.append(slip)
+            slip_speed = max((abs(x) for x in wheel_slips), default=float("nan"))
+
+            if rec_idx < n_expected:
+                step_arr[rec_idx] = float(step_count)
+                time_arr[rec_idx] = sim_time
+                pitch_arr[rec_idx] = true_pitch_deg
+                vel_arr[rec_idx] = forward_velocity
+                target_arr[rec_idx] = target_velocity
+                left_v_arr[rec_idx] = v_left
+                right_v_arr[rec_idx] = v_right
+                box_arr[rec_idx] = float(int(box_dropped))
+                omega_arr[rec_idx] = 0.5 * (omega_left + omega_right)
+                yaw_rate_arr[rec_idx] = velocity[5]
+                slip_arr[rec_idx] = slip_speed
+                rec_idx += 1
+
+            if step_count >= steps:
+                break
+
+        self.left_motor.setTorque(0.0)
+        self.right_motor.setTorque(0.0)
+
+        return score_arrays(
+            step=step_arr[:rec_idx],
+            time_arr=time_arr[:rec_idx],
+            pitch=pitch_arr[:rec_idx],
+            velocity=vel_arr[:rec_idx],
+            target=target_arr[:rec_idx],
+            left_volts=left_v_arr[:rec_idx],
+            right_volts=right_v_arr[:rec_idx],
+            box_dropped=box_arr[:rec_idx],
+            omega=omega_arr[:rec_idx],
+            yaw_rate=yaw_rate_arr[:rec_idx],
+            slip_speed=slip_arr[:rec_idx],
+            steps=steps,
+            scenario_name=scen_name,
+            weight=weight,
+            homing_docked_flag=homing_docked_seen,
+            v_battery=domain_v_batt,
+        )
+
+    def __call__(
+        self,
+        trial_number: int,
+        target: str,
+        base_controller: str | None,
+        params: dict[str, float],
+    ) -> tuple[bool, float, dict[str, Any]]:
+        try:
+            cfg, _, _, controller, meta = _build_runtime_controller(
+                target=target,
+                base_controller=base_controller,
+                params=params,
+            )
+        except (ValueError, RuntimeError) as exc:
+            return False, 1e7, {"eligible": False, "failed_reasons": [str(exc)], "cost": 1e7}
+
+        bundle: dict[str, dict[str, Any]] = {}
+        early_stop = False
+        for seed_idx, seed in enumerate(self.seeds):
+            if early_stop:
+                break
+            domain_extra = domain_params_for_seed(seed) if (len(self.seeds) > 1 and seed_idx > 0) else {}
+            for scen_name, (steps, weight, scen_env) in self.scenarios.items():
+                run_key = f"seed_{seed}_{scen_name}"
+                merged_env = dict(domain_extra)
+                merged_env.update(scen_env)
+                bundle[run_key] = self._run_scenario(
+                    cfg=cfg,
+                    controller=controller,
+                    seed=seed,
+                    scen_name=scen_name,
+                    steps=steps,
+                    weight=weight,
+                    scen_env=merged_env,
+                )
+                if (
+                    "failure" in bundle[run_key]
+                    or bundle[run_key].get("box_dropped", False)
+                    or bundle[run_key].get("peak_pitch_deg", 0.0) > 15.0
+                ) and trial_number > 0:
+                    early_stop = True
+                    break
+
+        eligible, total_cost, summary = score_run_bundle(bundle)
+        summary["controller_meta"] = meta
+        return eligible, total_cost, summary
+
+
 def _suggest_trial_params(
     trial: optuna.Trial, space: dict[str, tuple[float, float]]
 ) -> dict[str, float]:
@@ -732,84 +1455,47 @@ def _suggest_trial_params(
     return params
 
 
-def run_optimization(
+def _record_from_frozen_trial(trial: optuna.trial.FrozenTrial) -> dict[str, Any]:
+    """Tamamlanmis SQLite denemesini rapor/trials.json uyumlu sozluge donusturur."""
+    raw_summary = trial.user_attrs.get("summary_json")
+    summary: dict[str, Any] = {}
+    if isinstance(raw_summary, str) and raw_summary:
+        try:
+            summary = json.loads(raw_summary)
+        except json.JSONDecodeError:
+            summary = {}
+    cost = float(trial.value) if trial.value is not None else 1e7
+    eligible = bool(trial.user_attrs.get("eligible", summary.get("eligible", False)))
+    return {
+        "trial_number": int(trial.number),
+        "params": {k: float(v) for k, v in trial.params.items()},
+        "eligible": eligible,
+        "cost": cost,
+        "summary": summary,
+    }
+
+
+def _write_study_reports(
+    *,
     target: str,
+    resolved_base: str,
     out_dir: Path,
-    trials: int = 20,
-    base_controller: str | None = None,
-    seeds: tuple[int, ...] = (42,),
-    include_trim: bool = False,
-    include_homing: bool = False,
-    fast: bool = False,
-    optuna_seed: int = 731,
-    evaluator: Callable[[int, str, str | None, dict[str, float]], tuple[bool, float, dict[str, Any]]]
-    | None = None,
+    trials_requested: int,
+    seeds: tuple[int, ...],
+    fast: bool,
+    include_trim: bool,
+    include_homing: bool,
+    elapsed_s: float,
+    trial_records: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Birlesik Optuna TPE aramasini yurutur ve yalnizca `out_dir` altina raporlar."""
-    if trials < 1:
-        raise ValueError("trials must be >= 1")
-
-    resolved_base = resolve_base_controller(target, base_controller)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    search_space = get_search_space(target, include_trim=include_trim)
+    """Deneme listesini JSON raporlara ve best_materialized klasorune yazar."""
     baseline = baseline_trial_params(target, include_trim=include_trim)
-
-    optuna.logging.set_verbosity(optuna.logging.WARNING)
-    sampler = optuna.samplers.TPESampler(seed=optuna_seed)
-    study = optuna.create_study(direction="minimize", sampler=sampler)
-    study.enqueue_trial(baseline)
-
-    trial_records: list[dict[str, Any]] = []
+    baseline_record = next((r for r in trial_records if r["trial_number"] == 0), None)
     best_eligible: dict[str, Any] | None = None
-    baseline_record: dict[str, Any] | None = None
-    t_start = time.perf_counter()
+    for rec in trial_records:
+        if rec["eligible"] and (best_eligible is None or rec["cost"] < best_eligible["cost"]):
+            best_eligible = rec
 
-    own_evaluator: UnifiedWebotsEvaluator | None = None
-    active_eval = evaluator
-    if active_eval is None:
-        own_evaluator = UnifiedWebotsEvaluator(
-            out_dir=out_dir,
-            seeds=seeds,
-            fast=fast,
-            include_homing=include_homing,
-        )
-        active_eval = own_evaluator
-
-    try:
-        for _ in range(trials):
-            stop_file = out_dir / "STOP"
-            if stop_file.exists():
-                print(f"[OPTUNA] STOP file detected ({stop_file}); halting cleanly.")
-                break
-
-            trial = study.ask()
-            params = _suggest_trial_params(trial, search_space)
-            eligible, cost, summary = active_eval(trial.number, target, resolved_base, params)
-            study.tell(trial, cost)
-
-            record: dict[str, Any] = {
-                "trial_number": trial.number,
-                "params": params,
-                "eligible": bool(eligible),
-                "cost": float(cost),
-                "summary": summary,
-            }
-            trial_records.append(record)
-            if trial.number == 0:
-                baseline_record = record
-            if eligible and (best_eligible is None or cost < best_eligible["cost"]):
-                best_eligible = record
-
-            status = "OK" if eligible else "FAIL"
-            print(
-                f"[Trial {trial.number:03d}/{trials - 1:03d}] "
-                f"target={target} ({resolved_base}) status={status} cost={cost:.4f}"
-            )
-    finally:
-        if own_evaluator is not None:
-            own_evaluator.close()
-
-    elapsed_s = time.perf_counter() - t_start
     best_dir = out_dir / "best_materialized"
     selected = best_eligible or baseline_record
     selected_meta: dict[str, object] = {}
@@ -848,7 +1534,7 @@ def run_optimization(
     report_payload = {
         "target": target,
         "base_controller": resolved_base,
-        "trials_requested": trials,
+        "trials_requested": int(trials_requested),
         "trials_completed": len(trial_records),
         "eligible_trials": eligible_count,
         "feasibility_rate": float(eligible_count / max(1, len(trial_records))),
@@ -863,16 +1549,249 @@ def run_optimization(
         "source_files_modified": False,
     }
 
-    (out_dir / "trials.json").write_text(
-        json.dumps(trial_records, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    (out_dir / "best_params.json").write_text(
-        json.dumps(best_payload, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    (out_dir / "report.json").write_text(
-        json.dumps(report_payload, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    atomic_write_json(out_dir / "trials.json", trial_records)
+    atomic_write_json(out_dir / "best_params.json", best_payload)
+    atomic_write_json(out_dir / "report.json", report_payload)
     return report_payload
+
+
+def _write_live_checkpoint(study: optuna.Study, ckpt_path: Path) -> None:
+    """Paralel isci ilerleme izleyicisi ve erken okuma icin atomik kontrol noktasi yazar."""
+    completed = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
+    eligible_vals = [
+        float(t.value)
+        for t in completed
+        if t.value is not None and bool(t.user_attrs.get("eligible", False))
+    ]
+    best_cost = min(eligible_vals) if eligible_vals else (
+        float(study.best_value) if completed and study.best_value is not None else None
+    )
+    atomic_write_json(
+        ckpt_path,
+        {
+            "n_complete": len(completed),
+            "best_cost": best_cost,
+        },
+    )
+
+
+def run_optimization(
+    target: str,
+    out_dir: Path,
+    trials: int = 0,
+    base_controller: str | None = None,
+    seeds: tuple[int, ...] = (42,),
+    include_trim: bool = False,
+    include_homing: bool = False,
+    fast: bool = False,
+    optuna_seed: int = 731,
+    workers: int = 1,
+    port: int = 1320,
+    fresh: bool = False,
+    worker: bool = False,
+    worker_trials: int | None = None,
+    evaluator: Callable[[int, str, str | None, dict[str, float]], tuple[bool, float, dict[str, Any]]]
+    | None = None,
+) -> dict[str, Any]:
+    """Birlesik Optuna TPE aramasini (paralel `<extern>` veya test evaluator) yurutur."""
+    resolved_base = resolve_base_controller(target, base_controller)
+    out_dir = out_dir.resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    search_space = get_search_space(target, include_trim=include_trim)
+    n_dim = len(search_space)
+    n_trials = recommended_total_trials(n_dim) if int(trials) <= 0 else int(trials)
+    n_startup = recommended_startup_trials(n_dim, n_trials)
+    baseline = baseline_trial_params(target, include_trim=include_trim)
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    t_start = time.perf_counter()
+
+    # 1. Test / enjekte edilmis ozel evaluator yolu (bellek ici tek surec)
+    if evaluator is not None:
+        sampler = optuna.samplers.TPESampler(
+            seed=optuna_seed,
+            n_startup_trials=n_startup,
+            multivariate=True,
+        )
+        study = optuna.create_study(direction="minimize", sampler=sampler)
+        study.enqueue_trial(baseline)
+        trial_records: list[dict[str, Any]] = []
+        for _ in range(n_trials):
+            stop_file = out_dir / "STOP"
+            if stop_file.exists():
+                print(f"[OPTUNA] STOP file detected ({stop_file}); halting cleanly.")
+                break
+            trial = study.ask()
+            params = _suggest_trial_params(trial, search_space)
+            eligible, cost, summary = evaluator(trial.number, target, resolved_base, params)
+            study.tell(trial, cost)
+            trial_records.append(
+                {
+                    "trial_number": trial.number,
+                    "params": params,
+                    "eligible": bool(eligible),
+                    "cost": float(cost),
+                    "summary": summary,
+                }
+            )
+        return _write_study_reports(
+            target=target,
+            resolved_base=resolved_base,
+            out_dir=out_dir,
+            trials_requested=n_trials,
+            seeds=seeds,
+            fast=fast,
+            include_trim=include_trim,
+            include_homing=include_homing,
+            elapsed_s=time.perf_counter() - t_start,
+            trial_records=trial_records,
+        )
+
+    db_path = out_dir / "study.db"
+    lock_path = out_dir / "study.lock"
+    ckpt_path = out_dir / "checkpoint.json"
+    study_name = f"{target}_{resolved_base}"
+
+    # 2. Paralel isci alt surec modu (--worker)
+    if worker:
+        k_trials = int(worker_trials if worker_trials is not None else n_trials)
+        sampler = optuna.samplers.TPESampler(
+            seed=optuna_seed + int(port),
+            n_startup_trials=n_startup,
+            multivariate=True,
+        )
+        storage = make_rdb_storage(db_path)
+        study = optuna.load_study(study_name=study_name, storage=storage, sampler=sampler)
+        with PersistentWebotsRobotSession(
+            seeds=seeds,
+            fast=fast,
+            include_homing=include_homing,
+            port=port,
+        ) as session:
+            def _eval_worker(trial_num: int, params: dict[str, float]) -> tuple[float, dict[str, Any]]:
+                eligible, cost, summary = session(trial_num, target, resolved_base, params)
+                status = "OK" if eligible else "FAIL"
+                print(
+                    f"[Port {port} | Trial {trial_num:03d}] "
+                    f"target={target} ({resolved_base}) status={status} cost={cost:.4f}",
+                    flush=True,
+                )
+                return float(cost), {
+                    "eligible": bool(eligible),
+                    "summary_json": json.dumps(summary, ensure_ascii=False),
+                }
+
+            run_locked_ask_tell_optimize(
+                study=study,
+                lock_path=lock_path,
+                n_trials=k_trials,
+                suggest_fn=lambda tr: _suggest_trial_params(tr, search_space),
+                eval_fn=_eval_worker,
+                after_tell_fn=lambda st: _write_live_checkpoint(st, ckpt_path),
+                stop_dir=out_dir,
+            )
+        return {"worker_port": int(port), "worker_trials": k_trials}
+
+    # 3. Koordinator modu (WAL SQLite + 1..N kalici `<extern>` Webots iscisi)
+    study, _ = init_wal_study(
+        db_path=db_path,
+        study_name=study_name,
+        enqueued_trials=[baseline],
+        fresh=fresh,
+        ckpt_path=ckpt_path,
+    )
+
+    if int(workers) > 1:
+        ports = [int(port) + i for i in range(int(workers))]
+        common_args = [
+            "--target",
+            target,
+            "--trials",
+            str(n_trials),
+            "--seeds",
+            *[str(s) for s in seeds],
+            "--optuna-seed",
+            str(optuna_seed),
+            "--out-dir",
+            str(out_dir),
+        ]
+        if base_controller is not None:
+            common_args.extend(["--base-controller", base_controller])
+        if include_trim:
+            common_args.append("--include-trim")
+        if include_homing:
+            common_args.append("--include-homing")
+        if fast:
+            common_args.append("--fast")
+
+        run_parallel_worker_pool(
+            python_exe=sys.executable,
+            worker_script=Path(__file__).resolve(),
+            common_args=common_args,
+            ports=ports,
+            total_trials=n_trials,
+            db_path=db_path,
+            study_name=study_name,
+            ckpt_path=ckpt_path,
+            progress_label=f"{target.upper()}:{resolved_base.upper()}",
+        )
+    else:
+        existing_done = sum(
+            1 for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE
+        )
+        remaining = max(0, n_trials - existing_done)
+        if remaining > 0:
+            sampler = optuna.samplers.TPESampler(
+                seed=optuna_seed,
+                n_startup_trials=n_startup,
+                multivariate=True,
+            )
+            study.sampler = sampler
+            with PersistentWebotsRobotSession(
+                seeds=seeds,
+                fast=fast,
+                include_homing=include_homing,
+                port=port,
+            ) as session:
+                for _ in range(remaining):
+                    stop_file = out_dir / "STOP"
+                    if stop_file.exists():
+                        print(f"[OPTUNA] STOP file detected ({stop_file}); halting cleanly.")
+                        break
+                    trial = study.ask()
+                    params = _suggest_trial_params(trial, search_space)
+                    eligible, cost, summary = session(
+                        trial.number, target, resolved_base, params
+                    )
+                    trial.set_user_attr("eligible", bool(eligible))
+                    trial.set_user_attr("summary_json", json.dumps(summary, ensure_ascii=False))
+                    study.tell(trial, cost)
+                    _write_live_checkpoint(study, ckpt_path)
+                    status = "OK" if eligible else "FAIL"
+                    print(
+                        f"[Trial {trial.number:03d}/{n_trials - 1:03d}] "
+                        f"target={target} ({resolved_base}) status={status} cost={cost:.4f}",
+                        flush=True,
+                    )
+
+    study = optuna.load_study(study_name=study_name, storage=make_rdb_storage(db_path))
+    completed_trials = sorted(
+        (t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE),
+        key=lambda t: t.number,
+    )
+    trial_records = [_record_from_frozen_trial(t) for t in completed_trials]
+    return _write_study_reports(
+        target=target,
+        resolved_base=resolved_base,
+        out_dir=out_dir,
+        trials_requested=n_trials,
+        seeds=seeds,
+        fast=fast,
+        include_trim=include_trim,
+        include_homing=include_homing,
+        elapsed_s=time.perf_counter() - t_start,
+        trial_records=trial_records,
+    )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -894,8 +1813,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--trials",
         type=int,
-        default=25,
-        help="Number of Optuna trials including baseline Trial 0 (default: 25).",
+        default=0,
+        help="Total Optuna trials (0 = auto 20 * dimension: 120 PID, 120 LQI, 80 DOB).",
     )
     parser.add_argument(
         "--seeds",
@@ -926,6 +1845,34 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optuna TPESampler seed (default: 731).",
     )
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Number of persistent parallel Webots <extern> workers (default: 1).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=1320,
+        help="Base Webots --port for <extern> workers (default: 1320).",
+    )
+    parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Reset any existing SQLite study in --out-dir and start fresh.",
+    )
+    parser.add_argument(
+        "--worker",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--worker-trials",
+        type=int,
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--out-dir",
         type=Path,
         default=None,
@@ -937,7 +1884,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    out_dir = args.out_dir or (ROOT / "logs" / "optuna" / f"{args.target}_{stamp}")
+    out_dir = (args.out_dir or (ROOT / "logs" / "optuna" / f"{args.target}_{stamp}")).resolve()
     report = run_optimization(
         target=args.target,
         out_dir=out_dir,
@@ -948,12 +1895,25 @@ def main(argv: list[str] | None = None) -> int:
         include_homing=args.include_homing,
         fast=args.fast,
         optuna_seed=args.optuna_seed,
+        workers=args.workers,
+        port=args.port,
+        fresh=args.fresh,
+        worker=args.worker,
+        worker_trials=args.worker_trials,
     )
+    if args.worker:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
     print(
         f"[DONE] target={report['target']} eligible={report['eligible_trials']}/"
         f"{report['trials_completed']} improvement={report['improvement_pct']:.2f}% "
         f"-> {out_dir}"
     )
+    if "controller" in sys.modules:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(0)
     return 0
 
 

@@ -29,11 +29,11 @@ from test_simulation_pid import get_webots_executable as get_webots_executable
 
 KEYS = ("KP_VOLT", "KD_VOLT", "KV_VEL", "KP_POS", "KP_VEL_DRIVE")
 SPACE = {
-    "KP_VOLT": (40.0, 100.0),
-    "KD_VOLT": (0.8, 3.0),
-    "KV_VEL": (0.06, 0.55),
-    "KP_POS": (0.08, 0.40),
-    "KP_VEL_DRIVE": (0.06, 0.35),
+    "KP_VOLT": (35.0, 125.0),
+    "KD_VOLT": (0.6, 3.2),
+    "KV_VEL": (0.05, 0.70),
+    "KP_POS": (0.06, 0.55),
+    "KP_VEL_DRIVE": (0.06, 0.55),
 }
 SCENARIOS = {
     "standing": (3000, "", ""),

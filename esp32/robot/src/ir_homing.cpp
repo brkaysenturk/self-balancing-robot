@@ -215,7 +215,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         ? (1.20f * ir_diff)
         : (in_overlap_corridor
             ? (1.35f * ir_diff)
-            : (0.55f * ir_diff + 0.85f * corridor_bias_filt_));
+            : (0.55f * ir_diff + 1.00f * corridor_bias_filt_));
     if (aligning_in_place_ && left_eye_seen && right_eye_seen &&
         (fabsf(turn_err) <= 0.42f || fabsf(ir_diff) <= 0.28f)) {
         aligning_in_place_ = false;

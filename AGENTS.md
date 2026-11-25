@@ -126,9 +126,9 @@
 
 - **İç ve Dış Döngü Seçenekleri (100 Hz / 10 ms):**
   - MPU-6050 verisi **2-durumlu `[pitch, gyro_bias]` Kalman filtresi** (`KF_Q_ANGLE`, `KF_Q_BIAS`, `KF_R_ACCEL`, tekerlek kol ivmesi telafisi ve adaptif eşik) ile işlenir.
-  - **Kaskad Gerilim PID (Varsayılan — Optuna TPE Trial #15):** `u_denge = Kp_theta * theta + Kd_theta * theta_dot`, histerezisli konum PI, yumuşak yeniden çıpalama (`HOLD_REANCHOR_VEL`) ve `pitch_trim` (`KI_VEL_TRIM = 0.0071`).
-  - **5-Durumlu Ayrık Zamanlı LQI (DARE Trial #0):** `[pos_err, vel, theta_fwd, theta_dot_fwd, z_int]` tam durum geri beslemeli LQI kontrolcüsü; canlı `[M]` tuşuyla `sync_from()` darbesiz geçiş sağlar.
-  - **Opsiyonel Paylaşılan DOB (Trial #12 — Varsayılan Kapalı):** Temas noktası açısal-momentum gözlemleyicisi (`enable_dob = False`), canlı `[O]` tuşuyla her iki kontrolcü üzerinde darbesiz açılıp kapatılabilir.
+  - **Kaskad Gerilim PID (Varsayılan — Optuna TPE Trial #100):** `u_denge = Kp_theta * theta + Kd_theta * theta_dot`, histerezisli konum/hız kaskadı, yumuşak yeniden çıpalama (`HOLD_REANCHOR_VEL`) ve `pitch_trim` (`KI_VEL_TRIM = 0.0183`).
+  - **5-Durumlu Ayrık Zamanlı LQI (Optuna Trial #71 DARE Q/R):** `[pos_err, vel, theta_fwd, theta_dot_fwd, z_int]` tam durum geri beslemeli LQI kontrolcüsü; canlı `[M]` tuşuyla `sync_from()` darbesiz geçiş sağlar.
+  - **Opsiyonel Paylaşılan DOB (Optuna Trial #39 — Varsayılan Kapalı):** Temas noktası açısal-momentum gözlemleyicisi (`enable_dob = False`), canlı `[O]` tuşuyla her iki kontrolcü üzerinde darbesiz açılıp kapatılabilir (`LQI + DOB` birlikte Seed 73 + Homing testinde `1.0525` maliyetine ulaşır).
   - **Enkoder Odometrisi & İleri Besleme:** 4x 1320 PPR enkoder verileriyle `%85` ters EMK ileri beslemesi ve denge öncelikli PI dönüş kontrolü uygulanır.
 
 ### 5.3. Kablosuz Haberleşme (ESP-NOW)
@@ -150,13 +150,18 @@ self_balancing_robot/
 │   ├── comparison/                       # Sistem dinamiği ve Webots doğrulama grafik motoru
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
 │   │   ├── plot_before_after.py          # Öncesi / sonrası karşılaştırma grafiği üreticisi
+│   │   ├── plot_controller_upgrade_before_after.py # Kontrolcü mimarisi ve retune Before/After grafiği
+│   │   ├── plot_webots_optuna_before_after.py # 320 denemelik paralel Webots Optuna Before/After + yakınsama panosu
 │   │   ├── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği
 │   │   └── plot_optuna_sweep.py          # Birleşik Optuna 5-hedef yakınsama ve karşılaştırma panosu
 │   ├── controllers/                      # Kontrolcü tasarım ve optimizasyon araçları
-│   │   ├── optimize_controllers.py       # Birleşik Webots Optuna TPE (pid, lqi, dob, lqi_dob, pid_dob)
+│   │   ├── optimize_controllers.py       # Kalıcı <extern> paralel işçili Webots Optuna TPE (pid, lqi, dob, lqi_dob, pid_dob)
+│   │   ├── optuna_utils.py               # Boyuta ölçekli deneme bütçesi (20*d) ve startup deneme hesabı
+│   │   ├── webots_optuna_runtime.py      # Kalıcı Webots <extern> oturum, SQLite WAL ve süreçler arası lock havuzu
+│   │   ├── run_all_webots_optuna.py      # Sıralı 3-hedef paralel Optuna orkestratörü
 │   │   ├── lqi/                          # DARE tabanlı 5-durumlu LQI sentezi (design_lqi.py, lqi_gains.json)
 │   │   └── pid/                          # Gerilim tabanlı kaskad PID Optuna TPE araması ve sonuçları
-│   └── figures/python/                   # 300 DPI figürler (python_fig1-8, pid_vs_lqi, optuna_controller_sweep, before_after)
+│   └── figures/python/                   # 300 DPI figürler (python_fig1-8, pid_vs_lqi, optuna_controller_sweep, webots_optuna_*)
 ├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Proje dokümantasyonu ve şartnameler
 │   ├── specs/                            # Resmi şartname, takvim ve tanıtım PDF'leri
@@ -170,6 +175,7 @@ self_balancing_robot/
 ├── logs/                                 # Telemetri CSV ve test günlükleri
 ├── self_balancing_robot/                 # Bağımsız çekirdek robot yazılım paketi
 │   ├── __init__.py                       # Paket dışa aktarımları
+│   ├── _drive_base.py                    # Ortak odometri, kayan çipa, hız-kapılı sürtünme ve yönelim tutmalı PI dönüş sınıfı
 │   ├── config.py                         # SSOT merkezi konfigürasyon (CONFIG / RobotConfig)
 │   ├── dc_motor_model.py                 # JGB37 armatür direnci, ters EMK, redüktör ve sürtünme modeli
 │   ├── disturbance_observer.py           # Paylaşılan açısal-momentum Q-filtreli bozucu gözlemleyicisi
@@ -223,11 +229,11 @@ self_balancing_robot/
 
 ### 7.2. Kontrol ve Optimizasyon
 
-- **İç ve Dış Döngü (100 Hz / 10 ms — Optuna TPE Trial #15):** İç açı döngüsü 100 Hz PD ile gerilim üretir (`KP_VOLT = 62.6165`, `KD_VOLT = 1.7053`). Sürüşte hız hatası hedef eğime dönüştürülür (`KP_VEL_DRIVE = 0.2749`); duruşta konum PI (`KP_POS = 0.3120`, `KI_POS = 0.004443`), hız sönümleme (`KV_VEL = 0.3759`) ve trim integrali (`KI_VEL_TRIM = 0.0071`) kullanılır.
-- **5-Durumlu Ayrık Zamanlı LQI (DARE Trial #0) ve Opsiyonel DOB (Trial #12):** [lqi_controller.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/lqi_controller.py) DARE çözücüsüyle hesaplanan 5 durumlu katsayıları (`k_x = 10.6835`, `k_v = 19.9004`, `k_theta = 50.3282`, `k_theta_dot = 2.6055`, `k_i = 2.5043`, [lqi_gains.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/lqi/lqi_gains.json) korunur) kullanır; canlı `[M]` tuşuyla PID ile darbesiz (`bumpless`) yer değiştirir. Paylaşılan açısal-momentum bozucu gözlemleyicisi ([disturbance_observer.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/disturbance_observer.py)) Trial #12 parametreleriyle (`omega = 0.8349`, `q_omega = 5.9363`, `max_slew_rad_s = 0.0191`, `max_angle_rad = 0.0349`) her iki kontrolcüye entegredir ve güvenlik için varsayılan olarak kapalıdır (`enable_dob = False`; canlı `[O]` ile açılıp kapatılır).
-- **Motor Modeli ve İleri Besleme:** Gerilim komutu; sürtünme telafisi ve tekerlek başına yüzde 85 ters EMK ileri beslemesinden sonra 8 bit PWM üzerinden [dc_motor_model.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/dc_motor_model.py) modeline uygulanır. Motor modeli armatür direnci, ters EMK, redüktör ve sürtünmeden fiziksel tork hesaplar; kaymayı Webots zemin teması çözer.
-- **Denge Öncelikli PI Dönüş Kontrolü:** Sağ/sol dönüş, iki enkoderin yarı hız farkından PI geri beslemesiyle (`KP_TURN = 0.70`, `KI_TURN = 4.00`, `TURN_INTEGRAL_LIMIT = 2.60`, `MAX_TURN_VOLTS = 3.00 V`) kontrol edilir. Gerilim doyumunda dengeye mutlak öncelik verilir. `TURN_SPEED = 1.2 rad/s` mevcut geometride yaklaşık 31 derece/saniye gövde dönüş hedefidir.
-- **Doğrudan Webots Optimizasyonu:** Yeniden ayar yalnız doğrudan Webots ölçümleriyle yapılır: [optimize_controllers.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/optimize_controllers.py) (`--target pid|lqi|dob|lqi_dob|pid_dob`) ve [optimize_pid_controller.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/optimize_pid_controller.py) Optuna adaylarını, [simulation_runner.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/simulation_runner.py) fizik koşularını ve puanlamayı yönetir. Mevcut kazançlar korunur; arama kaynak değerlerini otomatik değiştirmez.
+- **İç ve Dış Döngü (100 Hz / 10 ms — Optuna TPE Trial #100, Seed 73 Doğrulamalı):** İç açı döngüsü 100 Hz PD ile gerilim üretir (`KP_VOLT = 93.1481`, `KD_VOLT = 2.8327`). Sürüşte hız hatası hedef eğime dönüştürülür (`KP_VEL_DRIVE = 0.5142`); duruşta yumuşak kayan çipa konum orantılı kazancı (`KP_POS = 0.4863`), hız sönümleme (`KV_VEL = 0.6256`) ve sürekli trim integrali (`KI_VEL_TRIM = 0.0183`) kullanılır.
+- **5-Durumlu Ayrık Zamanlı LQI (Optuna Trial #71) ve Opsiyonel DOB (Trial #39):** [lqi_controller.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/lqi_controller.py) DARE çözücüsüyle hesaplanan 5 durumlu katsayıları (`k_x = 30.6264`, `k_v = 38.8549`, `k_theta = 109.4850`, `k_theta_dot = 4.2746`, `k_i = 6.4302`, [lqi_gains.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/lqi/lqi_gains.json) korunur) kullanır; canlı `[M]` tuşuyla PID ile darbesiz (`bumpless`) yer değiştirir. Paylaşılan açısal-momentum bozucu gözlemleyicisi ([disturbance_observer.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/disturbance_observer.py)) Trial #39 parametreleriyle (`omega = 0.2618`, `q_omega = 5.7290`, `max_slew_rad_s = 0.0067`, `max_angle_rad = 0.0365`) her iki kontrolcüye entegredir ve güvenlik için varsayılan olarak kapalıdır (`enable_dob = False`; canlı `[O]` ile açılıp kapatılır; `LQI + DOB` birlikte görünmeyen Seed 73 + Homing testinde `1.0525` maliyetine ulaşır).
+- **Motor Modeli ve İleri Besleme:** Gerilim komutu; hız-kapılı sürtünme telafisi (`stiction_tanh_gain = 1.5`) ve tekerlek başına yüzde 85 ters EMK ileri beslemesinden sonra 10-bit PWM (`max_pwm = 1023.0`) üzerinden [dc_motor_model.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/dc_motor_model.py) modeline uygulanır. Motor modeli armatür direnci, ters EMK, redüktör ve sürtünmeden fiziksel tork hesaplar; kaymayı Webots zemin teması çözer.
+- **Denge Öncelikli PI Dönüş Kontrolü:** Sağ/sol dönüş, iki enkoderin yarı hız farkından PI geri beslemesiyle (`KP_TURN = 0.70`, `KI_TURN = 4.00`, `TURN_INTEGRAL_LIMIT = 2.60`, `MAX_TURN_VOLTS = 3.00 V`) ve düz gidiş yönelim tutmayla (`kp_yaw_hold = 1.50`) kontrol edilir. Gerilim doyumunda dengeye mutlak öncelik verilir. `TURN_SPEED = 1.2 rad/s` mevcut geometride yaklaşık 31 derece/saniye gövde dönüş hedefidir.
+- **Doğrudan Paralel Webots Optimizasyonu:** Yeniden ayar yalnız doğrudan Webots ölçümleriyle yapılır: [optimize_controllers.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/optimize_controllers.py) (`--target pid|lqi|dob|lqi_dob|pid_dob`, `--workers`, kalıcı `<extern>` oturum + SQLite WAL) ve [run_all_webots_optuna.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/run_all_webots_optuna.py) Optuna adaylarını (`20 * d` deneme), [simulation_runner.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/simulation_runner.py) fizik koşularını ve puanlamayı yönetir. Mevcut kazançlar korunur; arama kaynak değerlerini otomatik değiştirmez.
 - **Donanım Kalibrasyon Sınırları:** Donanım hazır olduğunda motor/enkoder, batarya yük gerilimi, sürücü kayıpları, IMU statik açı ofseti (henüz donanım elde olmadığından sıfır korunur) ve kütle/ağırlık merkezi ölçülerek model ve ESP32 ayarı güncellenecektir. Öncesinde model sabitlerini ölçülmüş veri saymayın.
 - **Kayıtlar ve Belgeler:** Tam katsayılar ve son test özeti `analysis/controllers/` altında ([pid_candidate_params.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_candidate_params.json), [lqi_gains.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/lqi/lqi_gains.json), [pid_optuna_results.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_optuna_results.json)) korunur. Model varsayımları [voltage_model.md](file:///c:/YTU/self-balancing-robot/docs/voltage_model.md) ve optimizasyon yöntemi [pid_optimization.md](file:///c:/YTU/self-balancing-robot/docs/pid_optimization.md) belgelerindedir.
 - **Teleoperasyon Tuşları:** W/S ileri/geri, A/D dönüş, Space frenleme, H otonom IR yanaşma, M canlı `PID <-> LQI` geçişi, O canlı `DOB` aç/kapa (varsayılan kapalı), P dış dürtme, R fizik ve kontrolcü sıfırlamasıdır. İtme sonrası eski konuma dönmek zorunlu değildir.
@@ -241,7 +247,7 @@ self_balancing_robot/
 
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
-- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **55 testin tamamı (51 birim + 4 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 51 birim testi 1 saniyenin altında tamamlanır.
+- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **61 testin tamamı (57 birim + 4 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 57 birim testi 2 saniyenin altında tamamlanır.
 - **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
 - **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
 - **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.

@@ -31,22 +31,22 @@ class MechanicsConfig:
 class ControlConfig:
     """Kaskad PID denge, konum tutma, IMU ofset trimi ve diferansiyel PI donus sabitleri."""
 
-    # Ic ve Dis Dongu Kaskad PID Kazanclari (Optuna TPE Trial #23)
-    kp_volt: float = 87.7487           # Aci kazanci (V/rad) ~1.53 V/derece
-    kd_volt: float = 1.0972            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
-    kv_vel: float = 0.4482             # Hizdan hedef egim sonumlemesi (rad/(m/s))
-    kp_pos: float = 0.3569             # Konumdan hedef egim (rad/m)
-    kp_vel_drive: float = 0.3277       # Surus ani hiz hatasi hedef acisi kazanci
+    # Ic ve Dis Dongu Kaskad PID Kazanclari (Optuna TPE Trial #100 - Seed 73 Dogrulamali)
+    kp_volt: float = 93.1481           # Aci kazanci (V/rad) ~1.63 V/derece
+    kd_volt: float = 2.8327            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
+    kv_vel: float = 0.6256             # Hizdan hedef egim sonumlemesi (rad/(m/s))
+    kp_pos: float = 0.4863             # Konumdan hedef egim (rad/m)
+    kp_vel_drive: float = 0.5142       # Surus ani hiz hatasi hedef acisi kazanci
 
-    # 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #24: q=(873.92,331.30,31604.79,0.37,314.89), R=0.6158)
-    lqi_k_x: float = 22.7829           # Konum geri beslemesi (V/m)
-    lqi_k_v: float = 29.0532           # Dogrusal hiz geri beslemesi (V/(m/s))
-    lqi_k_theta: float = 77.0809       # Govde egim acisi geri beslemesi (V/rad)
-    lqi_k_theta_dot: float = 3.3230    # Govde acisal hiz sonumlemesi (V/(rad/s))
-    lqi_k_i: float = 7.0556            # 5. durum konum/ofset integrali (V/(m*s))
+    # 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #71: q=(1785.06,191.65,40264.73,0.25,158.97), R=0.0635)
+    lqi_k_x: float = 30.6264           # Konum geri beslemesi (V/m)
+    lqi_k_v: float = 38.8549           # Dogrusal hiz geri beslemesi (V/(m/s))
+    lqi_k_theta: float = 109.4850      # Govde egim acisi geri beslemesi (V/rad)
+    lqi_k_theta_dot: float = 4.2746    # Govde acisal hiz sonumlemesi (V/(rad/s))
+    lqi_k_i: float = 6.4302            # 5. durum konum/ofset integrali (V/(m*s))
 
     # Dis Dongu Histerezis, Trim Integrali ve Doyum Sinirlari
-    ki_vel_trim: float = 0.0208        # IMU ofset / surus hiz hatasi trim integrali (rad/m)
+    ki_vel_trim: float = 0.0183        # IMU ofset / surus hiz hatasi trim integrali (rad/m)
     max_pitch_trim: float = 0.035      # Trim integrali azami ofset telafisi (~2.00 derece)
     max_total_pitch_target: float = 0.060  # Dinamik + trim toplam hedef egim guvenlik tavani
     max_pitch_target: float = 0.025    # Dinamik hedef egim acisi siniri (~1.43 derece)
@@ -72,12 +72,12 @@ class ControlConfig:
     cmd_vel_alpha: float = 0.04        # Hedef dogrusal hiz rampa EMA katsayisi
     cmd_turn_alpha: float = 0.10       # Hedef donus hizi rampa EMA katsayisi
 
-    # Ortak Acisal-Momentum Bozucu Gozlemleyici (DOB - Optuna Trial #12, Varsayilan Kapali)
+    # Ortak Acisal-Momentum Bozucu Gozlemleyici (DOB - Optuna TPE Trial #39, Varsayilan Kapali)
     enable_dob: bool = False           # False=Kapali (varsayilan), True=DOB Aktif
-    dob_omega: float = 0.4161          # Indirgenmis mertebeli DOB bant genisligi (rad/s)
-    dob_q_omega: float = 7.5625        # 2. derece Q-filtre alcak geciren kesim frekansi (rad/s)
-    dob_max_slew_rad_s: float = 0.0111 # Bozucu telafi acisi azami degisim hizi (rad/s)
-    dob_max_angle_rad: float = 0.0317  # Bozucu egim ofset telafi ust siniri (~1.82 derece)
+    dob_omega: float = 0.2618          # Indirgenmis mertebeli DOB bant genisligi (rad/s)
+    dob_q_omega: float = 5.7290        # 2. derece Q-filtre alcak geciren kesim frekansi (rad/s)
+    dob_max_slew_rad_s: float = 0.0067 # Bozucu telafi acisi azami degisim hizi (rad/s)
+    dob_max_angle_rad: float = 0.0365  # Bozucu egim ofset telafi ust siniri (~2.09 derece)
     dob_c_v: float = 0.1961            # Temas noktasi momentum katsayisi c_v (s^2/m)
     dob_c_w: float = 0.0225            # Temas noktasi momentum katsayisi c_w (s^2)
 

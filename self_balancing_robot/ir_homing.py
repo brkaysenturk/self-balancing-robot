@@ -387,6 +387,14 @@ class IRHomingController:
         left_seen = reading.left_seen or (reading.ir_left >= 1e-3)
         right_seen = reading.right_seen or (reading.ir_right >= 1e-3)
 
+        # TCRT5000 on-yansima bolgesinde (<= 5.5 cm) 28 mm bolme golgesi nedeniyle
+        # iki TSOP2238 gozu birden kararabilir; bu durumda SCAN'e gecip donmek yerine
+        # hold esiginin ustunde duz son surunme ile kenetlenmeyi tamamla.
+        if self.in_creep and reading.distance_m <= 0.055:
+            self.state = "CREEP"
+            final_creep_mps = max(0.013, self.cfg.control.hold_cmd_threshold + 0.003)
+            return final_creep_mps, 0.0, False
+
         # Durum 1 — SCAN: İki TSOP2238 gözü de ışığı görmüyorsa olduğu yerde tarar.
         if (not left_seen and not right_seen) or reading.ir_sum < 1e-3:
             self.state = "SCAN"
@@ -414,13 +422,13 @@ class IRHomingController:
         in_overlap_corridor = abs(reading.corridor_bias) < 0.12
         if self.aligning_in_place:
             # ALIGN sirasinda corridor_bias eklenmez; tek goz yakaladiginda
-            # 0.55*ir_diff + 0.85*corridor_bias iptaliyle kilitlenmeyi onler.
+            # 0.55*ir_diff + 1.00*corridor_bias iptaliyle kilitlenmeyi onler.
             turn_err = clamp(1.20 * reading.ir_diff, -math.pi, math.pi)
         elif in_overlap_corridor:
             turn_err = clamp(1.35 * reading.ir_diff, -math.pi, math.pi)
         else:
             turn_err = clamp(
-                0.55 * reading.ir_diff + 0.85 * reading.corridor_bias,
+                0.55 * reading.ir_diff + 1.00 * reading.corridor_bias,
                 -math.pi,
                 math.pi,
             )
@@ -474,10 +482,10 @@ class IRHomingController:
                 * corridor_gate
                 * max(0.35, math.cos(turn_err * 2.0)),
             )
-            # TCRT5000 on-yansima bolgesinde (~2.5-4.0 cm) son fren payini kisaltmak icin
-            # tam 2.5 cm tetigi oncesi surunme hizini nazikce 0.8 cm/s seviyesine indir
+            # Hold esigi (hold_cmd_threshold = 0.010 m/s) altina dusmeden yumusak son surunme hizi (1.3 cm/s)
             if reading.distance_m <= 0.055:
-                desired_v = min(desired_v, 0.008)
+                final_creep_mps = max(0.013, self.cfg.control.hold_cmd_threshold + 0.003)
+                desired_v = min(desired_v, final_creep_mps)
         else:
             self.state = "APPROACH"
             corridor_gate = (

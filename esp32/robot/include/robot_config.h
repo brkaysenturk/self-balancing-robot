@@ -43,29 +43,29 @@
 // ================================================================================
 // 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
-// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #23)
-#define KP_VOLT                 87.7487f    // Aci kazanci (V/rad) ~1.53 V/derece
-#define KD_VOLT                 1.0972f     // Acisal hiz sonumleme kazanci (V/(rad/s))
+// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #100)
+#define KP_VOLT                 93.1481f    // Aci kazanci (V/rad) ~1.63 V/derece
+#define KD_VOLT                 2.8327f     // Acisal hiz sonumleme kazanci (V/(rad/s))
 
-// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz - Optuna TPE Trial #23)
-#define KP_POS                  0.3569f     // Durusta konumdan hedef egim kazanci (rad/m)
-#define KV_VEL                  0.4482f     // Durusta hiz sonumleme kazanci (rad/(m/s))
-#define KP_VEL_DRIVE            0.3277f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
-#define KI_VEL_TRIM             0.0208f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz - Optuna TPE Trial #100)
+#define KP_POS                  0.4863f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KV_VEL                  0.6256f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.5142f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0183f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
 
-// 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #24: q=(873.92,331.30,31604.79,0.37,314.89), R=0.6158)
-#define LQI_K_X                 22.7829f    // Konum geri beslemesi (V/m)
-#define LQI_K_V                 29.0532f    // Dogrusal hiz geri beslemesi (V/(m/s))
-#define LQI_K_THETA             77.0809f    // Govde egim acisi geri beslemesi (V/rad)
-#define LQI_K_THETA_DOT         3.3230f     // Govde acisal hiz sonumlemesi (V/(rad/s))
-#define LQI_K_I                 7.0556f     // 5. durum konum/ofset integrali (V/(m*s))
+// 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #71: q=(1785.06,191.65,40264.73,0.25,158.97), R=0.0635)
+#define LQI_K_X                 30.6264f    // Konum geri beslemesi (V/m)
+#define LQI_K_V                 38.8549f    // Dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             109.4850f   // Govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         4.2746f     // Govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 6.4302f     // 5. durum konum/ofset integrali (V/(m*s))
 
-// Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Trial #12, Varsayilan Kapali)
+// Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Trial #39, Varsayilan Kapali)
 #define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
-#define DOB_OMEGA               0.4161f     // Momentum gozlemleyici bant genisligi (rad/s)
-#define DOB_Q_OMEGA             7.5625f     // 2. derece Q-filtre kesim frekansi (rad/s)
-#define DOB_MAX_SLEW_RAD_S      0.0111f     // Bozucu kestirimi azami degisim hizi (rad/s)
-#define DOB_MAX_ANGLE_RAD       0.0317f     // Bozucu esdeger aci kestirim tavani (~1.82 derece)
+#define DOB_OMEGA               0.2618f     // Momentum gozlemleyici bant genisligi (rad/s)
+#define DOB_Q_OMEGA             5.7290f     // 2. derece Q-filtre kesim frekansi (rad/s)
+#define DOB_MAX_SLEW_RAD_S      0.0067f     // Bozucu kestirimi azami degisim hizi (rad/s)
+#define DOB_MAX_ANGLE_RAD       0.0365f     // Bozucu esdeger aci kestirim tavani (~2.09 derece)
 #define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s)
 #define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2/rad)
 
