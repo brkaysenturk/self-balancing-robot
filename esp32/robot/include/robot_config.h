@@ -11,7 +11,7 @@
  * ================================================================================
  * Bu modul; Python/Webots tarafindaki self_balancing_robot/config.py dosyasiyla
  * esdeger olup, tum fiziksel parametreleri, PID kazanclarini, zamanlama
- * periyotlarini ve ESP32 DevKit V1 (38-pin shield) pin atamalarini tek bir
+ * periyotlarini ve ESP32 DevKit V1 (38-pin shield'siz doğrudan bağlantı) pin atamalarini tek bir
  * merkezde toplar.
  *
  * DONANIM EKSEN KURALI (NATURAL FORWARD-POSITIVE):
@@ -43,30 +43,29 @@
 // ================================================================================
 // 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
-// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #15)
-#define KP_VOLT                 62.6165f    // Aci kazanci (V/rad) ~1.09 V/derece
-#define KD_VOLT                 1.7053f     // Acisal hiz sonumleme kazanci (V/(rad/s))
+// Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #23)
+#define KP_VOLT                 87.7487f    // Aci kazanci (V/rad) ~1.53 V/derece
+#define KD_VOLT                 1.0972f     // Acisal hiz sonumleme kazanci (V/(rad/s))
 
-// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz - Optuna TPE Trial #15)
-#define KP_POS                  0.3120f     // Durusta konumdan hedef egim kazanci (rad/m)
-#define KI_POS                  0.004443f   // Durusta konum integral kazanci (rad/(m*s))
-#define KV_VEL                  0.3759f     // Durusta hiz sonumleme kazanci (rad/(m/s))
-#define KP_VEL_DRIVE            0.2749f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
-#define KI_VEL_TRIM             0.0071f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+// Dis Dongu: Hiz ve Konum Kaskad Egim Hedefi Uretici (100 Hz - Optuna TPE Trial #23)
+#define KP_POS                  0.3569f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KV_VEL                  0.4482f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.3277f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0208f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
 
-// 5-Durumlu Ayrik Zamanli LQI (DARE Trial #0) Geri Besleme Kazanclari
-#define LQI_K_X                 10.683548f  // Konum geri beslemesi (V/m)
-#define LQI_K_V                 19.900351f  // Dogrusal hiz geri beslemesi (V/(m/s))
-#define LQI_K_THETA             50.328217f  // Govde egim acisi geri beslemesi (V/rad)
-#define LQI_K_THETA_DOT         2.605486f   // Govde acisal hiz sonumlemesi (V/(rad/s))
-#define LQI_K_I                 2.504314f   // 5. durum konum/ofset integrali (V/(m*s))
+// 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #24: q=(873.92,331.30,31604.79,0.37,314.89), R=0.6158)
+#define LQI_K_X                 22.7829f    // Konum geri beslemesi (V/m)
+#define LQI_K_V                 29.0532f    // Dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             77.0809f    // Govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         3.3230f     // Govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 7.0556f     // 5. durum konum/ofset integrali (V/(m*s))
 
 // Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Trial #12, Varsayilan Kapali)
 #define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
-#define DOB_OMEGA               0.8349f     // Momentum gozlemleyici bant genisligi (rad/s)
-#define DOB_Q_OMEGA             5.9363f     // 2. derece Q-filtre kesim frekansi (rad/s)
-#define DOB_MAX_SLEW_RAD_S      0.0191f     // Bozucu kestirimi azami degisim hizi (rad/s)
-#define DOB_MAX_ANGLE_RAD       0.0349f     // Bozucu esdeger aci kestirim tavani (~2.0 derece)
+#define DOB_OMEGA               0.4161f     // Momentum gozlemleyici bant genisligi (rad/s)
+#define DOB_Q_OMEGA             7.5625f     // 2. derece Q-filtre kesim frekansi (rad/s)
+#define DOB_MAX_SLEW_RAD_S      0.0111f     // Bozucu kestirimi azami degisim hizi (rad/s)
+#define DOB_MAX_ANGLE_RAD       0.0317f     // Bozucu esdeger aci kestirim tavani (~1.82 derece)
 #define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s)
 #define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2/rad)
 
@@ -74,18 +73,20 @@
 #define MAX_PITCH_TARGET_RAD    0.0250f     // Dis dongu dinamik hedef egim acisi siniri (~1.43 derece)
 #define MAX_PITCH_TRIM_RAD      0.0350f     // Trim integrali azami ofset telafisi (~2.00 derece)
 #define MAX_TOTAL_PITCH_TARGET_RAD 0.0600f  // Dinamik + trim toplam hedef egim guvenlik tavani
-#define MAX_POS_INT             0.0300f     // Clamping konum integral doyumu (m*s)
 #define HOLD_CMD_THRESHOLD_MPS  0.0100f     // Konum kilitleme komut hiz esigi (m/s)
 #define HOLD_VEL_THRESHOLD_MPS  0.0200f     // Konum kilitleme gercek hiz esigi (m/s)
 #define HOLD_MAX_POS_ERR_M      0.1500f     // Buyuk itme sonrasi yumusak cipa yeniden hizalama siniri (m)
 #define HOLD_REANCHOR_VEL_MPS   0.1200f     // Yumusak cipa yeniden hizalama hiz esigi (m/s)
 #define ODOMETRY_VEL_ALPHA      0.1000f     // Tekerlek hiz kestirimi EMA filtre katsayisi
-#define STICTION_TANH_GAIN      3.0000f     // Kalkis surtunme telafisi tanh egimi
+#define STICTION_TANH_GAIN      1.5000f     // Hiz-kapili kalkis surtunme telafisi tanh egimi
+#define BREAKAWAY_OMEGA_RADPS   0.1500f     // Statik surtunme gecis tekerlek hiz esigi (rad/s)
 #define BACK_EMF_FF_RATIO       0.8500f     // Tekerlek basina ters EMK ileri besleme orani (%85)
 
-// Enkoder Geri Beslemeli Diferansiyel PI Donus Kontrolu (Denge Oncelikli)
+// Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu (Denge Oncelikli)
 #define KP_TURN                 0.7000f     // Donus hiz hatasi kazanci (V/(rad/s))
 #define KI_TURN                 4.0000f     // Donus integral kazanci (V/rad)
+#define KP_YAW_HOLD             1.5000f     // Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
+#define YAW_HOLD_MAX_ERR_RAD    0.5000f     // Duz gidis yonelim cipasi azami sapma siniri (rad)
 #define MAX_TURN_VOLTS          3.0000f     // Donus icin ayrilan tavan gerilim (V)
 #define TURN_INTEGRAL_LIMIT     2.6000f     // Donus anti-windup tavan gerilimi (V)
 #define TURN_FRICTION_TANH_GAIN 6.0000f     // Donus Coulomb surtunme tanh katsayisi
@@ -110,7 +111,16 @@
 #define COULOMB_FRICTION_NM     0.035f      // Mil statik surtunme torku (N*m)
 #define VISCOUS_FRICTION_NMS    0.0015f     // Mil viskoz surtunme katsayisi (N*m*s/rad)
 #define DEADBAND_VOLTS          0.60f       // Motor baslama gerilim olu bolgesi (V)
-#define MAX_PWM_VALUE           255         // 8-bit tam olcek PWM degeri
+#define MAX_PWM_VALUE           1023        // 10-bit tam olcek PWM degeri
+#define IMU_MAX_CONSECUTIVE_FAILS 5         // Ardisik I2C IMU okuma hatasinda E-Stop esigi
+
+// Batarya gerilim bolucu ADC okuma ayari:
+// Not: ADC1 pinleri (GPIO 32-39) su an enkoder ve TSOP2238 alicilarina atanidir;
+// fiziksel gerilim olcumu icin bos bir ADC1 pini (or. GPIO 32/33 bosaltilarak) acilip
+// ENABLE_VBAT_ADC 1 yapilabilir. Varsayilan 0 iken V_BATTERY_NOMINAL kullanilir.
+#define ENABLE_VBAT_ADC         0
+#define PIN_VBAT_ADC            32
+#define VBAT_DIVIDER_RATIO      4.0f        // Ornek 30k / 10k gerilim bolucu orani
 
 // ================================================================================
 // 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
@@ -141,7 +151,7 @@
 #define IR_SEEN_TIMEOUT_MS      80U         // TSOP burst gorunurluk zaman asimi penceresi (ms)
 
 // ================================================================================
-// 6. DONANIM VE PIN TANIMLARI (ESP32 DevKit V1 - 38-Pin Vidalı Terminal Shield)
+// 6. DONANIM VE PIN TANIMLARI (ESP32 DevKit V1 - Doğrudan Pin Bağlantısı)
 // ================================================================================
 // I2C Veri Yolu (MPU-6050 - Katman 3 Geometrik Merkez X=0, Y=0)
 #define PIN_I2C_SDA             21
@@ -157,7 +167,7 @@
 #define PIN_MOTOR_R_IN1         16          // Sag Motor Yon Girisi 1 (RX2 pini)
 #define PIN_MOTOR_R_IN2         17          // Sag Motor Yon Girisi 2 (TX2 pini)
 #define PWM_FREQUENCY_HZ        20000       // 20 kHz Isitilmez Ultrasonik PWM
-#define PWM_TIMER_BITS          8           // 8-bit cozunurluk (0 - 255)
+#define PWM_TIMER_BITS          10          // 10-bit cozunurluk (0 - 1023)
 #define PWM_CHANNEL_L           0
 #define PWM_CHANNEL_R           1
 

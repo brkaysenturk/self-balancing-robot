@@ -9,7 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from analysis.controllers.lqi.design_lqi import design_lqi
-from self_balancing_robot import CONFIG, LQIController, PIDController
+from self_balancing_robot import CONFIG, ControlConfig, LQIController, PIDController, RobotConfig
 
 
 class LQIControllerTests(unittest.TestCase):
@@ -67,9 +67,25 @@ class LQIControllerTests(unittest.TestCase):
         self.assertAlmostEqual(lqi.turn_integral, 0.85)
         self.assertAlmostEqual(
             lqi.k_i * lqi.z_integral,
-            pid.KP_VOLT * pid.pitch_trim,
+            lqi.k_theta * pid.pitch_trim,
             places=5,
         )
+
+        # Denge noktasinda (pitch == pitch_trim, v=0) PID <-> LQI gecisinde sifir voltaj sicramasi
+        pid_eq = PIDController(CONFIG)
+        pid_eq.pitch_trim = 0.018
+        lqi_eq = LQIController(CONFIG)
+        lqi_eq.sync_from(pid_eq)
+        v_pid = pid_eq.compute(0.018, 0.0, 0.0, 0.0, 0.0, 0.01)[0]
+        v_lqi = lqi_eq.compute(0.018, 0.0, 0.0, 0.0, 0.0, 0.01)[0]
+        self.assertAlmostEqual(v_pid, 0.0, places=5)
+        self.assertAlmostEqual(v_lqi, 0.0, places=5)
+
+        pid_back = PIDController(CONFIG)
+        pid_back.sync_from(lqi_eq)
+        self.assertAlmostEqual(pid_back.pitch_trim, 0.018, places=5)
+        v_back = pid_back.compute(0.018, 0.0, 0.0, 0.0, 0.0, 0.01)[0]
+        self.assertAlmostEqual(v_back, 0.0, places=5)
 
         # Buyuk egimle tam gerilim doyumunda donus integrali sarmalanmamali
         lqi.turn_integral = 0.0
@@ -82,6 +98,20 @@ class LQIControllerTests(unittest.TestCase):
             dt=0.01,
         )
         self.assertAlmostEqual(lqi.turn_integral, 0.0, places=6)
+
+    def test_lqi_driving_integral_and_dob_hold_coordination(self):
+        lqi_no_dob = LQIController(RobotConfig(control=ControlConfig(enable_dob=False)))
+        lqi_no_dob.filtered_vel = 0.17  # 0.20 m/s hedefinin altinda kalici hiz hatasi
+        lqi_no_dob.compute(0.0, 0.0, 0.20, 0.20, 0.0, 0.01)
+        self.assertLess(lqi_no_dob.z_integral, 0.0)
+
+        lqi_hold_off = LQIController(RobotConfig(control=ControlConfig(enable_dob=False)))
+        lqi_hold_on = LQIController(RobotConfig(control=ControlConfig(enable_dob=True)))
+        lqi_hold_off.robot_pos = 0.05
+        lqi_hold_on.robot_pos = 0.05
+        lqi_hold_off.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
+        lqi_hold_on.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
+        self.assertAlmostEqual(lqi_hold_on.z_integral, 0.50 * lqi_hold_off.z_integral, places=6)
 
 
 if __name__ == "__main__":

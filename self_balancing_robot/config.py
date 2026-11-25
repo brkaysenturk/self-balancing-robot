@@ -31,31 +31,38 @@ class MechanicsConfig:
 class ControlConfig:
     """Kaskad PID denge, konum tutma, IMU ofset trimi ve diferansiyel PI donus sabitleri."""
 
-    # Ic ve Dis Dongu Kaskad PID Kazanclari (150x100 mm & 830g Govde Optuna TPE Trial #15)
-    kp_volt: float = 62.6165           # Aci kazanci (V/rad) ~1.09 V/derece
-    kd_volt: float = 1.7053            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
-    kv_vel: float = 0.3759             # Hizdan hedef egim sonumlemesi (rad/(m/s))
-    kp_pos: float = 0.3120             # Konumdan hedef egim (rad/m)
-    ki_pos: float = 0.004443           # Konum integrali kazanci (rad/(m*s))
-    kp_vel_drive: float = 0.2749       # Surus ani hiz hatasi hedef acisi kazanci
+    # Ic ve Dis Dongu Kaskad PID Kazanclari (Optuna TPE Trial #23)
+    kp_volt: float = 87.7487           # Aci kazanci (V/rad) ~1.53 V/derece
+    kd_volt: float = 1.0972            # Egim acisal hizi sonumleme gerilimi (V/(rad/s))
+    kv_vel: float = 0.4482             # Hizdan hedef egim sonumlemesi (rad/(m/s))
+    kp_pos: float = 0.3569             # Konumdan hedef egim (rad/m)
+    kp_vel_drive: float = 0.3277       # Surus ani hiz hatasi hedef acisi kazanci
+
+    # 5-Durumlu Ayrik Zamanli LQI (Optuna Trial #24: q=(873.92,331.30,31604.79,0.37,314.89), R=0.6158)
+    lqi_k_x: float = 22.7829           # Konum geri beslemesi (V/m)
+    lqi_k_v: float = 29.0532           # Dogrusal hiz geri beslemesi (V/(m/s))
+    lqi_k_theta: float = 77.0809       # Govde egim acisi geri beslemesi (V/rad)
+    lqi_k_theta_dot: float = 3.3230    # Govde acisal hiz sonumlemesi (V/(rad/s))
+    lqi_k_i: float = 7.0556            # 5. durum konum/ofset integrali (V/(m*s))
 
     # Dis Dongu Histerezis, Trim Integrali ve Doyum Sinirlari
-    ki_vel_trim: float = 0.0071        # IMU ofset / surus hiz hatasi trim integrali (rad/m)
+    ki_vel_trim: float = 0.0208        # IMU ofset / surus hiz hatasi trim integrali (rad/m)
     max_pitch_trim: float = 0.035      # Trim integrali azami ofset telafisi (~2.00 derece)
     max_total_pitch_target: float = 0.060  # Dinamik + trim toplam hedef egim guvenlik tavani
     max_pitch_target: float = 0.025    # Dinamik hedef egim acisi siniri (~1.43 derece)
-    max_pos_int: float = 0.030         # Clamping konum integral siniri (m*s)
     hold_cmd_threshold: float = 0.01   # Durus moduna gecis komut hiz esigi (m/s)
     hold_vel_threshold: float = 0.02   # Durus moduna gecis gercek hiz esigi (m/s)
     hold_max_pos_err: float = 0.15     # Buyuk durtme sonrasi cipa yumusak sinir mesafesi (m)
     hold_reanchor_vel: float = 0.12    # Yumusak cipa yeniden hizalama hiz esigi (m/s)
     odometry_vel_alpha: float = 0.10   # Tekerlek odometri hizi EMA filtre katsayisi
-    stiction_tanh_gain: float = 3.0    # Puruzsuz surtunme telafisi tanh egimi
+    stiction_tanh_gain: float = 1.5    # Hiz-kapili surtunme telafisi tanh egimi
     back_emf_ff_ratio: float = 0.85    # Tekerlek basina ters EMK ileri besleme orani (%85)
 
-    # Enkoder Geri Beslemeli Diferansiyel PI Donus Kontrolu
+    # Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu
     kp_turn: float = 0.70              # Diferansiyel tekerlek hiz hatasi kazanci (V/(rad/s))
     ki_turn: float = 4.00              # Donus integrali kazanci (V/rad)
+    kp_yaw_hold: float = 1.50          # Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
+    yaw_hold_max_err: float = 0.50     # Duz gidis yonelim cipasi azami sapma siniri (rad)
     max_turn_volts: float = 3.00       # Donus icin ayrilan azami diferansiyel gerilim (V)
     turn_integral_limit: float = 2.60  # Donus anti-windup integral ust siniri (V)
     turn_friction_tanh_gain: float = 6.0  # Donus Coulomb surtunme ileri besleme tanh egimi
@@ -67,10 +74,10 @@ class ControlConfig:
 
     # Ortak Acisal-Momentum Bozucu Gozlemleyici (DOB - Optuna Trial #12, Varsayilan Kapali)
     enable_dob: bool = False           # False=Kapali (varsayilan), True=DOB Aktif
-    dob_omega: float = 0.8349          # Indirgenmis mertebeli DOB bant genisligi (rad/s)
-    dob_q_omega: float = 5.9363        # 2. derece Q-filtre alcak geciren kesim frekansi (rad/s)
-    dob_max_slew_rad_s: float = 0.0191 # Bozucu telafi acisi azami degisim hizi (rad/s)
-    dob_max_angle_rad: float = 0.0349  # Bozucu egim ofset telafi ust siniri (~2.0 derece)
+    dob_omega: float = 0.4161          # Indirgenmis mertebeli DOB bant genisligi (rad/s)
+    dob_q_omega: float = 7.5625        # 2. derece Q-filtre alcak geciren kesim frekansi (rad/s)
+    dob_max_slew_rad_s: float = 0.0111 # Bozucu telafi acisi azami degisim hizi (rad/s)
+    dob_max_angle_rad: float = 0.0317  # Bozucu egim ofset telafi ust siniri (~1.82 derece)
     dob_c_v: float = 0.1961            # Temas noktasi momentum katsayisi c_v (s^2/m)
     dob_c_w: float = 0.0225            # Temas noktasi momentum katsayisi c_w (s^2)
 
@@ -94,7 +101,7 @@ class MotorConfig:
     zoh_friction_slope: float = 0.0055 # ZOH ayrık adim sönümleme siniri (J_wheel / dt altinda)
     i_no_load: float = 0.12            # Tek motor aktif uyarma / cekirdek bos akim tabani (A)
     max_torque: float = 3.0            # Webots eyleyici tork tavani (N*m)
-    max_pwm: float = 255.0             # ESP32 8-bit PWM tam olcek degeri
+    max_pwm: float = 1023.0            # ESP32 10-bit PWM tam olcek degeri (0 - 1023)
 
 
 @dataclass(frozen=True)

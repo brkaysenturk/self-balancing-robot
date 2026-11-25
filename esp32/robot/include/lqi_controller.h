@@ -51,14 +51,18 @@ public:
     float getZIntegral() const { return z_integral_; }
     float getHoldBlend() const { return hold_blend_; }
     float getTurnIntegral() const { return turn_integral_; }
+    float getTargetYawDiff() const { return target_yaw_diff_; }
+    bool wasTurning() const { return was_turning_; }
 
 private:
     float target_pos_;
     float z_integral_;
     float turn_integral_;
     float hold_blend_;
+    float target_yaw_diff_;
     bool is_holding_pos_;
     bool last_ref_saturated_;
+    bool was_turning_;
     DisturbanceObserver dob_;
 
     static float clamp(float val, float min_val, float max_val);

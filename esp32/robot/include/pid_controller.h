@@ -53,15 +53,18 @@ public:
     float getPitchTrim() const { return pitch_trim_; }
     float getHoldBlend() const { return hold_blend_; }
     float getTurnIntegral() const { return turn_integral_; }
+    float getTargetYawDiff() const { return target_yaw_diff_; }
+    bool wasTurning() const { return was_turning_; }
 
 private:
     float target_pos_;
-    float pos_integral_;
     float pitch_trim_;
     float turn_integral_;
     float target_pitch_;
     float hold_blend_;
+    float target_yaw_diff_;
     bool is_holding_pos_;
+    bool was_turning_;
     DisturbanceObserver dob_;
 
     static float clamp(float val, float min_val, float max_val);

@@ -250,24 +250,7 @@ def main() -> None:
             active_mode = "lqi"
             controller = lqi_controller
         else:
-            pid_controller.robot_pos = lqi_controller.robot_pos
-            pid_controller.target_pos = lqi_controller.target_pos
-            pid_controller.filtered_vel = lqi_controller.filtered_vel
-            pid_controller.raw_vel = lqi_controller.raw_vel
-            pid_controller.is_holding_pos = lqi_controller.is_holding_pos
-            pid_controller.hold_blend = lqi_controller.hold_blend
-            pid_controller.turn_omega = lqi_controller.turn_omega
-            pid_controller.omega_left = lqi_controller.omega_left
-            pid_controller.omega_right = lqi_controller.omega_right
-            pid_controller.turn_integral = lqi_controller.turn_integral
-            eq_trim_rad = (
-                lqi_controller.k_i * lqi_controller.z_integral
-            ) / max(pid_controller.KP_VOLT, 1e-6)
-            pid_controller.pitch_trim = max(
-                -pid_controller.MAX_PITCH_TRIM,
-                min(pid_controller.MAX_PITCH_TRIM, eq_trim_rad),
-            )
-            pid_controller.dob.sync_from(lqi_controller.dob)
+            pid_controller.sync_from(lqi_controller)
             active_mode = "pid"
             controller = pid_controller
         hud_str = controller_hud_text()
@@ -400,8 +383,10 @@ def main() -> None:
             pitch_deg = math.degrees(pitch_angle)
             pitch_rate_dps = math.degrees(filtered_rate)
 
-            # Odometri güncellemesi
-            filtered_vel = controller.update_odometry(omega_left, omega_right, dt)
+            # Odometri güncellemesi (bağıl tekerlek hızına gövde açısal hız telafisi dahil)
+            filtered_vel = controller.update_odometry(
+                omega_left, omega_right, dt, pitch_rate=filtered_rate
+            )
 
             # İlaç kutusu yerel eksen (body-frame) denetimi
             if aspirin_node:

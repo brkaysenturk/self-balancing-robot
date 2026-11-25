@@ -71,7 +71,8 @@ EncoderReader::EncoderReader()
     : prev_count_left_(0),
       prev_count_right_(0),
       filtered_vel_(0.0f),
-      total_position_m_(0.0f) {
+      total_position_m_(0.0f),
+      yaw_diff_rad_(0.0f) {
 }
 
 void EncoderReader::begin() {
@@ -112,6 +113,7 @@ void EncoderReader::reset() {
     prev_count_right_ = 0;
     filtered_vel_ = 0.0f;
     total_position_m_ = 0.0f;
+    yaw_diff_rad_ = 0.0f;
 }
 
 int32_t EncoderReader::getTicksL() const {
@@ -130,7 +132,7 @@ int32_t EncoderReader::getTicksR() const {
     return val;
 }
 
-void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state) {
+void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state, float pitch_rate_rads) {
     if (!odo_state || dt <= 0.0001f) return;
 
     int32_t current_l, current_r;
@@ -178,19 +180,23 @@ void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state) {
     float omega_l = estimate_omega(delta_l, dir_l, last_us_l, dt_us_l);
     float omega_r = estimate_omega(delta_r, dir_r, last_us_r, dt_us_r);
 
-    // Dogal ileri-pozitif eksen: +omega -> +v (ileri)
+    // Dogal ileri-pozitif eksen: +omega -> +v, +pitch_rate -> one yatma (v_world = v_enc + R * pitch_rate)
     float v_l = omega_l * WHEEL_RADIUS_M;
     float v_r = omega_r * WHEEL_RADIUS_M;
-    float raw_vel = (v_l + v_r) * 0.5f;
+    float raw_vel = (v_l + v_r) * 0.5f + WHEEL_RADIUS_M * pitch_rate_rads;
 
-    // Toplam mesafe tick farkindan tam olarak entegre edilir (sifir kayip)
-    float delta_pos = ((float)(delta_l + delta_r) * 0.5f) * ticks_to_rad * WHEEL_RADIUS_M;
+    // Toplam mesafe tick farkindan ve govde acisal telafisinden entegre edilir
+    float delta_pos = ((float)(delta_l + delta_r) * 0.5f) * ticks_to_rad * WHEEL_RADIUS_M
+                      + WHEEL_RADIUS_M * pitch_rate_rads * dt;
     total_position_m_ += delta_pos;
 
     // Cizgisel hiz EMA filtresi
     filtered_vel_ = (1.0f - ODOMETRY_VEL_ALPHA) * filtered_vel_ + ODOMETRY_VEL_ALPHA * raw_vel;
 
     // Odometri durum yapisini doldur (+turn_omega = saga donus: sol +, sag -)
+    float turn_omega = (omega_l - omega_r) * 0.5f;
+    yaw_diff_rad_ += turn_omega * dt;
+
     odo_state->enc_left_ticks = current_l;
     odo_state->enc_right_ticks = current_r;
     odo_state->omega_left_rads = omega_l;
@@ -198,5 +204,6 @@ void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state) {
     odo_state->linear_velocity_mps = raw_vel;
     odo_state->filtered_vel_mps = filtered_vel_;
     odo_state->linear_position_m = total_position_m_;
-    odo_state->turn_omega_rads = (omega_l - omega_r) * 0.5f;
+    odo_state->turn_omega_rads = turn_omega;
+    odo_state->yaw_diff_rad = yaw_diff_rad_;
 }

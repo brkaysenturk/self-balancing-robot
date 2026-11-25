@@ -52,16 +52,14 @@ PID_KEYS: tuple[str, ...] = (
     "KD_VOLT",
     "KV_VEL",
     "KP_POS",
-    "KI_POS",
     "KP_VEL_DRIVE",
 )
 
 PID_SPACE: dict[str, tuple[float, float]] = {
     "KP_VOLT": (40.0, 100.0),
     "KD_VOLT": (0.8, 3.0),
-    "KV_VEL": (0.06, 0.38),
+    "KV_VEL": (0.06, 0.55),
     "KP_POS": (0.08, 0.40),
-    "KI_POS": (0.002, 0.04),
     "KP_VEL_DRIVE": (0.06, 0.35),
 }
 
@@ -70,18 +68,18 @@ PID_TRIM_SPACE: dict[str, tuple[float, float]] = {
 }
 
 LQI_QR_SPACE: dict[str, tuple[float, float]] = {
-    "q_x": (40.0, 600.0),
-    "q_v": (200.0, 3000.0),
+    "q_x": (40.0, 1200.0),
+    "q_v": (200.0, 4000.0),
     "q_theta": (4000.0, 45000.0),
     "q_theta_dot": (0.3, 15.0),
-    "q_i": (10.0, 200.0),
-    "r_weight": (0.004, 0.06),
+    "q_i": (10.0, 400.0),
+    "r_weight": (0.05, 8.0),
 }
 
 DOB_SPACE: dict[str, tuple[float, float]] = {
-    "dob_omega": (0.8, 5.0),
+    "dob_omega": (0.4, 5.0),
     "dob_q_omega": (1.5, 10.0),
-    "dob_max_slew_rad_s": (0.015, 0.12),
+    "dob_max_slew_rad_s": (0.008, 0.12),
     "dob_max_angle_rad": (0.020, 0.080),
 }
 
@@ -93,6 +91,11 @@ DEFAULT_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
         3000,
         1.2,
         {"TEST_DRIVE_COMMANDS": "200:W,1000:SPACE,1600:S,2400:SPACE"},
+    ),
+    "turns": (
+        2200,
+        0.9,
+        {"TEST_DRIVE_COMMANDS": "200:A,700:SPACE,1000:D,1500:SPACE"},
     ),
     "imu_offset": (
         2200,
@@ -194,7 +197,6 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
                 "KD_VOLT": float(c.kd_volt),
                 "KV_VEL": float(c.kv_vel),
                 "KP_POS": float(c.kp_pos),
-                "KI_POS": float(c.ki_pos),
                 "KP_VEL_DRIVE": float(c.kp_vel_drive),
             }
         )
@@ -203,12 +205,12 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
     if target in ("lqi", "lqi_dob"):
         params.update(
             {
-                "q_x": 180.0,
-                "q_v": 800.0,
-                "q_theta": 14000.0,
-                "q_theta_dot": 1.5,
-                "q_i": 45.0,
-                "r_weight": 0.015,
+                "q_x": 873.9217,
+                "q_v": 331.2999,
+                "q_theta": 31604.7882,
+                "q_theta_dot": 0.3701,
+                "q_i": 314.8866,
+                "r_weight": 0.6158,
             }
         )
     if target in ("dob", "lqi_dob", "pid_dob"):

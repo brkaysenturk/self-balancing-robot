@@ -41,15 +41,19 @@ class PIDControllerTests(unittest.TestCase):
         left, right, pwm_left, pwm_right = controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
 
         self.assertAlmostEqual((left + right) / 2.0, 0.0)
-        # PI sönümleme sağ tekerleğe -KP_TURN V verir; ters EMK ileri beslemesi +0.306 V ekler
-        self.assertAlmostEqual(right, -controller.KP_TURN + 0.85 * controller.motor.ke_wheel)
+        # PI sönümleme + küçük yonelim tutma düzeltmesi + ters EMK ileri beslemesi
+        expected_right = (
+            -(controller.KP_TURN + (controller.kp_yaw_hold + 0.25 * controller.KI_TURN * 0.01) * 0.01)
+            + 0.85 * controller.motor.ke_wheel
+        )
+        self.assertAlmostEqual(right, expected_right, places=6)
         self.assertEqual(pwm_left, controller.motor.voltage_to_pwm(left))
         self.assertEqual(pwm_right, controller.motor.voltage_to_pwm(right))
 
         controller.update_odometry(-100.0, 100.0, 0.01)
         left, right, pwm_left, pwm_right = controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
         self.assertEqual((left, right), (-12.0, 12.0))
-        self.assertEqual((pwm_left, pwm_right), (-255, 255))
+        self.assertEqual((pwm_left, pwm_right), (-1023, 1023))
 
         controller.reset()
         self.assertEqual((controller.omega_left, controller.omega_right), (0.0, 0.0))
@@ -63,6 +67,37 @@ class PIDControllerTests(unittest.TestCase):
             controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
         self.assertTrue(controller.is_holding_pos)
         self.assertGreater(controller.pitch_trim, 0.0)
+
+    def test_sliding_leash_reanchor_continuity(self):
+        controller = PIDController()
+        controller.robot_pos = controller.hold_max_pos_err + 0.04
+        pos_err = controller._apply_sliding_reanchor(0.01)
+        self.assertAlmostEqual(pos_err, controller.hold_max_pos_err)
+        self.assertAlmostEqual(controller.target_pos, 0.04)
+
+    def test_speed_gated_stiction_fades_out_when_rolling(self):
+        controller = PIDController()
+        stiction_static = controller._compute_stiction(2.0)
+        self.assertGreater(stiction_static, 0.0)
+        controller.omega_left = -5.0
+        controller.omega_right = -5.0
+        stiction_rolling = controller._compute_stiction(2.0)
+        self.assertEqual(stiction_rolling, 0.0)
+
+    def test_straight_line_heading_hold_resists_drift(self):
+        controller = PIDController()
+        controller.update_odometry(-0.5, 0.5, 0.05)  # +turn_omega -> +yaw_diff drift
+        left, right, _, _ = controller.compute(0.0, 0.0, 0.0, 0.0, 0.0, 0.01)
+        # Sag yonelim sapmasini kapatmak icin sola donduren diferansiyel gerilim uretilmeli
+        self.assertGreater(left - right, 0.0)
+
+    def test_offset_relative_quasi_steady_learns_large_trim(self):
+        controller = PIDController()
+        controller.pitch_trim = 0.030
+        controller.robot_pos = 0.05
+        # Ham aci 0.055 rad (>0.045), ancak trim ofsetine gore farki 0.025 < 0.045
+        controller.compute(0.055, 0.0, 0.0, 0.0, 0.0, 0.01)
+        self.assertGreater(controller.pitch_trim, 0.030)
 
 
 if __name__ == "__main__":

@@ -42,6 +42,17 @@ static TeleopCommand_t g_teleop_cmd = {};
 TaskHandle_t xControlTaskHandle = NULL;
 TaskHandle_t xTeleopTaskHandle  = NULL;
 
+static float readBatteryVoltage() {
+#if ENABLE_VBAT_ADC
+    uint32_t mv = analogReadMilliVolts(PIN_VBAT_ADC);
+    float v_meas = ((float)mv * 0.001f) * VBAT_DIVIDER_RATIO;
+    if (v_meas >= 6.0f && v_meas <= 15.0f) {
+        return v_meas;
+    }
+#endif
+    return V_BATTERY_NOMINAL;
+}
+
 // --------------------------------------------------------------------------------
 // GOREV 1 (CORE 1): 100 Hz Kati Deterministik Kontrol ve Denge Dongusu
 // --------------------------------------------------------------------------------
@@ -49,10 +60,12 @@ void controlTask(void* parameter) {
     (void)parameter;
     TickType_t xLastWakeTime = xTaskGetTickCount();
     const TickType_t xFrequency = pdMS_TO_TICKS(CONTROL_PERIOD_MS);
-    float prev_vel_mps = 0.0f;
+    float prev_raw_vel_mps = 0.0f;
+    float linear_accel_ema = 0.0f;
     float homing_target_v = 0.0f;
     float homing_target_turn = 0.0f;
     bool estop_latched = false;
+    uint8_t imu_fail_count = 0;
 
     IMUState_t local_imu = {};
     OdometryState_t local_odo = {};
@@ -66,22 +79,32 @@ void controlTask(void* parameter) {
 
         const float dt = CONTROL_DT_SEC;
 
-        // 1. 4x Enkoder Odometri ve Tekerlek Ivmesi Guncellemesi
-        encoder_reader.updateOdometry(dt, &local_odo);
-        const float linear_accel_y = (local_odo.filtered_vel_mps - prev_vel_mps) / dt;
-        prev_vel_mps = local_odo.filtered_vel_mps;
+        // 1. 4x Enkoder Odometri (govde acisal hiz telafili) ve EMA Tekerlek Ivmesi
+        encoder_reader.updateOdometry(dt, &local_odo, local_imu.pitch_rate_rads);
+        const float raw_linear_accel = (local_odo.linear_velocity_mps - prev_raw_vel_mps) / dt;
+        prev_raw_vel_mps = local_odo.linear_velocity_mps;
+        linear_accel_ema = 0.80f * linear_accel_ema + 0.20f * raw_linear_accel;
 
-        // 2. MPU-6050 Burst Okuma & 2-Durumlu Kalman Sensor Fuzyonu
+        // 2. MPU-6050 Burst Okuma & 2-Durumlu Kalman Sensor Fuzyonu + I2C Kopma Emniyeti
         if (imu.readSensor(&local_imu)) {
+            imu_fail_count = 0;
             fusion.update(local_imu.raw_gx_rads,
                           local_imu.raw_ay_mps2,
                           local_imu.raw_az_mps2,
                           dt,
-                          linear_accel_y);
+                          linear_accel_ema);
 
             local_imu.pitch_rad = fusion.getPitchRad();
             local_imu.pitch_deg = fusion.getPitchDeg();
             local_imu.pitch_rate_rads = fusion.getFilteredRateRadS();
+        } else {
+            if (imu_fail_count < 255) {
+                imu_fail_count++;
+            }
+            if (imu_fail_count >= IMU_MAX_CONSECUTIVE_FAILS && !estop_latched) {
+                estop_latched = true;
+                Serial.println("[EMNIYET] MPU-6050 I2C okuma hatasi; E-Stop kilitlendi.");
+            }
         }
 
         // 3. Sifirlama Talebi ('R' tusu E-Stop kilidini de cozer, ancak yalniz robot dikken)
@@ -91,7 +114,9 @@ void controlTask(void* parameter) {
             lqi_controller.reset();
             encoder_reader.reset();
             ir_homing.stopHoming();
-            prev_vel_mps = 0.0f;
+            prev_raw_vel_mps = 0.0f;
+            linear_accel_ema = 0.0f;
+            imu_fail_count = 0;
             homing_target_v = 0.0f;
             homing_target_turn = 0.0f;
             local_ctrl = {};
@@ -240,6 +265,7 @@ void controlTask(void* parameter) {
         }
 
         // 7. Aktif Denge Kontrolcusu (PID veya 5-Durumlu LQI) + Opsiyonel DOB + Ters EMK FF
+        const float v_batt_meas = readBatteryVoltage();
         if (g_active_controller == CTRL_LQI) {
             lqi_controller.compute(local_imu.pitch_rad,
                                    local_imu.pitch_rate_rads,
@@ -249,7 +275,7 @@ void controlTask(void* parameter) {
                                    local_odo,
                                    dt,
                                    &local_ctrl,
-                                   V_BATTERY_NOMINAL);
+                                   v_batt_meas);
         } else {
             pid_controller.compute(local_imu.pitch_rad,
                                    local_imu.pitch_rate_rads,
@@ -259,7 +285,7 @@ void controlTask(void* parameter) {
                                    local_odo,
                                    dt,
                                    &local_ctrl,
-                                   V_BATTERY_NOMINAL);
+                                   v_batt_meas);
         }
 
         // 8. TB6612FNG 20 kHz Donanimsal PWM Motor Surusu

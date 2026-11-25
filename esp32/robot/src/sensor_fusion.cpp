@@ -42,8 +42,10 @@ void SensorFusion::update(float gyro_x_rads,
     prev_unbiased_gyro_ = unbiased_gyro;
 
     // Dogrusal tekerlek ivmesi + IMU kaldirac kolu tegetsel ivme telafisi
+    // ESP32 (+pitch = one egim) cercevesinde ileri ivmelenme ay eksenini eksi ceker;
+    // bu nedenle linear_accel_y telafisi (+) isaretli eklenir.
     float ay_corr = accel_y_mps2
-                    - linear_accel_y_mps2 * cosf(pitch_est_)
+                    + linear_accel_y_mps2 * cosf(pitch_est_)
                     + imu_height_m_ * alpha_est_;
     float accel_pitch = 0.0f;
     if (fabsf(accel_z_mps2) > min_accel_z_g_) {

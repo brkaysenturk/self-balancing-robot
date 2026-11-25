@@ -16,6 +16,7 @@ from self_balancing_robot import (
     FusionConfig,
     HomingConfig,
     IRHomingController,
+    LQIController,
     MechanicsConfig,
     MotorConfig,
     PIDController,
@@ -52,21 +53,28 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(CONFIG.GYRO_NOISE_STD, CONFIG.fusion.gyro_noise_std, abs_tol=1e-9))
         self.assertTrue(math.isclose(CONFIG.ACCEL_NOISE_STD, CONFIG.fusion.accel_noise_std, abs_tol=1e-9))
 
-        # 2. Kaskad PID & PI Donus Kontrolcu SSOT
+        # 2. Kaskad PID, LQI & PI Donus Kontrolcu SSOT
+        lqi = LQIController()
         self.assertTrue(math.isclose(controller.KP_VOLT, CONFIG.control.kp_volt, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KD_VOLT, CONFIG.control.kd_volt, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KV_VEL, CONFIG.control.kv_vel, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KP_POS, CONFIG.control.kp_pos, abs_tol=1e-6))
-        self.assertTrue(math.isclose(controller.KI_POS, CONFIG.control.ki_pos, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KP_VEL_DRIVE, CONFIG.control.kp_vel_drive, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KI_VEL_TRIM, CONFIG.control.ki_vel_trim, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.MAX_PITCH_TRIM, CONFIG.control.max_pitch_trim, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.MAX_PITCH_TARGET, CONFIG.control.max_pitch_target, abs_tol=1e-6))
-        self.assertTrue(math.isclose(controller.MAX_POS_INT, CONFIG.control.max_pos_int, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KP_TURN, CONFIG.control.kp_turn, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.KI_TURN, CONFIG.control.ki_turn, abs_tol=1e-6))
+        self.assertTrue(math.isclose(controller.kp_yaw_hold, CONFIG.control.kp_yaw_hold, abs_tol=1e-6))
+        self.assertTrue(math.isclose(controller.yaw_hold_max_err, CONFIG.control.yaw_hold_max_err, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.MAX_TURN_VOLTS, CONFIG.control.max_turn_volts, abs_tol=1e-6))
         self.assertTrue(math.isclose(controller.back_emf_ff_ratio, CONFIG.control.back_emf_ff_ratio, abs_tol=1e-6))
+        self.assertTrue(math.isclose(lqi.k_x, CONFIG.control.lqi_k_x, abs_tol=1e-6))
+        self.assertTrue(math.isclose(lqi.k_v, CONFIG.control.lqi_k_v, abs_tol=1e-6))
+        self.assertTrue(math.isclose(lqi.k_theta, CONFIG.control.lqi_k_theta, abs_tol=1e-6))
+        self.assertTrue(math.isclose(lqi.k_theta_dot, CONFIG.control.lqi_k_theta_dot, abs_tol=1e-6))
+        self.assertTrue(math.isclose(lqi.k_i, CONFIG.control.lqi_k_i, abs_tol=1e-6))
+        self.assertTrue(math.isclose(motor.max_pwm, 1023.0, abs_tol=1e-6))
 
         # 3. DC Motor & TB6612 Surucu SSOT
         self.assertTrue(math.isclose(motor.v_battery, CONFIG.motor.v_battery, abs_tol=1e-6))

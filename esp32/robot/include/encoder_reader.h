@@ -22,8 +22,8 @@ public:
     // Enkoder GPIO kesmelerini baslatir
     void begin();
 
-    // 100 Hz periyotta cagrilarak hiz ve konum odometrisini gunceller
-    void updateOdometry(float dt, OdometryState_t* odo_state);
+    // 100 Hz periyotta cagrilarak hiz, konum ve yonelim odometrisini gunceller
+    void updateOdometry(float dt, OdometryState_t* odo_state, float pitch_rate_rads = 0.0f);
 
     // Konum ve tick sayaclarini sifirla
     void reset();
@@ -53,6 +53,7 @@ private:
     int32_t prev_count_right_;
     float filtered_vel_;
     float total_position_m_;
+    float yaw_diff_rad_;
 };
 
 #endif // ENCODER_READER_H

@@ -76,8 +76,8 @@ void MotorDriver::coast() {
 }
 
 void MotorDriver::brake() {
-    pwmWriteChannel(PIN_MOTOR_L_PWM, PWM_CHANNEL_L, 255);
-    pwmWriteChannel(PIN_MOTOR_R_PWM, PWM_CHANNEL_R, 255);
+    pwmWriteChannel(PIN_MOTOR_L_PWM, PWM_CHANNEL_L, MAX_PWM_VALUE);
+    pwmWriteChannel(PIN_MOTOR_R_PWM, PWM_CHANNEL_R, MAX_PWM_VALUE);
     digitalWrite(PIN_MOTOR_L_IN1, HIGH);
     digitalWrite(PIN_MOTOR_L_IN2, HIGH);
     digitalWrite(PIN_MOTOR_R_IN1, HIGH);

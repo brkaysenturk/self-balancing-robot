@@ -61,6 +61,7 @@ typedef struct {
     float filtered_vel_mps;     // EMA filtrelenmis cizgisel hiz (m/s)
     float linear_position_m;    // Kat edilen toplam mesafe (m)
     float turn_omega_rads;      // Diferansiyel donus hizi (rad/s)
+    float yaw_diff_rad;         // Enkoder tabanli entegre yonelim acisi (rad)
 } OdometryState_t;
 
 // Aktif Denge Kontrolcusu Secimi
@@ -78,8 +79,8 @@ typedef struct {
     float u_turn_volts;         // Donus gerilimi (V)
     float v_left_volts;         // Sol motor nihai gerilimi (V)
     float v_right_volts;        // Sag motor nihai gerilimi (V)
-    int16_t pwm_left;           // Sol motor 8-bit PWM (-255 ... +255)
-    int16_t pwm_right;          // Sag motor 8-bit PWM (-255 ... +255)
+    int16_t pwm_left;           // Sol motor 10-bit PWM (-1023 ... +1023)
+    int16_t pwm_right;          // Sag motor 10-bit PWM (-1023 ... +1023)
     ControllerType_t controller_type; // Aktif denge kontrolcusu (CTRL_PID / CTRL_LQI)
     bool dob_enabled;           // Paylasilan DOB aktif mi?
     bool is_holding_position;   // Durus modunda konum kilitli mi?
