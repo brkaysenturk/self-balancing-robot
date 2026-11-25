@@ -54,7 +54,7 @@
 
 - **Neden 150 × 100 mm?**
   - **Tekerlek Koruması (Doğal Tampon):** Tekerlek çapı 85 mm, şasi derinliği 100 mm'dir. Şasi, tekerleklerin önünden ve arkasından 7.5'ar mm taşarak engellere karşı güçlü tampon görevi görür.
-  - **Geniş Güç ve Shield Alanı:** 150 mm genişlik sayesinde Katman 2'de 3S 18650 batarya, XL4016 alüminyum soğutuculu regülatör ve Mini PDB klemens kartı rahatça yerleşir. Katman 3'te ise 38-pin vidalı terminal shield için geniş montaj payı kalır.
+  - **Geniş Güç ve Kontrol Alanı:** 150 mm genişlik sayesinde Katman 2'de 3S 18650 batarya (`58 × 74 mm`), XL4016 alüminyum soğutuculu regülatör (`37 × 60 mm`) ve 5'li WAGO 221-415 güç dağıtıcıları rahatça yerleşir. Katman 3'te ise shield'sız çıplak ESP32 DevKit V1 (`55 × 28 mm`) ve yan USB bağlantısı için geniş montaj payı kalır.
   - **İlaç Kutusu Oranı:** Katman 4'teki 80 × 26 mm kaset yuvası plakanın tam ortasında dengeli durur; üst kat yüksek akımlı güç hatlarından tamamen arındırılmıştır.
   - **Hammadde Verimi:** 4 katmanın tamamı standart 35 × 50 cm Dekota tabakasından sıfır fire ve rahat kesim payıyla çıkar.
 
@@ -68,19 +68,19 @@
 ### 3.3. Tij (Gijon) vs. Distans (Standoff) Kararı
 
 - **Problem:** Modüler pirinç/naylon distanslar motor titreşimlerinde vida dişlerinden gevşer ve katmanlar üst üste eklendikçe gövdede esnemeye yol açar. Bu mekanik esneme MPU-6050 sensörüne yalancı açısal ivme basarak PID döngüsünü kararsızlaştırır.
-- **Çözüm:** Taban katmanından en üst kata kadar uzanan **4 adet kesintisiz M4 paslanmaz çelik tij (gijon - 12.5 cm boy, Ø4.4 mm delikler)** kullanıldı. Her katman altından ve üstünden M4 pul ve somunla sıkıştırılarak monolitik kutu kafes (box-truss) yapısı elde edildi. Tij delikleri 150×100 mm plaka köşelerinden 6 mm içeridedir (`X = +/- 69 mm`, `Y = +/- 44 mm`).
+- **Çözüm:** Taban katmanından en üst kata kadar uzanan **4 adet kesintisiz M4 paslanmaz çelik tij (gijon - 12.5 cm boy, Ø4.4 mm delikler)** kullanıldı. Her katman altından ve üstünden M4 pul ve somunla sıkıştırılarak monolitik kutu kafes (box-truss) yapısı elde edildi. Tij delikleri 150×100 mm plaka köşelerinden 8 mm içeridedir (`X = +/- 67 mm`, `Y = +/- 42 mm`).
 
 ### 3.4. Dikey Kablo Bacası (Conduit Riser) Mimarisi
 
-- Tüm katmanlarda birebir aynı koordinatta (`X=0 mm`, `Y=-25 mm` / referansta `X=75 mm, Y=25 mm`) **40 mm × 20 mm** genişletilmiş dikey kablo bacası açıldı.
+- Katman 1–3 boyunca birebir aynı koordinatta (`X=0 mm`, `Y=-39 mm` / referansta `X=75 mm, Y=11 mm`) **36 mm × 12 mm** dikey kablo bacası açıldı (Katman 4 tavan plakası yekpare bırakılmıştır).
 - Kablolar şasinin dışından sarkmaz; asansör bacası gibi içeriden yukarı çıkar. Tekerleklere dolanma veya dış engellere takılma riski sıfırdır.
 
 ### 3.5. 4 Katmanın İşlev Dağılımı
 
-1. **Katman 1 (Taban / Base Deck):** JGB37 Motor L-braketleri, **TB6612FNG Motor Sürücüsü (Merkezde)**, Şarj temas pedleri (2x 15×6 mm), Dikey kablo bacası (40×20 mm).
-2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi (Ağırlık merkezi CoM = 10 cm hizası), XL4016 8A regülatör (soğutuculu), Mini PDB kartı, KCD11 Rocker Switch (19×13 mm), 3A Panel Tipi Cam Sigorta (Ø12.2 mm), dikey kablo bacası.
-3. **Katman 3 (Kontrol / Brain Deck):** ESP32 DevKit V1 + 38-Pin Vidalı Terminal Shield, **MPU-6050 (Tam merkez X=0, Y=0)**, Ön kenarda 85 mm aralıklı 2x TSOP2238 IR gözleri, Dikey kablo bacası.
-4. **Katman 4 (Tavan / Top Deck):** **80 × 26 mm Aspirin/Parol kaset yuvası** (tam kesilmeyen kaset iç sınırı), Durum/Şarj LED'i (Ø5.0 mm), dikey kablo bacası (40 × 20 mm).
+1. **Katman 1 (Taban / Base Deck):** Alt-montaj JGB37 Motor L-braketleri, **TB6612FNG Motor Sürücüsü (`20 × 17 mm`, Merkezde)**, sol/sağ 2x 5'li WAGO 221-415 (`3.3 V` ve `GND`), ön orta kenarda TCRT5000 (2.5 cm yakınlık sensörü), ön kenara sıfır şarj temas pedleri (2x 15×6 mm), Dikey kablo bacası (36×12 mm).
+2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi (58×74 mm, 4x 4×18 mm cırt bant yarığı), XL4016 8A regülatör (`37 × 60 mm`, soğutuculu, spacer ile), sol kanatta 2x 5'li WAGO 221-415 (`+12 V` ve `Ana GND`), KCD11 Rocker Switch (19×13 mm, arka yüzeyde 5 mm Dekota için inceltme), 3A Panel Tipi Cam Sigorta (Ø12.2 mm), dikey kablo bacası (36×12 mm).
+3. **Katman 3 (Kontrol / Brain Deck):** 1x 5'li WAGO 221-415 (`3.3 V` üst dağıtım; sensör `GND`'leri ESP32 `GND` pinlerinden), çıplak ESP32 DevKit V1 (shield'sız, 55×28 mm), **MPU-6050 (Tam merkez X=0, Y=0)**, Ön kenarda 85 mm aralıklı 2x TSOP2238 IR gözleri, Dikey kablo bacası (36×12 mm).
+4. **Katman 4 (Tavan / Top Deck):** **80 × 26 mm Aspirin/Parol kaset yuvası** (tam kesilmeyen kaset iç sınırı), Durum/Şarj LED'i (Ø5.0 mm) ve deliksiz yekpare tavan plakası.
 
 ---
 
@@ -217,9 +217,9 @@ self_balancing_robot/
 - **Koordinat Sistemi:** Webots ENU (+X Doğu/Sağ, +Y Kuzey/İleri, +Z Yukarı).
 - **Şasi Ebatları:** 150 mm × 100 mm × 5 mm 4 katmanlı Dekota plaka.
 - **Tekerlekler:** 85 mm çap (yarıçap R = 0.0425 m), 190 mm iz genişliği (35 mm tekerlek ile her yanda 2.5 mm açıklık), kauçuk zemin sürtünmesi (`coulombFriction 1.8`), tekerlek eklem viskoz sönümlemesi (`dampingConstant 0.001 N*m*s/rad`).
-- **Taşıyıcı Kolonlar:** 4 adet M4 paslanmaz çelik tij (Ø4.0 mm tij / Ø4.4 mm delik, 122 mm boy, `X = +/- 69 mm, Y = +/- 44 mm`).
+- **Taşıyıcı Kolonlar:** 4 adet M4 paslanmaz çelik tij (Ø4.0 mm tij / Ø4.4 mm delik, 122 mm boy, `X = +/- 67 mm, Y = +/- 42 mm`).
 - **Kütle ve Ağırlık Merkezi:** Gövde kütlesi 0.83 kg, tekerlekler dahil toplam kütle 0.97 kg, CoM mil ekseninden 55 mm yukarıda (yerden yaklaşık 97.5 mm).
-- **Bileşenler:** Taban katmanında TB6612FNG ve JGB37 motorlar, Katman 2'de 3S 18650 Li-ion batarya, XL4016 regülatör, Mini PDB, KCD11 switch ve 3A sigorta; Katman 3'te ESP32 38-pin terminal shield ve tam geometrik merkezde MPU-6050 (X=0, Y=0); Katman 4'te 80 × 26 mm Aspirin ilaç kutusu kaseti ve durum LED'i. E-stop devrilme emniyet kesicisi 36.0 derecedir.
+- **Bileşenler:** Taban katmanında TB6612FNG (`20 × 17 mm`), TCRT5000 (2.5 cm), 2x WAGO 221-415 ve JGB37 motorlar, Katman 2'de 3S 18650 Li-ion batarya (`58 × 74 mm`), XL4016 regülatör (`37 × 60 mm`), 2x WAGO 221-415 (`+12 V`/`Ana GND`), KCD11 switch ve 3A sigorta; Katman 3'te 1x WAGO 221-415 (`3.3 V`), çıplak ESP32 DevKit V1 (`55 × 28 mm`, shield'sız) ve tam geometrik merkezde MPU-6050 (X=0, Y=0); Katman 4'te 80 × 26 mm Aspirin ilaç kutusu kaseti ve durum LED'i. E-stop devrilme emniyet kesicisi 36.0 derecedir.
 
 ### 7.2. Kontrol ve Optimizasyon
 

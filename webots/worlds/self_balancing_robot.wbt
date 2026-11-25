@@ -280,9 +280,9 @@ DEF cdtp_balance_robot Robot {
     # ========================================================
     # 4 ADET M4 PASLANMAZ ÇELİK TİJ (KAFES KOLONLARI)
     # ========================================================
-    # Ön-Sağ Tij Kolonu (150x100 mm: X=+69mm, Y=+44mm)
+    # Ön-Sağ Tij Kolonu (150x100 mm, 8 mm kenar payı: X=+67mm, Y=+42mm)
     Transform {
-      translation 0.069 0.044 0.0655
+      translation 0.067 0.042 0.0655
       rotation 0 0 1 0
       children [
         DEF TIJ_ROD Shape {
@@ -298,25 +298,25 @@ DEF cdtp_balance_robot Robot {
         }
       ]
     }
-    # Ön-Sol Tij Kolonu (X=-69mm, Y=+44mm)
+    # Ön-Sol Tij Kolonu (X=-67mm, Y=+42mm)
     Transform {
-      translation -0.069 0.044 0.0655
+      translation -0.067 0.042 0.0655
       rotation 0 0 1 0
       children [
         USE TIJ_ROD
       ]
     }
-    # Arka-Sağ Tij Kolonu (X=+69mm, Y=-44mm)
+    # Arka-Sağ Tij Kolonu (X=+67mm, Y=-42mm)
     Transform {
-      translation 0.069 -0.044 0.0655
+      translation 0.067 -0.042 0.0655
       rotation 0 0 1 0
       children [
         USE TIJ_ROD
       ]
     }
-    # Arka-Sol Tij Kolonu (X=-69mm, Y=-44mm)
+    # Arka-Sol Tij Kolonu (X=-67mm, Y=-42mm)
     Transform {
-      translation -0.069 -0.044 0.0655
+      translation -0.067 -0.042 0.0655
       rotation 0 0 1 0
       children [
         USE TIJ_ROD
@@ -352,7 +352,7 @@ DEF cdtp_balance_robot Robot {
       ]
     }
 
-    # TB6612FNG Sürücü (Katman 1 Tabanında - Tam Merkezde)
+    # TB6612FNG Sürücü (Katman 1 Tabanında - Tam Merkezde 20 x 17 mm)
     Transform {
       translation 0 0 0.013
       children [
@@ -362,9 +362,31 @@ DEF cdtp_balance_robot Robot {
             roughness 0.4
           }
           geometry Box {
-            size 0.022 0.022 0.005
+            size 0.020 0.017 0.005
           }
         }
+      ]
+    }
+
+    # WAGO 221-415 5'li Dağıtıcılar (Katman 1 Sol 3.3V & Sağ GND)
+    Transform {
+      translation -0.0295 -0.003 0.015
+      children [
+        DEF WAGO_SHAPE Shape {
+          appearance PBRAppearance {
+            baseColor 0.92 0.42 0.08
+            roughness 0.35
+          }
+          geometry Box {
+            size 0.019 0.030 0.0085
+          }
+        }
+      ]
+    }
+    Transform {
+      translation 0.0295 -0.003 0.015
+      children [
+        USE WAGO_SHAPE
       ]
     }
 
@@ -384,9 +406,9 @@ DEF cdtp_balance_robot Robot {
       ]
     }
 
-    # 3S 18650 Li-ion Batarya Paketi (Katman 2 Üzerinde Tam Merkezde - CoM Hizası)
+    # 3S 18650 Li-ion Batarya Paketi (Katman 2 Merkez: 58 x 74 mm - CAD ile uyumlu)
     Transform {
-      translation 0 0 0.056
+      translation 0 0.008 0.056
       children [
         Shape {
           appearance PBRAppearance {
@@ -395,15 +417,15 @@ DEF cdtp_balance_robot Robot {
             metalness 0.1
           }
           geometry Box {
-            size 0.065 0.055 0.020
+            size 0.058 0.074 0.020
           }
         }
       ]
     }
 
-    # XL4016 8A Step-Down Regülatör (Katman 2 Sağda, Alüminyum Soğutucu Bloklu)
+    # XL4016 8A Step-Down Regülatör (Katman 2 Sağda: 37 x 60 mm, Alüminyum Soğutucu Bloklu)
     Transform {
-      translation 0.035 -0.015 0.056
+      translation 0.0545 0.002 0.056
       children [
         Shape {
           appearance PBRAppearance {
@@ -412,31 +434,29 @@ DEF cdtp_balance_robot Robot {
             metalness 0.8
           }
           geometry Box {
-            size 0.045 0.032 0.018
+            size 0.037 0.060 0.018
           }
         }
       ]
     }
 
-    # Mini Güç Dağıtım Kartı (PDB) (Katman 2 Solda, Vidalı Klemensli Pertinaks)
+    # 2x WAGO 221-415 5'li Dağıtıcı (Katman 2 Solda: +12V ve Ana GND)
     Transform {
-      translation -0.035 -0.015 0.052
+      translation -0.0515 -0.013 0.050
       children [
-        Shape {
-          appearance PBRAppearance {
-            baseColor 0.35 0.15 0.55
-            roughness 0.4
-          }
-          geometry Box {
-            size 0.035 0.030 0.010
-          }
-        }
+        USE WAGO_SHAPE
+      ]
+    }
+    Transform {
+      translation -0.0515 0.020 0.050
+      children [
+        USE WAGO_SHAPE
       ]
     }
 
-    # KCD11 Güç Switchi (Katman 2 Arka Sol Köşede - Kolay Ulaşılabilir)
+    # KCD11 Güç Switchi (Katman 2 Arka Sol - CAD ile uyumlu)
     Transform {
-      translation -0.055 -0.032 0.054
+      translation -0.0495 -0.0375 0.054
       children [
         Shape {
           appearance PBRAppearance {
@@ -450,9 +470,9 @@ DEF cdtp_balance_robot Robot {
       ]
     }
 
-    # 3A Cam Sigorta Yuvası Kapağı (Katman 2 Arka Sağ Köşede)
+    # 3A Cam Sigorta Yuvası Kapağı (Katman 2 Arka Sağ - CAD ile uyumlu)
     Transform {
-      translation 0.055 -0.032 0.054
+      translation 0.049 -0.037 0.054
       rotation 0 0 1 0
       children [
         Shape {
@@ -468,9 +488,9 @@ DEF cdtp_balance_robot Robot {
       ]
     }
 
-    # ESP32 38-Pin Vidalı Terminal Shield & ESP32-WROOM (Katman 3 Ön Bölge - CAD ile uyumlu)
+    # Çıplak ESP32 DevKit V1 (Shield Yok - Katman 3 Ön Bölge 55 x 28 mm - CAD ile uyumlu)
     Transform {
-      translation 0 0.026 0.092
+      translation 0 0.029 0.091
       children [
         Shape {
           appearance PBRAppearance {
@@ -478,9 +498,18 @@ DEF cdtp_balance_robot Robot {
             roughness 0.35
           }
           geometry Box {
-            size 0.065 0.028 0.012
+            size 0.055 0.028 0.010
           }
         }
+      ]
+    }
+
+    # WAGO 221-415 5'li Dağıtıcı (Katman 3 Orta-Arka: 3.3V Üst Dağıtım)
+    Transform {
+      translation 0 -0.0205 0.090
+      rotation 0 0 1 1.57079632679
+      children [
+        USE WAGO_SHAPE
       ]
     }
 

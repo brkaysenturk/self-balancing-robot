@@ -72,11 +72,11 @@ Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı ol
 
 | Alt Sistem | Uygulama | Görevi |
 | :--- | :--- | :--- |
-| **Gövde & Şasi** | 150 × 100 mm 4 katmanlı 5 mm Beyaz Dekota, 4x M4 tij | Darbe emici, rijit kutu kafes ve 40×20 mm dikey kablo bacası |
+| **Gövde & Şasi** | 150 × 100 mm 4 katmanlı 5 mm Beyaz Dekota, 4x M4 tij | Darbe emici, rijit kutu kafes ve 36×12 mm dikey kablo bacası (Katman 1–3) |
 | **Sensör Füzyonu** | GY-521 MPU-6050 (X=0, Y=0 merkezinde), 2-Durumlu Kalman Filtresi | `[pitch, gyro_bias]` durum kestirimi + tekerlek kol ivmesi telafisi |
 | **Kontrol Mimarisi** | Kaskad PID (#15) <-> 5-Durumlu LQI (DARE #0) + Opsiyonel DOB (#12) | Canlı `[M]`/`[O]` darbesiz geçişli 100 Hz denge, konum tutma ve enkoderli PI dönüş |
 | **Tahrik Sistemi** | 2x JGB37-520 12V DC Redüktörlü Motor, 4x Enkoder (1320 PPR), 85 mm Tekerlek | Yüksek torklu diferansiyel sürüş ve düşük hız M/T odometrisi |
-| **Sürücü & Güç** | TB6612FNG MOSFET (Katman 1 merkezde 3 cm hatla EMI izolasyonu) + XL4016 8A | 12V motor ve 5V lojik besleme hatları, mini PDB |
+| **Sürücü & Güç** | TB6612FNG MOSFET (Katman 1 merkezde 3 cm hatla EMI izolasyonu) + XL4016 8A | 12V motor ve 5V lojik besleme hatları, 5x WAGO 221-415 |
 | **Batarya Paketi** | 3S1P 18650 Li-ion (11.1V, 2000 mAh) + 3S 10A BMS + 3A Cam Sigorta | Gerçek donanım yükünde (~1.0 A) ~1.5–2 saat; düz zemin ideal modelinde (~0.18–0.23 A) 8.6–11.4 saat |
 | **Kablosuz İletişim** | ESP-NOW 2.4 GHz Doğrudan MAC Katmanı (1-2 ms gecikme) | Router/Wi-Fi gerektirmeyen güvenilir eldiven-robot linki |
 | **Giyilebilir Eldiven** | ESP32 + MPU-6050 sensörlü esnek eldiven | Operatör el eğimini anlık 5 sürüş komutuna dönüştürür |
@@ -124,16 +124,16 @@ Sistem dört ana katmandan oluşur. Üst katmanlar stratejik referans üretir, a
 Şasi ölçüleri, montaj kolaylığı, batarya/regülatör yerleşimi ve ağırlık merkezi dengesi dikkate alınarak **150 mm Genişlik × 100 mm Derinlik (15 × 10 cm Dekota)** standardında tasarlanmıştır:
 
 - **Doğal Tampon Koruma:** 85 mm çapındaki tekerlekler, 100 mm şasi derinliğinin içinde kalır; şasi tekerleklerin önünden ve arkasından 7.5'ar mm taşarak engellere karşı doğal tampon görevi görür.
-- **Geniş Donanım ve Koridor Alanı:** 150 mm plaka genişliği sayesinde Katman 2'de 3S 18650 batarya, XL4016 regülatör ve Mini PDB kartı genişçe yerleşir; motorlar arasında açık kablo koridoru kalır.
-- **Dikey Kablo Bacası (Conduit Riser):** Tüm katmanlarda birebir aynı hizada açılan 40 × 20 mm geniş şaft sayesinde hiçbir kablo dışarı sarkmaz; tekerleklere dolanma riski sıfırdır.
-- **Kesintisiz M4 Tij (Gijon) Kafesi:** Titreşimle gevşeyen pirinç distanslar yerine, tabandan tavana uzanan 4 adet paslanmaz M4 tij (Ø4.4 mm delikler, Ø4.0 mm tij), pul ve somunlarla sıkıştırılarak monolitik kutu kafes (box-truss) yapısı elde edilmiştir. Tij delikleri plaka köşelerinden 6 mm içeridedir (`X = +/- 69 mm`, `Y = +/- 44 mm`).
+- **Geniş Donanım ve Koridor Alanı:** 150 mm plaka genişliği sayesinde Katman 2'de 3S 18650 batarya, XL4016 regülatör (`37 × 60 mm`) ve 5'li WAGO 221-415 dağıtıcıları genişçe yerleşir; motorlar arasında açık kablo koridoru kalır.
+- **Dikey Kablo Bacası (Conduit Riser):** Katman 1–3 boyunca birebir aynı hizada açılan 36 × 12 mm şaft sayesinde hiçbir kablo dışarı sarkmaz; Katman 4 yekparedir ve tekerleklere dolanma riski sıfırdır.
+- **Kesintisiz M4 Tij (Gijon) Kafesi:** Titreşimle gevşeyen pirinç distanslar yerine, tabandan tavana uzanan 4 adet paslanmaz M4 tij (Ø4.4 mm delikler, Ø4.0 mm tij), pul ve somunlarla sıkıştırılarak monolitik kutu kafes (box-truss) yapısı elde edilmiştir. Tij delikleri plaka köşelerinden 8 mm içeridedir (`X = +/- 67 mm`, `Y = +/- 42 mm`).
 
 ### 4 Katmanın İşlev Dağılımı
 
-1. **Katman 1 (Taban / Base Deck):** JGB37 motor L-braketleri, TB6612FNG motor sürücüsü (merkezde), şarj temas pedleri ve 40×20 mm kablo bacası.
-2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi (Ağırlık merkezi CoM = 10 cm hizası), XL4016 8A regülatör, mini PDB, KCD11 switch ve 3A cam sigorta.
-3. **Katman 3 (Beyin / Brain Deck):** ESP32 DevKit V1 + 38-pin vidalı terminal shield, MPU-6050 (tam merkez X=0, Y=0), 2x TSOP2238 IR gözleri ve kablo bacası.
-4. **Katman 4 (Tavan / Top Deck):** 80 × 26 mm Aspirin kaset yuvası (tam kesilmeyen kaset iç sınırı), durum LED'i ve 40 × 20 mm dikey kablo bacası.
+1. **Katman 1 (Taban / Base Deck):** Alt-montaj JGB37 motor L-braketleri, TB6612FNG motor sürücüsü (`20 × 17 mm`, merkezde), 2x 5'li WAGO 221-415 (`3.3 V` ve `GND`), ön orta TCRT5000 (2.5 cm), şarj temas pedleri ve 36×12 mm kablo bacası.
+2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi (58×74 mm, 4x 4×18 mm cırt bant yarığı), XL4016 8A regülatör (`37 × 60 mm`), 2x 5'li WAGO 221-415 (`+12 V` ve `Ana GND`), KCD11 switch ve 3A cam sigorta.
+3. **Katman 3 (Beyin / Brain Deck):** 1x 5'li WAGO 221-415 (`3.3 V` üst dağıtım), çıplak ESP32 DevKit V1 (shield'sız, 55×28 mm), MPU-6050 (tam merkez X=0, Y=0), 2x TSOP2238 IR gözleri ve 36×12 mm kablo bacası.
+4. **Katman 4 (Tavan / Top Deck):** 80 × 26 mm Aspirin kaset yuvası (tam kesilmeyen kaset iç sınırı), durum LED'i ve yekpare deliksiz tavan plakası.
 
 ---
 
@@ -373,7 +373,7 @@ self-balancing-robot/
 - **Analiz ve Doğrulama Araçları:** [analysis/README.md](analysis/README.md)
 - **Sürüm Değişiklik Geçmişi:** [CHANGELOG.md](CHANGELOG.md)
 - **Resmi Şartname Belgesi:** [YTU_EEF_CDTP_Ev_Ici_Ilac_Tasima_Denge_Robotu_TR_v14.pdf](docs/specs/YTU_EEF_CDTP_Ev_Ici_Ilac_Tasima_Denge_Robotu_TR_v14.pdf)
-- **Lazer Kesim Şablonu:** [pleksi_katmanlari.dxf](docs/cad/pleksi_katmanlari.dxf) ve [pleksi_kesim_sablonu.svg](docs/cad/pleksi_kesim_sablonu.svg)
+- **5 mm Dekota Kesim Şablonu (1:1 A4 PDF / DXF / SVG):** [dekota_kesim_sablonu_1e1_A4.pdf](docs/cad/dekota_kesim_sablonu_1e1_A4.pdf), [pleksi_katmanlari.dxf](docs/cad/pleksi_katmanlari.dxf) ve [pleksi_kesim_sablonu.svg](docs/cad/pleksi_kesim_sablonu.svg)
 
 ---
 

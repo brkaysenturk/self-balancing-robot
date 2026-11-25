@@ -264,12 +264,12 @@ def build_system_architecture() -> None:
     )
     svg.card(
         1072, 112, 482, 146,
-        "Mini PDB & 40x20 mm Conduit Riser",
+        "5x WAGO 221-415 & 36x12 mm Conduit Riser",
         "Star-Point GND & Structural Box-Truss",
         [
-            "40x20 mm internal vertical cable shaft across all 4 decks",
-            "4x continuous M4 stainless threaded rods (box-truss)",
-            "12 V motor VM bus kept within 3 cm on Deck 1 (low EMI)",
+            "5x 5-way lever WAGO (12V, GND, 3.3V) + ESP32 GND pins",
+            "36x12 mm internal vertical cable shaft across Decks 1-3",
+            "4x M4 rods (8 mm inset) & 3 cm Deck 1 motor VM bus",
         ],
         "#ea580c",
         tag="Chassis & Wiring",
@@ -278,7 +278,7 @@ def build_system_architecture() -> None:
     svg.arrow([(1040, 185), (1072, 185)], "#ea580c", label="rails", label_at=(1056, 168))
 
     # Layer 2: Processing, Control and Teleoperation
-    svg.band(28, 304, 1544, 274, "2. PROCESSING, CONTROL AND TELEOPERATION LAYER (Deck 3 - ESP32 DevKit V1 & 38-Pin Shield)", "#0e7490")
+    svg.band(28, 304, 1544, 274, "2. PROCESSING, CONTROL AND TELEOPERATION LAYER (Deck 3 - Bare ESP32 DevKit V1)", "#0e7490")
     svg.card(
         48, 340, 690, 218,
         "ESP32 Core 0 - Teleoperation & Telemetry (20 Hz)",

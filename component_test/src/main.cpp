@@ -47,7 +47,8 @@ static constexpr float GRAVITY_MSS  = 9.80665f;
 enum TestMode {
     MODE_IDLE = 0,
     MODE_IMU_STREAM,
-    MODE_ENCODER_STREAM
+    MODE_ENCODER_STREAM,
+    MODE_IMU_MOTOR_TEST
 };
 
 TestMode g_mode = MODE_IDLE;
@@ -57,10 +58,15 @@ bool g_mpu_ok = false;
 float g_gyro_bias[3] = {0.0f, 0.0f, 0.0f};
 float g_pitch_deg = 0.0f;
 float g_roll_deg = 0.0f;
+float g_gx_dps = 0.0f;
 bool g_fusion_init = false;
 uint32_t g_last_imu_us = 0;
 
 int g_test_pwm = 90; // Guvenli baslangic PWM (~%35 guc)
+int g_balance_sign = 1; // b modu IMU -> motor tepki yonu (+1 / -1)
+static constexpr float BALANCE_DEADZONE_DEG = 2.0f;
+static constexpr float BALANCE_ESTOP_DEG    = 36.0f;
+
 int g_cmd_l = 0;
 int g_cmd_r = 0;
 uint32_t g_motor_timeout_ms = 0;
@@ -70,13 +76,19 @@ volatile int32_t g_enc_l = 0;
 volatile int32_t g_enc_r = 0;
 
 void IRAM_ATTR isrEncL() {
-    if (digitalRead(PIN_ENC_L_B) == HIGH) g_enc_l++;
-    else g_enc_l--;
+    if (digitalRead(PIN_ENC_L_B) == HIGH) {
+        g_enc_l = g_enc_l + 1;
+    } else {
+        g_enc_l = g_enc_l - 1;
+    }
 }
 
 void IRAM_ATTR isrEncR() {
-    if (digitalRead(PIN_ENC_R_B) == HIGH) g_enc_r--;
-    else g_enc_r++;
+    if (digitalRead(PIN_ENC_R_B) == HIGH) {
+        g_enc_r = g_enc_r - 1;
+    } else {
+        g_enc_r = g_enc_r + 1;
+    }
 }
 
 // ================================================================================
@@ -234,17 +246,17 @@ void calibrateGyro(int samples = 300) {
     }
 }
 
-void readAndPrintIMU() {
-    if (!g_mpu_ok) {
-        Serial.println("[MPU6050] Sensor bagli degil!");
-        g_mode = MODE_IDLE;
-        return;
-    }
+bool updateIMU(float* ax_out,
+               float* ay_out,
+               float* az_out,
+               float* gx_out,
+               float* gy_out,
+               float* gz_out) {
+    if (!g_mpu_ok) return false;
 
     uint8_t buf[14];
     if (!mpuReadRegs(MPU_REG_ACCEL_XOUT_H, buf, 14)) {
-        Serial.println("[MPU6050] I2C okuma hatasi!");
-        return;
+        return false;
     }
 
     int16_t raw_ax = (int16_t)((buf[0] << 8) | buf[1]);
@@ -261,6 +273,7 @@ void readAndPrintIMU() {
     float gx_dps = ((float)raw_gx / 131.0f) - g_gyro_bias[0];
     float gy_dps = ((float)raw_gy / 131.0f) - g_gyro_bias[1];
     float gz_dps = ((float)raw_gz / 131.0f) - g_gyro_bias[2];
+    g_gx_dps = gx_dps;
 
     uint32_t now_us = micros();
     float dt = (g_last_imu_us == 0) ? 0.01f : (float)(now_us - g_last_imu_us) * 1e-6f;
@@ -279,6 +292,29 @@ void readAndPrintIMU() {
         g_roll_deg  = 0.98f * (g_roll_deg  + gy_dps * dt) + 0.02f * accel_roll;
     }
 
+    if (ax_out) *ax_out = ax;
+    if (ay_out) *ay_out = ay;
+    if (az_out) *az_out = az;
+    if (gx_out) *gx_out = gx_dps;
+    if (gy_out) *gy_out = gy_dps;
+    if (gz_out) *gz_out = gz_dps;
+    return true;
+}
+
+void readAndPrintIMU() {
+    if (!g_mpu_ok) {
+        Serial.println("[MPU6050] Sensor bagli degil!");
+        g_mode = MODE_IDLE;
+        return;
+    }
+
+    float ax = 0, ay = 0, az = 0;
+    float gx_dps = 0, gy_dps = 0, gz_dps = 0;
+    if (!updateIMU(&ax, &ay, &az, &gx_dps, &gy_dps, &gz_dps)) {
+        Serial.println("[MPU6050] I2C okuma hatasi!");
+        return;
+    }
+
     Serial.printf("[IMU] Pitch(Y/Z): %+6.2f deg | Roll(X/Z): %+6.2f deg | Gyro(deg/s): %+6.1f %+6.1f %+6.1f | Acc(m/s2): %+5.2f %+5.2f %+5.2f\n",
                   g_pitch_deg, g_roll_deg, gx_dps, gy_dps, gz_dps, ax, ay, az);
 }
@@ -290,7 +326,7 @@ void printMenu() {
     Serial.println("\n================================================================");
     Serial.println("YTU CDTP - DONANIM BILESEN TESTI (IMU + TB6612 + MOTOR + ENKODER)");
     Serial.println("================================================================");
-    Serial.printf("Aktif Test PWM Gucu: %d / 255\n", g_test_pwm);
+    Serial.printf("Aktif Test PWM Gucu: %d / 255 | b Modu Yon: %+d\n", g_test_pwm, g_balance_sign);
     Serial.println("  [i] : IMU Canli Izleme (Pitch/Roll/Gyro/Accel)");
     Serial.println("  [c] : IMU Jiroskop Kalibrasyonu (sensoru sabit tutun)");
     Serial.println("  [k] : I2C Veri Yolu Tekrar Tara ve MPU-6050 Baslat");
@@ -301,6 +337,8 @@ void printMenu() {
     Serial.println("  [5] : Her Iki Motor ILERI");
     Serial.println("  [6] : Her Iki Motor GERI");
     Serial.println("  [e] : Enkoder Canli Tick & Yon Izleme");
+    Serial.println("  [b] : IMU -> Motor Tepki Modu (Tekerlekler havada, +/-36 deg E-Stop)");
+    Serial.println("  [f] : b Modu Motor Tepki Yonunu Ters Cevir (+1 / -1)");
     Serial.println("  [+] / [-] : Test PWM Gucunu Artir / Azalt (+/- 20)");
     Serial.println("  [Space / s] : TUM MOTORLARI DURDUR (STBY = LOW)");
     Serial.println("  [m] : Bu Menuyu Tekrar Yazdir");
@@ -356,6 +394,26 @@ void handleSerial() {
                 stopAllMotors();
                 g_mode = MODE_ENCODER_STREAM;
                 Serial.println("[MOD] Enkoder Izleme Basladi (tekerlekleri elle cevirin, cikmak icin Space):");
+                break;
+            case 'b':
+            case 'B':
+                stopAllMotors();
+                if (!g_mpu_ok) {
+                    g_mode = MODE_IDLE;
+                    Serial.println("[B-MODU] HATA: MPU-6050 bagli degil!");
+                } else {
+                    g_fusion_init = false;
+                    g_last_imu_us = 0;
+                    g_mode = MODE_IMU_MOTOR_TEST;
+                    Serial.printf("[B-MODU] IMU -> Motor Tepki Modu AKTIF! Tekerlekler havada olmali. Max PWM=%d, Yon=%+d\n",
+                                  g_test_pwm, g_balance_sign);
+                    Serial.println("[B-MODU] Durdurmak icin Space/s, yon degistirmek icin f, PWM limiti icin +/- basin.");
+                }
+                break;
+            case 'f':
+            case 'F':
+                g_balance_sign = -g_balance_sign;
+                Serial.printf("[AYAR] b Modu Motor Tepki Yonu: %+d\n", g_balance_sign);
                 break;
             case '+':
             case '=':
@@ -426,8 +484,8 @@ void loop() {
 
     uint32_t now = millis();
 
-    // Motor aciksa otomatik emniyet zaman asimi ve enkoder raporu
-    if (g_cmd_l != 0 || g_cmd_r != 0) {
+    // Manuel motor testinde (MODE_IDLE) 4 sn otomatik emniyet zaman asimi ve enkoder raporu
+    if (g_mode == MODE_IDLE && (g_cmd_l != 0 || g_cmd_r != 0)) {
         static uint32_t last_mot_log = 0;
         if (now - last_mot_log >= 250) {
             last_mot_log = now;
@@ -455,6 +513,45 @@ void loop() {
             last_enc_log = now;
             Serial.printf("[ENKODER] Sol Ticks: %+ld | Sag Ticks: %+ld\n",
                           (long)g_enc_l, (long)g_enc_r);
+        }
+    }
+
+    // IMU -> Motor tepki testi (100 Hz kontrol, 10 Hz seri log)
+    if (g_mode == MODE_IMU_MOTOR_TEST) {
+        static uint32_t last_bal_ms = 0;
+        static uint32_t last_bal_log = 0;
+        if (now - last_bal_ms >= 10) {
+            last_bal_ms = now;
+
+            if (!updateIMU(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
+                stopAllMotors();
+                g_mode = MODE_IDLE;
+                Serial.println("[B-MODU] I2C okuma hatasi! Motorlar guvenlik icin durduruldu.");
+            } else if (fabsf(g_pitch_deg) > BALANCE_ESTOP_DEG) {
+                stopAllMotors();
+                g_mode = MODE_IDLE;
+                Serial.println("[B-MODU] E-STOP: Egim 36 dereceyi asti, motorlar durduruldu!");
+            } else {
+                int pwm = 0;
+                if (fabsf(g_pitch_deg) >= BALANCE_DEADZONE_DEG) {
+                    float raw = (float)g_balance_sign * (6.0f * g_pitch_deg + 0.15f * g_gx_dps);
+                    pwm = (int)roundf(raw);
+                    if (pwm > g_test_pwm) pwm = g_test_pwm;
+                    if (pwm < -g_test_pwm) pwm = -g_test_pwm;
+                }
+
+                g_cmd_l = pwm;
+                g_cmd_r = pwm;
+                digitalWrite(PIN_TB6612_STBY, HIGH);
+                applyMotor(PIN_MOTOR_L_IN1, PIN_MOTOR_L_IN2, PIN_MOTOR_L_PWM, PWM_CH_L, pwm);
+                applyMotor(PIN_MOTOR_R_IN1, PIN_MOTOR_R_IN2, PIN_MOTOR_R_PWM, PWM_CH_R, pwm);
+
+                if (now - last_bal_log >= 100) {
+                    last_bal_log = now;
+                    Serial.printf("[B-MODU] Pitch: %+6.2f deg | Gx: %+6.1f deg/s | PWM: %+4d (Limit: %d, Yon: %+d)\n",
+                                  g_pitch_deg, g_gx_dps, pwm, g_test_pwm, g_balance_sign);
+                }
+            }
         }
     }
 

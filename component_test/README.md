@@ -20,18 +20,25 @@ Bu klasör, **ESP32 DevKit V1 + MPU-6050 + TB6612FNG + JGB37 Motorlar (ve Enkode
 
 - `i` : IMU canlı izleme (Pitch, Roll, Gyro, Accel)
 - `c` : IMU jiroskop sıfır kalibrasyonu (sensör sabitken)
+- `k` : I2C veri yolunu yeniden tara ve MPU-6050'yi başlat
 - `1` / `2` : Sol motor İLERİ / GERİ
 - `3` / `4` : Sağ motor İLERİ / GERİ
 - `5` / `6` : İki motor İLERİ / GERİ
 - `e` : Enkoder canlı tick ve yön izleme
+- `b` : IMU -> Motor denge tepki modu (tekerlekler havada, +/- 36 derece E-Stop)
+- `f` : `b` modu motor tepki yönünü ters çevir (+1 / -1)
 - `+` / `-` : Test PWM gücünü artır / azalt (varsayılan 90/255)
 - `Space` veya `s` : Tüm motorları durdur (`STBY = LOW`)
 - `m` : Menüyü yazdır
 
 ## Derleme ve Yükleme (PlatformIO)
 
+En kolay yöntem olarak [run_test.bat](file:///c:/YTU/self-balancing-robot/component_test/run_test.bat) dosyasına çift tıklayıp menüden yükleme ve seri monitörü tek tıkla başlatabilirsiniz.
+
+Komut satırından manuel çalıştırmak için:
+
 ```bash
 cd component_test
-pio run -t upload
-pio device monitor -b 115200
+python -m platformio run -t upload
+python -m platformio device monitor -b 115200
 ```

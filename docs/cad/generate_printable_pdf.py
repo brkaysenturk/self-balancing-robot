@@ -1,12 +1,12 @@
-"""Generate 1:1 scale printable A4 PDF templates for manual Dekota cutting.
+"""Generate 1:1 scale printable A4 PDF templates for manual 5 mm Dekota cutting.
 
 Each page corresponds to an exact 150mm x 100mm layer formatted on A4 (210mm x 297mm),
 derived directly from `generate_chassis.plates()` so SVG, DXF, and PDF never drift.
 Features include:
 - Exact 1:1 scale with 50mm calibration check ruler
-- Centerlines, drill crosshairs with exact M4 hole marks (dia 4.4mm)
-- Cable duct (40x20mm) through-cut outlines
-- Component footprint reference outlines
+- Centerlines, drill crosshairs with exact M4 hole marks (dia 4.4mm, 8mm inset)
+- Cable duct (36x12mm) through-cut outlines on Decks 1-3 (solid Deck 4)
+- Component footprint reference outlines (bare ESP32 DevKit V1, no shield)
 - Outer boundary cut lines with R5 rounded corners
 """
 
@@ -26,20 +26,25 @@ from generate_chassis import plates  # noqa: E402
 OUTPUT_PDF = CAD_DIR / "dekota_kesim_sablonu_1e1_A4.pdf"
 
 FEATURE_LABELS = {
-    "M4 rod / dia 4.4": "M4 Rod (4.4 mm)",
-    "Cable riser 40 x 20": "Cable Riser (40x20)",
-    "Motor L-bracket (measure)": "JGB37 Motor Bracket",
-    "TB6612FNG": "TB6612FNG Driver",
-    "Charge pad (+) 15 x 6": "Charge Pad (+)",
-    "Charge pad (-) 15 x 6": "Charge Pad (-)",
-    "Switch 19 x 13": "KCD11 Switch (19x13)",
+    "M4 rod / dia 4.4": "M4 (4.4)",
+    "Cable riser 36 x 12": "Cable Riser (36x12)",
+    "Motor L-bracket (under-deck)": "JGB37\nL-Bracket\n(Under)",
+    "TB6612FNG": "TB6612\nDriver",
+    "TCRT5000 (front 2.5 cm)": "TCRT5000\n(2.5 cm)",
+    "Charge pad (+) 15 x 6": "Pad (+)",
+    "Charge pad (-) 15 x 6": "Pad (-)",
+    "Switch 19 x 13": "Switch\n(19x13)",
     "Fuse / dia 12.2": "Fuse (12.2 mm)",
-    "Battery (footprint)": "3S 18650 Battery Pack",
-    "Mini PDB (footprint)": "Mini PDB Terminal",
-    "XL4016 (footprint)": "XL4016 Regulator",
-    "Strap slot 16 x 8": "Velcro Strap",
-    "MPU-6050 (footprint)": "MPU-6050 (Center X=0, Y=0)",
-    "ESP32 shield (measure)": "ESP32 + Terminal Shield",
+    "Battery 3S 18650 (footprint)": "3S 18650 Battery\n(58 x 74 mm)",
+    "WAGO 3.3V lower (19 x 30)": "WAGO 3.3V\nTB6612\n2xEnc+TCRT",
+    "WAGO GND lower (19 x 30)": "WAGO GND\nTB6612\n2xEnc+TCRT",
+    "WAGO +12V (19 x 30)": "WAGO +12V\nBat ->\nTB66 + XL",
+    "WAGO GND main (19 x 30)": "WAGO GND\nMain Power\nBat/XL/D1/D3",
+    "WAGO 3.3V upper (30 x 19)": "WAGO 3.3V\nESP -> MPU,\n2xTSOP, D1",
+    "XL4016 (footprint)": "XL4016\n(37x60)\nSpacer",
+    "Strap slot 4 x 18": "Strap",
+    "MPU-6050 (footprint)": "MPU-6050\n(Center)",
+    "ESP32 DevKit V1 (no shield)": "ESP32 DevKit V1\n(55 x 28 mm, no shield)",
     "TSOP2238 left": "Left TSOP2238",
     "TSOP2238 right": "Right TSOP2238",
     "Cassette INNER BOUNDARY 80 x 26": "Medicine Cassette Bay (80x26)",
@@ -116,57 +121,67 @@ def draw_plate(ax, title, subtitle, features):
                 ch = r + 2.5
                 ax.plot([fx - ch, fx + ch], [fy, fy], color="red", lw=0.6)
                 ax.plot([fx, fx], [fy - ch, fy + ch], color="red", lw=0.6)
-                ax.text(fx, fy - r - 1.5, name, ha="center", va="top", fontsize=6, color="red")
+                if f["source_name"] == "M4 rod / dia 4.4":
+                    label_y = fy - r - 1.2 if f["y"] > 50 else fy + r + 1.2
+                    va = "top" if f["y"] > 50 else "bottom"
+                    ax.text(fx, label_y, name, ha="center", va=va, fontsize=5.5, color="red")
+                else:
+                    ax.text(fx, fy - r - 1.5, name, ha="center", va="top", fontsize=6, color="red")
             else:
                 rect = Rectangle((fx, fy), w, h, ec="red", fc="#fee2e2", lw=1.2, ls="-")
                 ax.add_patch(rect)
+                is_strap = f["source_name"].startswith("Strap slot")
                 ax.text(
                     fx + w / 2,
                     fy + h / 2,
                     name,
                     ha="center",
                     va="center",
-                    fontsize=6.5,
+                    fontsize=5.5 if is_strap else 6.2,
                     fontweight="bold",
                     color="#b91c1c",
+                    rotation=90 if is_strap else 0,
                 )
         elif layer in ("REFERENCE", "POCKET"):
             if h == 0:
                 r = w / 2.0
                 circle = Circle((fx, fy), r, ec="#2563eb", fc="#eff6ff", lw=0.8, ls="--")
                 ax.add_patch(circle)
-                ax.text(fx, fy, name, ha="center", va="center", fontsize=6, color="#1e40af")
+                if f["source_name"].startswith("TSOP2238"):
+                    ax.text(fx, fy - 4.0, name, ha="center", va="top", fontsize=6, color="#1e40af")
+                else:
+                    ax.text(fx, fy, name, ha="center", va="center", fontsize=6, color="#1e40af")
             else:
                 rect = Rectangle((fx, fy), w, h, ec="#2563eb", fc="#f8fafc", lw=0.8, ls="--")
                 ax.add_patch(rect)
+                is_wago = f["source_name"].startswith("WAGO")
                 ax.text(
                     fx + w / 2,
                     fy + h / 2,
                     name,
                     ha="center",
                     va="center",
-                    fontsize=6,
+                    fontsize=4.8 if is_wago else (5.4 if w <= 18 or h <= 8 else 6),
                     color="#1e40af",
-                    wrap=True,
                 )
 
     ax.text(
         105,
         30,
-        "RED SOLID LINES: CUTOUTS & DRILL HOLES | BLUE DASHED: COMPONENT FOOTPRINT REFERENCE",
+        "RED SOLID LINES: CUTOUTS & DRILL HOLES (8 mm M4 inset) | BLUE DASHED: FOOTPRINT REFERENCE",
         ha="center",
         va="center",
-        fontsize=7.5,
+        fontsize=7.3,
         fontweight="bold",
         color="#dc2626",
     )
     ax.text(
         105,
         24,
-        "Tape this 1:1 template onto the Dekota sheet and punch drill centers prior to cutting.",
+        "5 mm Dekota (PVC foam): hand-cut or CNC router ONLY (DO NOT laser-cut PVC). Thin rear face for KCD11 switch clips.",
         ha="center",
         va="center",
-        fontsize=7,
+        fontsize=6.8,
         color="#4b5563",
     )
 
@@ -174,10 +189,10 @@ def draw_plate(ax, title, subtitle, features):
 def get_layer_features():
     """Derive PDF layer features directly from SSOT `generate_chassis.plates()`."""
     metadata = [
-        ("DECK 1: BASE / MOTORS & DRIVER", "Motor L-brackets, TB6612FNG driver, and charge pads"),
-        ("DECK 2: POWER & DISTRIBUTION", "3S battery pack, XL4016 regulator, Mini PDB, KCD11 switch, and fuse"),
-        ("DECK 3: CONTROL & SENSING", "ESP32 screw-terminal shield, centered MPU-6050 IMU, and 2x TSOP2238"),
-        ("DECK 4: TOP PAYLOAD DECK", "Standard 80x26 mm medicine cassette pocket and status/charge LED"),
+        ("DECK 1: BASE / MOTORS & DRIVER", "Under-deck JGB37 brackets, TB6612FNG, 2x WAGO (3.3V/GND), TCRT5000 (2.5 cm), and charge pads"),
+        ("DECK 2: POWER & DISTRIBUTION", "3S 18650 (58x74 mm), XL4016 (37x60 mm), 2x WAGO (+12V/GND), KCD11 switch, fuse, and 4x18 mm slots"),
+        ("DECK 3: CONTROL & SENSING", "Bare ESP32 DevKit V1 (55x28 mm), centered MPU-6050, WAGO 3.3V (Upper), 2x TSOP2238, and 36x12 mm riser"),
+        ("DECK 4: TOP PAYLOAD DECK", "Solid deck (no riser), 80x26 mm medicine cassette pocket, and status/charge LED"),
     ]
     pages = []
     for (_, _, _, raw_features), (title, subtitle) in zip(plates(), metadata, strict=True):

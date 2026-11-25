@@ -68,7 +68,7 @@ esp32/robot/
 
 ---
 
-## 3. Donanım ve Pin Bağlantı Haritası (ESP32 38-Pin Vidalı Shield)
+## 3. Donanım ve Pin Bağlantı Haritası (ESP32 DevKit V1 - Shield'sız)
 
 | Modül / Parça | ESP32 Pini | Pin Türü | İşlevi |
 | :--- | :--- | :--- | :--- |
