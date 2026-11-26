@@ -73,7 +73,7 @@ class DCMotorModel:
     def pwm_to_voltage(
         self, pwm: float, max_pwm: float | None = None, v_battery_meas: float | None = None
     ) -> float:
-        """ESP32 PWM değerini (-255 ile +255 arası) TB6612 ortalama motor gerilimine çevirir."""
+        """ESP32 PWM değerini (-1023 ile +1023 arası) TB6612 ortalama motor gerilimine çevirir."""
         limit = self.max_pwm if max_pwm is None else max_pwm
         v_batt = self.v_battery if v_battery_meas is None or v_battery_meas <= 0 else v_battery_meas
         duty = clamp(pwm / limit, -1.0, 1.0)
@@ -82,7 +82,7 @@ class DCMotorModel:
     def voltage_to_pwm(
         self, voltage: float, max_pwm: float | None = None, v_battery_meas: float | None = None
     ) -> int:
-        """Motor gerilimini (-V_bat ile +V_bat) ESP32 8-bit işaretli PWM tam sayısına çevirir."""
+        """Motor gerilimini (-V_bat ile +V_bat) ESP32 10-bit işaretli PWM tam sayısına çevirir."""
         limit = self.max_pwm if max_pwm is None else max_pwm
         v_batt = self.v_battery if v_battery_meas is None or v_battery_meas <= 0 else v_battery_meas
         duty = clamp(voltage / v_batt, -1.0, 1.0)

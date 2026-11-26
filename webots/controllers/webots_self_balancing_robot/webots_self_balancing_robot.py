@@ -7,9 +7,9 @@ SensorFusion ve TelemetryLogger) Webots simulasyon ortaminda kosturan ince
 donanim adaptoru ve ana calistiricisidir.
 
 CALISMA ZAMANI SOZLESMESI:
-- Tesis Dogrulugu: Gerilim (Voltaj/PWM) Komutu -> JGB37 DC Motor Modeli -> Tekerlek Torku.
-- Kontrolcu: Kaskad PID denge ve enkoder geri beslemeli denge oncelikli PI donus.
-- Sensor Fuzyonu: %98 Gyro + %2 Accel tamamlayici filtre; gurultu yalniz adaptorde eklenir.
+- Tesis Dogrulugu: Gerilim (Voltaj/PWM) Komutu -> JGB37 DC Motor Modeli + HardwarePlantModel -> Tekerlek Torku.
+- Kontrolcu: Kaskad PID / 5-Durumlu LQI (+ Opsiyonel DOB) ve enkoder geri beslemeli PI donus.
+- Sensor Fuzyonu: 2-Durumlu [pitch, gyro_bias] Kalman filtresi; gurultu yalniz adaptorde eklenir.
 - Yuk Emniyeti: Katman 4 uzerindeki dinamik Aspirin ilac kutusu yerel govde ekseninde izlenir.
 ================================================================================
 """
@@ -36,6 +36,7 @@ for p in (str(project_root), str(venv_site)):
 from self_balancing_robot import (
     CONFIG,
     DCMotorModel,
+    HardwarePlantModel,
     IRHomingController,
     LQIController,
     PIDController,
@@ -88,7 +89,7 @@ def main() -> None:
     print("=" * 65)
 
     cfg = CONFIG
-    fusion = SensorFusion()
+    fusion = SensorFusion.from_config(cfg)
     pid_controller = PIDController(cfg)
     lqi_controller = LQIController(cfg)
     active_mode = os.environ.get("ROBOT_CONTROLLER", "pid").strip().lower()
@@ -106,16 +107,17 @@ def main() -> None:
     controller = lqi_controller if active_mode == "lqi" else pid_controller
     homing = IRHomingController(cfg)
     motor_model = controller.motor
+    hw_plant = HardwarePlantModel.from_env(cfg)
 
     domain_v_batt = float(os.environ.get("DOMAIN_V_BATTERY", str(cfg.motor.v_battery)))
     domain_mass_scale = float(os.environ.get("DOMAIN_MASS_SCALE", "1.0"))
     domain_pitch_offset_rad = math.radians(float(os.environ.get("DOMAIN_PITCH_OFFSET_DEG", "0.0")))
-    domain_encoder_ppr = float(os.environ.get("DOMAIN_ENCODER_PPR", "0.0"))
     physical_motor = (
         DCMotorModel(v_battery=domain_v_batt)
         if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
         else motor_model
     )
+    v_batt_meas_step = domain_v_batt
 
     log_path = os.environ.get("PID_LOG_PATH")
     if not log_path:
@@ -170,12 +172,23 @@ def main() -> None:
         tsop_right.enable(timestep)
 
     robot_node = robot.getSelf()
-    if abs(domain_mass_scale - 1.0) > 1e-6:
-        physics_field = robot_node.getField("physics")
-        physics_node = physics_field.getSFNode() if physics_field else None
-        mass_field = physics_node.getField("mass") if physics_node else None
-        if mass_field:
-            mass_field.setSFFloat(mass_field.getSFFloat() * domain_mass_scale)
+    physics_field = robot_node.getField("physics")
+    physics_node = physics_field.getSFNode() if physics_field else None
+    mass_field = physics_node.getField("mass") if physics_node else None
+    com_field = physics_node.getField("centerOfMass") if physics_node else None
+    if abs(domain_mass_scale - 1.0) > 1e-6 and mass_field:
+        mass_field.setSFFloat(mass_field.getSFFloat() * domain_mass_scale)
+    if (
+        com_field is not None
+        and com_field.getCount() > 0
+        and (
+            abs(hw_plant.com_offset_x_m) > 1e-9
+            or abs(hw_plant.com_offset_y_m) > 1e-9
+            or abs(hw_plant.com_offset_z_m) > 1e-9
+        )
+    ):
+        base_com = list(com_field.getMFVec3f(0))
+        com_field.setMFVec3f(0, hw_plant.shifted_center_of_mass(base_com))
     wheel_nodes = [robot.getFromDef("pid_left_wheel"), robot.getFromDef("pid_right_wheel")]
     init_trans = robot_node.getField("translation").getSFVec3f()
     init_rot = robot_node.getField("rotation").getSFRotation()
@@ -285,6 +298,8 @@ def main() -> None:
                 aspirin_node.getField("rotation").setSFRotation(spawn_rot)
                 aspirin_node.resetPhysics()
 
+    last_raw_left_pos = 0.0
+    last_raw_right_pos = 0.0
     last_left_pos = 0.0
     last_right_pos = 0.0
     prev_raw_vel = 0.0
@@ -344,14 +359,15 @@ def main() -> None:
             gyro_x = gyro_vals[0] + random.gauss(0.0, cfg.fusion.gyro_noise_std)
             accel_y = raw_ay + random.gauss(0.0, cfg.fusion.accel_noise_std)
             accel_z = raw_az + random.gauss(0.0, cfg.fusion.accel_noise_std)
-            left_pos = left_encoder.getValue()
-            right_pos = right_encoder.getValue()
-            if domain_encoder_ppr > 0.0:
-                tick_rad = (2.0 * math.pi) / domain_encoder_ppr
-                left_pos = round(left_pos / tick_rad) * tick_rad
-                right_pos = round(right_pos / tick_rad) * tick_rad
+            gyro_x, accel_y, accel_z = hw_plant.filter_imu(gyro_x, accel_y, accel_z, dt)
+            raw_left_pos = left_encoder.getValue()
+            raw_right_pos = right_encoder.getValue()
+            left_pos = hw_plant.quantize_encoder(raw_left_pos)
+            right_pos = hw_plant.quantize_encoder(raw_right_pos)
 
             if first_step:
+                last_raw_left_pos = raw_left_pos
+                last_raw_right_pos = raw_right_pos
                 last_left_pos = left_pos
                 last_right_pos = right_pos
                 prev_raw_vel = 0.0
@@ -360,7 +376,11 @@ def main() -> None:
                 first_step = False
                 continue
 
-            # Tekerlek anlık dönüş hızları (rad/s)
+            # Fiziksel tekerlek hızları (Back-EMF/backlash) ve nicemlenmiş enkoder hızları (odometri)
+            phys_omega_left = (raw_left_pos - last_raw_left_pos) / dt
+            phys_omega_right = (raw_right_pos - last_raw_right_pos) / dt
+            last_raw_left_pos = raw_left_pos
+            last_raw_right_pos = raw_right_pos
             omega_left = (left_pos - last_left_pos) / dt
             omega_right = (right_pos - last_right_pos) / dt
             last_left_pos = left_pos
@@ -564,6 +584,12 @@ def main() -> None:
                 pid_controller.reset()
                 lqi_controller.reset()
                 homing.stop()
+                hw_plant.reset()
+                v_batt_meas_step = domain_v_batt
+                last_raw_left_pos = raw_left_pos
+                last_raw_right_pos = raw_right_pos
+                last_left_pos = left_pos
+                last_right_pos = right_pos
                 target_velocity = 0.0
                 turn_command = 0.0
                 prev_raw_vel = 0.0
@@ -607,16 +633,23 @@ def main() -> None:
                 desired_v,
                 turn_command,
                 dt,
-                v_battery_meas=domain_v_batt,
+                v_battery_meas=v_batt_meas_step,
             )
 
-            # Sürücüye gönderilen nicemlenmiş 8-bit PWM karşılığı fiziksel motor gerilimi
-            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=domain_v_batt)
-            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=domain_v_batt)
+            # Sürücüye gönderilen nicemlenmiş 10-bit PWM karşılığı fiziksel motor gerilimi
+            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=v_batt_meas_step)
+            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=v_batt_meas_step)
 
-            # DC Motor Fizik Modeli: Gerilim ve açısal hızdan tekerlek torku üretimi
-            tau_left, i_left = physical_motor.compute_torque(v_left, omega_left)
-            tau_right, _ = physical_motor.compute_torque(v_right, omega_right)
+            # DC Motor + Donanim Gecikmesi / Backlash / Pil Cokmesi Modeli
+            tau_left, tau_right, i_left, _, v_batt_meas_step = hw_plant.step_actuators(
+                v_left,
+                v_right,
+                phys_omega_left,
+                phys_omega_right,
+                dt,
+                physical_motor,
+                domain_v_batt,
+            )
 
             # Harici bozucu dürtme kuvveti
             if push_remaining_steps > 0:

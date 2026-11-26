@@ -25,7 +25,7 @@ from .dc_motor_model import clamp
 
 
 class DisturbanceObserver:
-    """Temas noktasi momentumu tabanli 2. derece Q-filtreli bozucu gozlemleyicisi."""
+    """Temas noktasi momentumu tabanli 1. derece Q-filtre + 1. derece momentum gozlemleyicisi."""
 
     def __init__(self, cfg: RobotConfig = CONFIG):
         self.cfg = cfg
@@ -112,12 +112,15 @@ class DisturbanceObserver:
             self.v_ema = (1.0 - a) * self.v_ema + a * v_raw
             p_mom = self.c_v * self.v_ema + self.c_w * theta_dot_fwd
 
+        d_unclamped = self.z_dob + self.omega * p_mom
         d_raw = clamp(
-            self.z_dob + self.omega * p_mom,
+            d_unclamped,
             -self.max_angle_rad,
             self.max_angle_rad,
         )
-        # Yuksek hizli suruslerde omega*p_mom terimini dengede tutmak icin z_dob sinirlanmaz
+        if d_raw != d_unclamped:
+            # Doyum aninda gozlemleyici durumunun sinirsiz sarmalanmasini (windup) onle
+            self.z_dob = d_raw - self.omega * p_mom
         self.z_dob -= self.omega * (d_raw + theta_fwd) * dt
 
         q_alpha = clamp(self.q_omega * dt, 0.0, 1.0)

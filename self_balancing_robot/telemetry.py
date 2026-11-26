@@ -5,7 +5,7 @@ MODUL: ZAMAN SERISI TELEMETRI KAYDEDICISI (TELEMETRY LOGGER)
 Simulasyon ve kontrol dongusu verilerini logs/ dizini altindaki CSV dosyasina
 kaydeder:
 - pitch_deg     : Webots fizik motorundaki gercek govde acisi (Ground Truth)
-- pitch_est_deg : Tamamlayici filtre tarafindan kestirilen egim acisi
+- pitch_est_deg : 2-durumlu Kalman filtresi tarafindan kestirilen egim acisi
 - pos_m         : Robotun katettigi net odometri mesafesi (metre)
 ================================================================================
 """

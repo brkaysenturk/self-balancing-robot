@@ -39,7 +39,7 @@ class MotorModelTests(unittest.TestCase):
         motor = DCMotorModel()
         for requested in (-12.0, -1.23, 0.0, 3.14, 12.0):
             actual = motor.pwm_to_voltage(motor.voltage_to_pwm(requested))
-            self.assertLessEqual(abs(actual - requested), 12.0 / 510.0 + 1e-12)
+            self.assertLessEqual(abs(actual - requested), 12.0 / 2046.0 + 1e-12)
 
     def test_current_regulation_is_opt_in(self):
         free = DCMotorModel()

@@ -108,7 +108,6 @@ class MotorConfig:
 class FusionConfig:
     """MPU-6050 2-durumlu Kalman filtresi ve sensor gurultu parametreleri."""
 
-    alpha: float = 0.98                # Referans tamamlayici filtre jiroskop agirligi
     rate_ema_alpha: float = 0.30       # Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
     min_accel_z_g: float = 0.01        # atan2 tekillik koruma esigi (m/s^2)
     kf_q_angle: float = 5.0e-6         # Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
@@ -117,6 +116,30 @@ class FusionConfig:
     imu_height_m: float = 0.083        # MPU-6050 mil ekseninden yuksekligi (m)
     gyro_noise_std: float = 0.002      # 100 Hz jiroskop beyaz gurultu standart sapmasi (rad/s)
     accel_noise_std: float = 0.012     # 100 Hz ivmeolcer beyaz gurultu standart sapmasi (m/s^2)
+
+
+@dataclass(frozen=True)
+class HardwarePlantConfig:
+    """Gercek donanim faz gecikmeleri, disli boslugu, enkoder ve pil cokmesi modeli.
+
+    Aktif SSOT Trial #100 (KP_VOLT = 93.1481) ve LQI Trial #71 (k_theta = 109.485)
+    sifir gecikmeli Webots modelinde optimize edildiginden, 5 ms MPU-6050 DLPF+I2C gecikmesi
+    altinda faz marji daralip kararsizliga girebilir. Bu nedenle varsayilan False tutularak
+    mevcut regresyon paketi korunur; gercek donanima yonelik stres testi veya yeniden kazanc
+    ayarlamasi icin `ROBOT_HARDWARE_FIDELITY=1` veya `--hardware-fidelity` ile etkinlestirilir.
+    """
+
+    enabled: bool = False
+    imu_delay_s: float = 0.005         # MPU-6050 42 Hz DLPF (~4.8 ms) + I2C gecikmesi (s)
+    actuator_tau_s: float = 0.003      # Armatur L/R + LEDC PWM + hesaplama gecikmesi (s)
+    gearbox_backlash_deg: float = 1.5  # 30:1 JGB37-520 cikis mili boslugu (+/-0.75 deg)
+    encoder_ppr: float = 1320.0        # 4x kuadratur Hall enkoder nicemlemesi (tick/tur)
+    battery_internal_r: float = 0.20   # 3S 18650 + BMS + 3A sigorta ic direnci (Ohm)
+    gyro_bias_init_rads: float = 0.0   # Baslangic jiroskop ofseti (rad/s)
+    com_offset_x_m: float = 0.0        # Govde kutle merkezi sag/sol kaymasi (m)
+    com_offset_y_m: float = 0.0        # Govde kutle merkezi one/arkaya kaymasi (m)
+    com_offset_z_m: float = 0.0        # Govde kutle merkezi yukari/asagi kaymasi (m)
+    motor_asymmetry: float = 0.0       # Sol/Sag motor tork asimetrisi (+0.05 -> Sol %105, Sag %95)
 
 
 @dataclass(frozen=True)
@@ -148,6 +171,7 @@ class RobotConfig:
     motor: MotorConfig = MotorConfig()
     fusion: FusionConfig = FusionConfig()
     homing: HomingConfig = HomingConfig()
+    hardware: HardwarePlantConfig = HardwarePlantConfig()
 
     @property
     def WHEEL_RADIUS(self) -> float:

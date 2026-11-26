@@ -150,11 +150,12 @@ class _DifferentialDriveBase:
         total_resistance = self.motor.r_armature + self.motor.driver_resistance
         v_emf_left = self.back_emf_ff_ratio * self.motor.ke_wheel * self.omega_left
         v_emf_right = self.back_emf_ff_ratio * self.motor.ke_wheel * self.omega_right
-        v_emf_common = 0.5 * (v_emf_left + v_emf_right)
 
+        headroom_l = v_batt - abs(u_volts + v_emf_left)
+        headroom_r = v_batt - abs(u_volts + v_emf_right)
         headroom = min(
             self.MAX_TURN_VOLTS,
-            max(0.0, v_batt - abs(u_volts + v_emf_common)),
+            max(0.0, min(headroom_l, headroom_r)),
         )
         max_turn_speed = self.cfg.mechanics.turn_speed
         target_turn = clamp(turn_command, -max_turn_speed, max_turn_speed)

@@ -80,6 +80,33 @@ class DisturbanceObserverTests(unittest.TestCase):
         clone.set_enabled(False)
         self.assertEqual(clone.update(v_raw=0.5, pitch_angle=-0.1, pitch_rate=0.0, dt=0.01), 0.0)
 
+    def test_dob_saturation_anti_windup_recovers_promptly(self):
+        cfg_on = RobotConfig(
+            control=ControlConfig(
+                enable_dob=True,
+                dob_omega=2.0,
+                dob_q_omega=8.0,
+                dob_max_slew_rad_s=0.10,
+                dob_max_angle_rad=0.0365,
+            )
+        )
+        dob = DisturbanceObserver(cfg_on)
+
+        # 0.08 rad (> 0.0365 tavani) bozucu altinda 3 saniye suruldugunde anti-windup z_dob'u sarmalamamali
+        d_true = 0.08
+        v_dot = d_true / cfg_on.control.dob_c_v
+        v_raw = 0.0
+        for _ in range(300):
+            v_raw += v_dot * 0.01
+            out = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+        self.assertAlmostEqual(out, 0.0365, places=4)
+
+        # Bozucu ortadan kalktiginda (ivme = 0) kestirim takili kalmadan hemen dusmeye baslamali
+        out_after = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+        for _ in range(25):
+            out_after = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+        self.assertLess(out_after, 0.030)
+
 
 if __name__ == "__main__":
     unittest.main()

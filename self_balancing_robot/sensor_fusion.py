@@ -10,7 +10,7 @@ acisini ve EMA filtreli acisal hizi deterministik olarak kestiren saf moduldur.
 
 import math
 
-from .config import CONFIG
+from .config import CONFIG, RobotConfig
 
 
 class SensorFusion:
@@ -18,7 +18,6 @@ class SensorFusion:
 
     def __init__(
         self,
-        alpha: float = CONFIG.fusion.alpha,
         rate_ema_alpha: float = CONFIG.fusion.rate_ema_alpha,
         min_accel_z_g: float = CONFIG.fusion.min_accel_z_g,
         kf_q_angle: float = CONFIG.fusion.kf_q_angle,
@@ -26,7 +25,6 @@ class SensorFusion:
         kf_r_accel: float = CONFIG.fusion.kf_r_accel,
         imu_height_m: float = CONFIG.fusion.imu_height_m,
     ):
-        self.alpha = alpha
         self.rate_ema_alpha = rate_ema_alpha
         self.min_accel_z_g = min_accel_z_g
         self.kf_q_angle = kf_q_angle
@@ -44,6 +42,19 @@ class SensorFusion:
         self.p10 = 0.0
         self.p11 = 1.0e-4
         self.initialized = False
+
+    @classmethod
+    def from_config(cls, cfg: RobotConfig = CONFIG) -> "SensorFusion":
+        """CONFIG.fusion parametreleriyle SensorFusion örneği oluşturur."""
+        f = cfg.fusion
+        return cls(
+            rate_ema_alpha=f.rate_ema_alpha,
+            min_accel_z_g=f.min_accel_z_g,
+            kf_q_angle=f.kf_q_angle,
+            kf_q_bias=f.kf_q_bias,
+            kf_r_accel=f.kf_r_accel,
+            imu_height_m=f.imu_height_m,
+        )
 
     def update(
         self,
