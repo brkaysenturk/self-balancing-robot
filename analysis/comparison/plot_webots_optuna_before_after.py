@@ -116,7 +116,7 @@ def plot_before_after_figure(
     comb_cost = float(validation["lqi_dob_combined"]["cost"])
     ax_cost.axhline(
         comb_cost, color=PALETTE["teal"], linestyle="--", linewidth=1.2, zorder=2,
-        label=f"Combined LQI+DOB (Seed 73+Homing = {comb_cost:.3f})",
+        label=f"LQI (T71) + DOB (T39) (Seed 73+H = {comb_cost:.3f})",
     )
 
     for b_bar, a_bar, bv, av in zip(bars_b, bars_a, before_vals, after_vals, strict=True):
@@ -147,11 +147,25 @@ def plot_before_after_figure(
         )
 
     ax_cost.set_xticks(x)
-    ax_cost.set_xticklabels(labels, fontsize=8.3)
+    ax_cost.set_xticklabels(
+        [
+            "PID\n(Seed 42)",
+            "PID\n(Seed 73\n+Homing)",
+            "LQI\n(Seed 42)",
+            "LQI\n(Seed 73\n+Homing)",
+            "DOB*\n(Seed 42)",
+            "DOB*\n(Seed 73\n+Homing)",
+        ],
+        fontsize=8.3,
+    )
     ax_cost.set_ylabel("Multi-Objective Webots Cost (lower is better)")
     ax_cost.set_title("(a) Total Cost: Training (Seed 42) vs Unseen Validation (Seed 73 + Homing)")
     ax_cost.set_ylim(0.0, max(before_vals) * 1.42)
     ax_cost.legend(loc="upper left", fontsize=8.0, ncol=1)
+    ax_cost.text(
+        0.98, 0.96, "*Standalone DOB ran on prior LQI base",
+        transform=ax_cost.transAxes, ha="right", va="top", fontsize=7.5, color=PALETTE["slate"],
+    )
 
     # --- Panel (b): Unseen Seed 73 Per-Scenario Breakdown (LQI & PID Before vs After) ---
     ax_scen = fig.add_subplot(gs[0, 1])
@@ -241,6 +255,12 @@ def plot_before_after_figure(
     lqi_r = studies["lqi"]["report"]
     dob_r = studies["dob"]["report"]
     total_min = (pid_r["elapsed_seconds"] + lqi_r["elapsed_seconds"] + dob_r["elapsed_seconds"]) / 60.0
+    total_feas = int(pid_r["eligible_trials"]) + int(lqi_r["eligible_trials"]) + int(dob_r["eligible_trials"])
+    total_done = int(pid_r["trials_completed"]) + int(lqi_r["trials_completed"]) + int(dob_r["trials_completed"])
+    new_lqi_73 = float(validation["lqi"]["best"]["cost"])
+    prior_lqi_73 = float(validation["lqi"]["baseline"]["cost"])
+    comb_inc_pct = (new_lqi_73 - comb_cost) / new_lqi_73 * 100.0
+    comb_tot_pct = (prior_lqi_73 - comb_cost) / prior_lqi_73 * 100.0
 
     col_labels = [
         "Controller",
@@ -264,11 +284,11 @@ def plot_before_after_figure(
             f"6D / 120 ({recommended_startup_trials(6, 120)})",
             _feas_str(lqi_r),
             f"{lqi_r['baseline']['cost']:.3f} -> {studies['lqi']['best']['cost']:.3f}",
-            f"{validation['lqi']['baseline']['cost']:.3f} -> {validation['lqi']['best']['cost']:.3f}",
+            f"{prior_lqi_73:.3f} -> {new_lqi_73:.3f}",
             f"-{validation['lqi']['delta_pct']:.2f}%",
         ],
         [
-            "DOB (T39)",
+            "DOB* (T39)",
             f"4D / 80 ({recommended_startup_trials(4, 80)})",
             _feas_str(dob_r),
             f"{dob_r['baseline']['cost']:.3f} -> {studies['dob']['best']['cost']:.3f}",
@@ -276,17 +296,17 @@ def plot_before_after_figure(
             f"-{validation['dob']['delta_pct']:.2f}%",
         ],
         [
-            "LQI + DOB",
+            "LQI(T71)+DOB",
             "Combined SSOT",
             "Pass (6/6)",
             "--",
-            f"{validation['lqi']['baseline']['cost']:.3f} -> {comb_cost:.3f}",
-            f"-{(validation['lqi']['baseline']['cost'] - comb_cost) / validation['lqi']['baseline']['cost'] * 100:.2f}%",
+            f"{new_lqi_73:.3f} -> {comb_cost:.3f}",
+            f"-{comb_inc_pct:.2f}% (tot -{comb_tot_pct:.1f}%)",
         ],
         [
             "Total Sweep",
-            "320 Trials (3x)",
-            "266 / 320",
+            f"{total_done} Trials (3x)",
+            f"{total_feas} / {total_done}",
             f"Time: {total_min:.1f} min",
             "All 3 Accepted",
             "0 Drops",
@@ -356,8 +376,17 @@ def plot_convergence_figure(
         ax.axvline(n_startup, color=PALETTE["slate"], linestyle=":", linewidth=1.2)
         ax.axhline(base_cost, color=PALETTE["crimson"], linestyle="--", linewidth=1.3, label=f"Baseline T0 ({base_cost:.3f})")
 
-        clipped_y = np.clip(feas_y, 0.0, y_cap * 0.985)
-        ax.scatter(feas_x, clipped_y, s=20, color=color, alpha=0.35, edgecolors="none", label=f"Feasible ({len(feas_x)}/{len(trials)})")
+        y_clip_top = y_cap * 0.985
+        in_x = [tx for tx, ty in zip(feas_x, feas_y, strict=True) if ty <= y_clip_top]
+        in_y = [ty for ty in feas_y if ty <= y_clip_top]
+        clip_x = [tx for tx, ty in zip(feas_x, feas_y, strict=True) if ty > y_clip_top]
+        clip_y = [y_clip_top for ty in feas_y if ty > y_clip_top]
+        ax.scatter(in_x, in_y, s=20, color=color, alpha=0.35, edgecolors="none", label=f"Feasible ({len(feas_x)}/{len(trials)})")
+        if clip_x:
+            ax.scatter(
+                clip_x, clip_y, s=22, marker="^", color=PALETTE["slate"], alpha=0.65,
+                edgecolors="none", label=f"Clipped > {y_clip_top:.2f} ({len(clip_x)})",
+            )
         ax.step(run_best_x, run_best_y, where="post", color=color, linewidth=2.2, label="Running Best")
 
         best_num = int(best["trial_number"])

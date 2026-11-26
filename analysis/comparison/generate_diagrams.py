@@ -231,7 +231,7 @@ def build_system_architecture() -> None:
     svg.text(
         40,
         57,
-        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#15) & 5-State LQI (#0) + Optional DOB (#12) | 2x TSOP2238 + TCRT5000",
+        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#100) & 5-State LQI (#71) + Optional DOB (#39) | 2x TSOP2238 + TCRT5000",
         size=11.8,
         color=NOTE,
     )
@@ -299,9 +299,9 @@ def build_system_architecture() -> None:
         "Real-Time Control Priority | FreeRTOS Core 1",
         [
             f"2-State Kalman [pitch, gyro_bias] + arm comp (h={C.fusion.imu_height_m:.3f} m)",
-            f"Cascade PID (#15): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
-            f"5-State LQI (DARE #0): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
-            f"Optional Momentum DOB (#12, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
+            f"Cascade PID (#100): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
+            f"5-State LQI (DARE #71): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
+            f"Optional Momentum DOB (#39, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
             f"85% Back-EMF FF + PI Turn (Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
         ],
         "#0e7490",
@@ -322,7 +322,7 @@ def build_system_architecture() -> None:
         "TB6612FNG + 2x JGB37-520",
         "Deck 1 Center (3 cm Short PWM Lines)",
         [
-            "20 kHz 8-bit LEDC PWM (GPIO 25, 14)",
+            "20 kHz 10-bit LEDC PWM (GPIO 25, 14)",
             "STBY GPIO 4 | 1.2 A cont. / 3.2 A peak",
             f"{C.motor.gear_ratio:.0f}:1 metal gearbox + {C.mechanics.wheel_radius*2000:.0f} mm wheels",
             f"{C.mechanics.track_width*1000:.0f} mm track (2.5 mm side clearance)",
@@ -385,7 +385,7 @@ def build_system_architecture() -> None:
         [
             "config.py, pid_controller.py, lqi_controller.py",
             "disturbance_observer.py, sensor_fusion.py, ir_homing.py",
-            "dc_motor_model.py, telemetry.py",
+            "dc_motor_model.py, hardware_plant.py, telemetry.py",
         ],
         "#0f766e",
         tag="self_balancing_robot/",
@@ -393,11 +393,11 @@ def build_system_architecture() -> None:
     svg.card(
         560, 918, 480, 138,
         "Unified Optuna TPE Suite",
-        "optimize_controllers.py (Direct Webots Eval)",
+        "optimize_controllers.py (Parallel Webots <extern>)",
         [
             "Targets: pid, lqi, dob, lqi_dob, pid_dob",
-            "PID Trial #15 (-35.5% cost) & LQI DARE #0 (1.05 test)",
-            "Shared Momentum DOB Trial #12 & Seed 73 cross-val",
+            "PID Trial #100 (-7.3%/10.1%), LQI #71 (-22.1%/8.8%)",
+            "Shared Momentum DOB Trial #39 & Seed 73 cross-val",
         ],
         "#0f766e",
         tag="analysis/controllers/",
@@ -405,11 +405,11 @@ def build_system_architecture() -> None:
     svg.card(
         1072, 918, 482, 138,
         "Regression & Thesis Figures",
-        "55/55 Pytest + PlatformIO CI + 300 DPI Plots",
+        "Pytest + C++ Parity + PlatformIO CI + 300 DPI",
         [
-            "51 fast unit tests + 4 Webots physics integration tests",
+            "Unit, C++ parity & Webots hardware-fidelity tests",
             "GitHub Actions CI (Python 3.10-3.12 + Ruff + PIO)",
-            "11 thesis-style 300 DPI figures (Fig 1-8 & sweeps)",
+            "14 thesis-style 300 DPI figures (Fig 1-8 & sweeps)",
         ],
         "#0f766e",
         tag="tests/ & analysis/",
@@ -518,7 +518,7 @@ def build_state_flowchart() -> None:
     svg.card(
         370, 562, 316, 94,
         "Cascade Voltage PID (Default)",
-        f"Optuna TPE #15 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
+        f"Optuna TPE #100 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
         [
             f"Hysteresis Hold PI + Trim (Ki_trim={C.control.ki_vel_trim:.4f})",
         ],
@@ -526,7 +526,7 @@ def build_state_flowchart() -> None:
     )
     svg.card(
         754, 562, 316, 94,
-        "5-State Discrete LQI (DARE #0)",
+        "5-State Discrete LQI (DARE #71)",
         f"kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
         [
             "Conditional 5th state z_int anti-windup",
@@ -539,12 +539,12 @@ def build_state_flowchart() -> None:
     svg.rect(370, 668, 700, 48, "#FFFBEB", "#B45309", rx=8, sw=1.3, dash="6 3")
     svg.text(
         720, 687,
-        "[O] Optional Shared Angular-Momentum DOB (Trial #12 - Default: OFF)",
+        "[O] Optional Shared Angular-Momentum DOB (Trial #39 - Default: OFF)",
         size=11.5, color="#B45309", weight="bold", anchor="middle",
     )
     svg.text(
         720, 705,
-        f"Q-filtered contact-momentum observer (omega={C.control.dob_omega:.3f}, w_Q={C.control.dob_q_omega:.2f} rad/s) - adds d_theta to active controller",
+        f"1st-order Q-filtered momentum observer (omega={C.control.dob_omega:.3f}, w_Q={C.control.dob_q_omega:.2f} rad/s) - adds d_theta",
         size=10.2, color=MUTED, anchor="middle",
     )
 
@@ -632,8 +632,8 @@ def build_state_flowchart() -> None:
         "6. ACTUATOR OUTPUT & PHYSICAL MOTOR DRIVE (100 Hz)",
         "Voltage Conditioning, Back-EMF Feedforward & 20 kHz PWM",
         [
-            f"{C.control.back_emf_ff_ratio*100:.0f}% Back-EMF Feedforward + 0.75x Deadband Tanh Comp ({C.motor.deadband_volts:.2f} V)  -->  Live V_bat Scaling  -->  8-Bit 20 kHz LEDC PWM",
-            f"TB6612FNG (Deck 1, 3 cm Short Bus)  -->  2x JGB37-520 (12 V, {C.motor.gear_ratio:.0f}:1)  -->  {C.mechanics.wheel_radius*2000:.0f} mm Wheels (Webots / Hardware)",
+            f"{C.control.back_emf_ff_ratio*100:.0f}% Back-EMF Feedforward + 0.65x Deadband Tanh Comp ({C.motor.deadband_volts:.2f} V)  -->  Live V_bat Scaling  -->  10-Bit 20 kHz LEDC PWM",
+            f"TB6612FNG (Deck 1, 3 cm Short Bus)  -->  2x JGB37-520 (12 V, {C.motor.gear_ratio:.0f}:1)  -->  {C.mechanics.wheel_radius*2000:.0f} mm Wheels (+ HardwarePlantModel)",
         ],
         "#ea580c",
     )

@@ -140,7 +140,7 @@ def plot_pid_vs_lqi(
 
     fig, axes = plt.subplots(3, 2, figsize=(14.2, 12.4))
     fig.suptitle(
-        "Controller Comparison: Cascade PID (#15) vs. 5-State Discrete LQI (DARE #0, Webots Seed = 42)",
+        "Controller Comparison: Cascade PID (#100) vs. 5-State Discrete LQI (DARE #71, Webots Seed = 42)",
         fontsize=13.5,
         fontweight="bold",
         y=0.985,

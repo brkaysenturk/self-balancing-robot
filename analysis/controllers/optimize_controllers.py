@@ -49,6 +49,7 @@ from optuna_utils import recommended_startup_trials, recommended_total_trials  #
 from self_balancing_robot import (  # noqa: E402
     CONFIG,
     DCMotorModel,
+    HardwarePlantModel,
     IRHomingController,
     LQIGains,
     LQIController,
@@ -80,8 +81,8 @@ PID_KEYS: tuple[str, ...] = (
 )
 
 PID_SPACE: dict[str, tuple[float, float]] = {
-    "KP_VOLT": (35.0, 125.0),
-    "KD_VOLT": (0.6, 3.2),
+    "KP_VOLT": (15.0, 125.0),
+    "KD_VOLT": (0.15, 3.2),
     "KV_VEL": (0.05, 0.70),
     "KP_POS": (0.06, 0.55),
     "KP_VEL_DRIVE": (0.06, 0.55),
@@ -91,13 +92,37 @@ PID_TRIM_SPACE: dict[str, tuple[float, float]] = {
     "KI_VEL_TRIM": (0.0, 0.35),
 }
 
+PID_HW_SPACE: dict[str, tuple[float, float]] = {
+    "KP_VOLT": (24.0, 62.0),
+    "KD_VOLT": (0.35, 1.50),
+    "KV_VEL": (0.15, 0.55),
+    "KP_POS": (0.12, 0.45),
+    "KP_VEL_DRIVE": (0.12, 0.45),
+}
+
+PID_HW_TRIM_SPACE: dict[str, tuple[float, float]] = {
+    "KI_VEL_TRIM": (0.002, 0.060),
+}
+
+PID_RATE_ALPHA_SPACE: dict[str, tuple[float, float]] = {
+    "RATE_EMA_ALPHA": (0.70, 1.00),
+}
+
 LQI_QR_SPACE: dict[str, tuple[float, float]] = {
     "q_x": (30.0, 2000.0),
     "q_v": (100.0, 5000.0),
-    "q_theta": (4000.0, 60000.0),
+    "q_theta": (500.0, 60000.0),
     "q_theta_dot": (0.15, 18.0),
     "q_i": (10.0, 600.0),
-    "r_weight": (0.05, 8.0),
+    "r_weight": (0.05, 25.0),
+}
+
+LQI_HW_GAIN_SPACE: dict[str, tuple[float, float]] = {
+    "k_x": (3.0, 22.0),
+    "k_v": (6.0, 30.0),
+    "k_theta": (24.0, 65.0),
+    "k_theta_dot": (0.35, 1.60),
+    "k_i": (0.4, 8.0),
 }
 
 DOB_SPACE: dict[str, tuple[float, float]] = {
@@ -190,24 +215,35 @@ def resolve_base_controller(target: str, base_controller: str | None = None) -> 
     return base_controller or "lqi"
 
 
-def get_search_space(target: str, include_trim: bool = False) -> dict[str, tuple[float, float]]:
+def get_search_space(
+    target: str,
+    include_trim: bool = False,
+    include_rate_alpha: bool = False,
+    hardware_fidelity: bool = False,
+) -> dict[str, tuple[float, float]]:
     """Secili hedef icin Optuna arama uzayini olusturur."""
     if target not in TARGETS:
         raise ValueError(f"Unsupported optimization target: {target!r}")
 
     space: dict[str, tuple[float, float]] = {}
     if target in ("pid", "pid_dob"):
-        space.update(PID_SPACE)
+        space.update(PID_HW_SPACE if hardware_fidelity else PID_SPACE)
         if include_trim:
-            space.update(PID_TRIM_SPACE)
+            space.update(PID_HW_TRIM_SPACE if hardware_fidelity else PID_TRIM_SPACE)
+        if include_rate_alpha:
+            space.update(PID_RATE_ALPHA_SPACE)
     if target in ("lqi", "lqi_dob"):
-        space.update(LQI_QR_SPACE)
+        space.update(LQI_HW_GAIN_SPACE if hardware_fidelity else LQI_QR_SPACE)
+        if include_rate_alpha:
+            space.update(PID_RATE_ALPHA_SPACE)
     if target in ("dob", "lqi_dob", "pid_dob"):
         space.update(DOB_SPACE)
     return space
 
 
-def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, float]:
+def baseline_trial_params(
+    target: str, include_trim: bool = False, include_rate_alpha: bool = False
+) -> dict[str, float]:
     """Trial 0 karsilastirmasi icin mevcut SSOT taban parametrelerini dondurur."""
     if target not in TARGETS:
         raise ValueError(f"Unsupported optimization target: {target!r}")
@@ -226,6 +262,8 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
         )
         if include_trim:
             params["KI_VEL_TRIM"] = float(c.ki_vel_trim)
+        if include_rate_alpha:
+            params["RATE_EMA_ALPHA"] = max(0.70, float(CONFIG.fusion.rate_ema_alpha))
     if target in ("lqi", "lqi_dob"):
         params.update(
             {
@@ -237,6 +275,8 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
                 "r_weight": 0.0635,
             }
         )
+        if include_rate_alpha:
+            params["RATE_EMA_ALPHA"] = max(0.70, float(CONFIG.fusion.rate_ema_alpha))
     if target in ("dob", "lqi_dob", "pid_dob"):
         params.update(
             {
@@ -247,6 +287,146 @@ def baseline_trial_params(target: str, include_trim: bool = False) -> dict[str, 
             }
         )
     return params
+
+
+def hardware_safe_seed_trials(
+    target: str, include_trim: bool = False, include_rate_alpha: bool = False
+) -> list[dict[str, float]]:
+    """Donanim faz gecikmesi acikken Optuna'yi kararli bolgeden baslatan tohum denemeleri."""
+    if target not in TARGETS:
+        raise ValueError(f"Unsupported optimization target: {target!r}")
+
+    dob_seed = {
+        "dob_omega": 0.35,
+        "dob_q_omega": 4.0,
+        "dob_max_slew_rad_s": 0.008,
+        "dob_max_angle_rad": 0.030,
+    }
+    if target == "dob":
+        return [dict(dob_seed)]
+
+    seeds: list[dict[str, float]] = []
+    if target in ("pid", "pid_dob"):
+        s0: dict[str, float] = {
+            "KP_VOLT": 40.4800,
+            "KD_VOLT": 0.6074,
+            "KV_VEL": 0.2998,
+            "KP_POS": 0.2454,
+            "KP_VEL_DRIVE": 0.2970,
+        }
+        s1: dict[str, float] = {
+            "KP_VOLT": 40.1025,
+            "KD_VOLT": 0.9500,
+            "KV_VEL": 0.3149,
+            "KP_POS": 0.2287,
+            "KP_VEL_DRIVE": 0.2297,
+        }
+        s2: dict[str, float] = {
+            "KP_VOLT": 44.0,
+            "KD_VOLT": 0.85,
+            "KV_VEL": 0.34,
+            "KP_POS": 0.26,
+            "KP_VEL_DRIVE": 0.26,
+        }
+        if include_trim:
+            s0["KI_VEL_TRIM"] = 0.0071
+            s1["KI_VEL_TRIM"] = 0.0080
+            s2["KI_VEL_TRIM"] = 0.010
+        if include_rate_alpha:
+            s0["RATE_EMA_ALPHA"] = 0.9847
+            s1["RATE_EMA_ALPHA"] = 0.8756
+            s2["RATE_EMA_ALPHA"] = 0.92
+        if target == "pid_dob":
+            s0.update(dob_seed)
+            s1.update(dob_seed)
+            s2.update(dob_seed)
+        seeds.extend([s0, s1, s2])
+    elif target in ("lqi", "lqi_dob"):
+        s0 = {
+            "k_x": 8.5,
+            "k_v": 13.8,
+            "k_theta": 44.3,
+            "k_theta_dot": 0.70,
+            "k_i": 2.2,
+        }
+        s1 = {
+            "k_x": 9.2,
+            "k_v": 12.6,
+            "k_theta": 40.1,
+            "k_theta_dot": 0.95,
+            "k_i": 2.0,
+        }
+        s2 = {
+            "k_x": 11.0,
+            "k_v": 16.0,
+            "k_theta": 46.0,
+            "k_theta_dot": 0.80,
+            "k_i": 3.0,
+        }
+        if include_rate_alpha:
+            s0["RATE_EMA_ALPHA"] = 0.98
+            s1["RATE_EMA_ALPHA"] = 0.88
+            s2["RATE_EMA_ALPHA"] = 0.95
+        if target == "lqi_dob":
+            s0.update(dob_seed)
+            s1.update(dob_seed)
+            s2.update(dob_seed)
+        seeds.extend([s0, s1, s2])
+    return seeds
+
+
+def _resolve_lqi_design(
+    params: dict[str, float],
+) -> tuple[tuple[float, float, float, float, float], float | None, dict[str, Any]]:
+    """Doğrudan 5 LQI kazancı ya da DARE Q/R sentezinden geçerli kazanç demeti üretir."""
+    if "k_theta" in params:
+        gains_only = (
+            float(params["k_x"]),
+            float(params["k_v"]),
+            float(params["k_theta"]),
+            float(params["k_theta_dot"]),
+            float(params["k_i"]),
+        )
+        if any(not math.isfinite(g) or g <= 0.0 for g in gains_only):
+            raise ValueError(f"Invalid direct LQI gains: {gains_only}")
+        payload: dict[str, Any] = {
+            "mode": "direct_gains",
+            "k_x": gains_only[0],
+            "k_v": gains_only[1],
+            "k_theta": gains_only[2],
+            "k_theta_dot": gains_only[3],
+            "k_i": gains_only[4],
+        }
+        return gains_only, None, payload
+
+    try:
+        lqi_result = design_lqi(
+            q_diag=(
+                float(params["q_x"]),
+                float(params["q_v"]),
+                float(params["q_theta"]),
+                float(params["q_theta_dot"]),
+                float(params["q_i"]),
+            ),
+            r_weight=float(params["r_weight"]),
+        )
+    except RuntimeError as exc:
+        raise ValueError(f"DARE failed to converge: {exc}") from exc
+    spectral_radius = float(lqi_result["spectral_radius"])
+    gains_only = (
+        float(lqi_result["k_x"]),
+        float(lqi_result["k_v"]),
+        float(lqi_result["k_theta"]),
+        float(lqi_result["k_theta_dot"]),
+        float(lqi_result["k_i"]),
+    )
+    if (
+        not math.isfinite(spectral_radius)
+        or spectral_radius >= 0.9999
+        or any(not math.isfinite(g) or g <= 0.0 for g in gains_only)
+    ):
+        raise ValueError(f"Unstable or invalid DARE solution (rho={spectral_radius})")
+    return gains_only, spectral_radius, dict(lqi_result)
 
 
 def materialize_controller_files(
@@ -285,44 +465,18 @@ def materialize_controller_files(
             meta["ki_vel_trim"] = trim_val
 
     if target in ("lqi", "lqi_dob"):
-        try:
-            lqi_result = design_lqi(
-                q_diag=(
-                    float(params["q_x"]),
-                    float(params["q_v"]),
-                    float(params["q_theta"]),
-                    float(params["q_theta_dot"]),
-                    float(params["q_i"]),
-                ),
-                r_weight=float(params["r_weight"]),
-            )
-        except RuntimeError as exc:
-            raise ValueError(f"DARE failed to converge: {exc}") from exc
-        spectral_radius = float(lqi_result["spectral_radius"])
-        gains_only = (
-            float(lqi_result["k_x"]),
-            float(lqi_result["k_v"]),
-            float(lqi_result["k_theta"]),
-            float(lqi_result["k_theta_dot"]),
-            float(lqi_result["k_i"]),
-        )
-        if (
-            not math.isfinite(spectral_radius)
-            or spectral_radius >= 0.9999
-            or any(not math.isfinite(g) or g <= 0.0 for g in gains_only)
-        ):
-            raise ValueError(f"Unstable or invalid DARE solution (rho={spectral_radius})")
-
+        gains_only, spectral_radius, lqi_result = _resolve_lqi_design(params)
         lqi_path = run_dir / "lqi_gains.json"
         lqi_path.write_text(json.dumps(lqi_result, indent=2), encoding="utf-8")
         env_updates["LQI_GAINS_FILE"] = str(lqi_path)
         meta["lqi_design"] = {
+            "mode": lqi_result.get("mode", "dare"),
             "k_x": gains_only[0],
             "k_v": gains_only[1],
             "k_theta": gains_only[2],
             "k_theta_dot": gains_only[3],
             "k_i": gains_only[4],
-            "spectral_radius": spectral_radius,
+            **({"spectral_radius": spectral_radius} if spectral_radius is not None else {}),
         }
 
     if dob_enabled:
@@ -380,6 +534,9 @@ def score_arrays(
     weight: float = 1.0,
     stdout: str = "",
     homing_docked_flag: bool | None = None,
+    homing_max_front_y: float | None = None,
+    homing_max_funnel_x: float | None = None,
+    homing_final_yaw_deg: float | None = None,
     v_battery: float = CONFIG.motor.v_battery,
 ) -> dict[str, Any]:
     """Bellek ici dizilerden veya CSV'den fiziksel metrik sozlugunu hesaplar."""
@@ -463,6 +620,9 @@ def score_arrays(
         "batt_current_rms": float(np.sqrt(np.mean(batt_currents ** 2))),
         "homing_required": homing_required,
         "homing_docked": homing_docked,
+        "homing_max_front_y": homing_max_front_y,
+        "homing_max_funnel_x": homing_max_funnel_x,
+        "homing_final_yaw_deg": homing_final_yaw_deg,
     }
 
 
@@ -513,7 +673,10 @@ def parse_and_measure_trace(
     )
 
 
-def score_run_bundle(bundle: dict[str, dict[str, Any]]) -> tuple[bool, float, dict[str, Any]]:
+def score_run_bundle(
+    bundle: dict[str, dict[str, Any]],
+    total_expected: int | None = None,
+) -> tuple[bool, float, dict[str, Any]]:
     """
     Cok-senaryolu Webots olcum paketini sert uygunluk kosullari + agirlikli
     cok-hedefli fiziksel maliyet ile puanlar.
@@ -522,6 +685,7 @@ def score_run_bundle(bundle: dict[str, dict[str, Any]]) -> tuple[bool, float, di
     """
     if not bundle:
         raise ValueError("Simulation run bundle cannot be empty")
+    n_total = max(len(bundle), int(total_expected)) if total_expected is not None else len(bundle)
 
     failed_reasons: list[str] = []
     weighted_costs: list[float] = []
@@ -574,6 +738,16 @@ def score_run_bundle(bundle: dict[str, dict[str, Any]]) -> tuple[bool, float, di
             scenario_fail.append(f"slip_frac={slip_frac:.3f}>0.05")
         if homing_required and not homing_docked:
             scenario_fail.append("homing_not_docked")
+        if homing_required:
+            h_front_y = m.get("homing_max_front_y")
+            h_funnel_x = m.get("homing_max_funnel_x")
+            h_yaw_deg = m.get("homing_final_yaw_deg")
+            if h_front_y is not None and float(h_front_y) > 1.448:
+                scenario_fail.append(f"homing_bumper_hit={float(h_front_y):.3f}>1.448")
+            if h_funnel_x is not None and float(h_funnel_x) > 0.014:
+                scenario_fail.append(f"homing_funnel_x={float(h_funnel_x):.3f}>0.014")
+            if h_yaw_deg is not None and float(h_yaw_deg) > 6.0:
+                scenario_fail.append(f"homing_yaw={float(h_yaw_deg):.2f}>6.0")
 
         raw_cost = (
             (pitch_rms / 1.0) ** 2
@@ -608,8 +782,10 @@ def score_run_bundle(bundle: dict[str, dict[str, Any]]) -> tuple[bool, float, di
             }
 
     if failed_reasons:
+        n_passed = len(weights)
+        n_not_passed = max(1, n_total - n_passed)
         mean_partial = float(sum(weighted_costs) / sum(weights)) if weights else 0.0
-        penalty = float(1e6 + 1e4 * len(failed_reasons) + min(mean_partial, 9999.0))
+        penalty = float(1e6 + 1e4 * n_not_passed + min(mean_partial, 9999.0))
         return False, penalty, {
             "eligible": False,
             "failed_reasons": failed_reasons,
@@ -641,6 +817,7 @@ class UnifiedWebotsEvaluator:
         include_homing: bool = False,
         port: int = 1320,
         executable: str | None = None,
+        hardware_fidelity: bool = False,
     ) -> None:
         self.out_dir = out_dir
         self.seeds = tuple(seeds) if seeds else (42,)
@@ -648,6 +825,7 @@ class UnifiedWebotsEvaluator:
         self.include_homing = include_homing
         self.port = int(port)
         self.executable = executable or get_webots_executable()
+        self.hardware_fidelity = bool(hardware_fidelity)
 
         self._temp_ctx = tempfile.TemporaryDirectory(prefix="optuna_webots_")
         self.project = Path(self._temp_ctx.name) / "project"
@@ -665,9 +843,33 @@ class UnifiedWebotsEvaluator:
         world_text = self.world.read_text(encoding="utf-8")
         self.world_source = re.sub(r"(?m)^\s*randomSeed\s+\d+\s*$", "", world_text)
 
-        base_scenarios = dict(FAST_SCENARIOS if fast else DEFAULT_SCENARIOS)
+        raw_scenarios = FAST_SCENARIOS if fast else DEFAULT_SCENARIOS
+        base_scenarios: dict[str, tuple[int, float, dict[str, str]]] = {
+            k: (st, w, dict(ev)) for k, (st, w, ev) in raw_scenarios.items()
+        }
+        if self.hardware_fidelity:
+            if "imu_offset" in base_scenarios:
+                base_scenarios["imu_offset"][2].update(
+                    {
+                        "DOMAIN_COM_OFFSET_Y_MM": "-1.0",
+                        "DOMAIN_MOTOR_ASYMMETRY": "-0.04",
+                    }
+                )
+            if "low_batt" in base_scenarios:
+                base_scenarios["low_batt"][2].update(
+                    {
+                        "DOMAIN_COM_OFFSET_Y_MM": "1.0",
+                        "DOMAIN_COM_OFFSET_X_MM": "3.0",
+                        "DOMAIN_COM_OFFSET_Z_MM": "5.0",
+                        "DOMAIN_MOTOR_ASYMMETRY": "0.05",
+                    }
+                )
         if include_homing:
-            base_scenarios["homing"] = HOMING_SCENARIO
+            base_scenarios["homing"] = (
+                HOMING_SCENARIO[0],
+                HOMING_SCENARIO[1],
+                dict(HOMING_SCENARIO[2]),
+            )
         self.scenarios = base_scenarios
 
     def close(self) -> None:
@@ -803,7 +1005,9 @@ class UnifiedWebotsEvaluator:
                     early_stop = True
                     break
 
-        eligible, total_cost, summary = score_run_bundle(bundle)
+        eligible, total_cost, summary = score_run_bundle(
+            bundle, total_expected=len(self.seeds) * len(self.scenarios)
+        )
         summary["controller_meta"] = meta
         return eligible, total_cost, summary
 
@@ -869,33 +1073,7 @@ def _build_runtime_controller(
 
     lqi_gains: LQIGains | None = None
     if target in ("lqi", "lqi_dob"):
-        try:
-            lqi_result = design_lqi(
-                q_diag=(
-                    float(params["q_x"]),
-                    float(params["q_v"]),
-                    float(params["q_theta"]),
-                    float(params["q_theta_dot"]),
-                    float(params["q_i"]),
-                ),
-                r_weight=float(params["r_weight"]),
-            )
-        except RuntimeError as exc:
-            raise ValueError(f"DARE failed to converge: {exc}") from exc
-        spectral_radius = float(lqi_result["spectral_radius"])
-        gains_only = (
-            float(lqi_result["k_x"]),
-            float(lqi_result["k_v"]),
-            float(lqi_result["k_theta"]),
-            float(lqi_result["k_theta_dot"]),
-            float(lqi_result["k_i"]),
-        )
-        if (
-            not math.isfinite(spectral_radius)
-            or spectral_radius >= 0.9999
-            or any(not math.isfinite(g) or g <= 0.0 for g in gains_only)
-        ):
-            raise ValueError(f"Unstable or invalid DARE solution (rho={spectral_radius})")
+        gains_only, spectral_radius, lqi_payload = _resolve_lqi_design(params)
         lqi_gains = LQIGains(*gains_only)
         ctrl_kwargs.update(
             lqi_k_x=gains_only[0],
@@ -905,12 +1083,13 @@ def _build_runtime_controller(
             lqi_k_i=gains_only[4],
         )
         meta["lqi_design"] = {
+            "mode": lqi_payload.get("mode", "dare"),
             "k_x": gains_only[0],
             "k_v": gains_only[1],
             "k_theta": gains_only[2],
             "k_theta_dot": gains_only[3],
             "k_i": gains_only[4],
-            "spectral_radius": spectral_radius,
+            **({"spectral_radius": spectral_radius} if spectral_radius is not None else {}),
         }
 
     if dob_enabled:
@@ -928,7 +1107,17 @@ def _build_runtime_controller(
         )
         meta["dob_params"] = dob_payload
 
-    cfg = dc_replace(CONFIG, control=dc_replace(CONFIG.control, **ctrl_kwargs))
+    fusion_cfg = CONFIG.fusion
+    if "RATE_EMA_ALPHA" in params:
+        rate_alpha = float(params["RATE_EMA_ALPHA"])
+        fusion_cfg = dc_replace(CONFIG.fusion, rate_ema_alpha=rate_alpha)
+        meta["rate_ema_alpha"] = rate_alpha
+
+    cfg = dc_replace(
+        CONFIG,
+        control=dc_replace(CONFIG.control, **ctrl_kwargs),
+        fusion=fusion_cfg,
+    )
     if controller_mode == "lqi":
         controller: LQIController | PIDController = LQIController(cfg, gains=lqi_gains)
     else:
@@ -950,12 +1139,14 @@ class PersistentWebotsRobotSession:
         include_homing: bool = False,
         port: int = 1320,
         executable: str | None = None,
+        hardware_fidelity: bool = False,
     ) -> None:
         self.seeds = tuple(seeds) if seeds else (42,)
         self.fast = fast
         self.include_homing = include_homing
         self.port = int(port)
         self.executable = executable or get_webots_executable()
+        self.hardware_fidelity = bool(hardware_fidelity)
 
         for key in CLEARED_ENV_KEYS:
             os.environ.pop(key, None)
@@ -1030,7 +1221,13 @@ class PersistentWebotsRobotSession:
         physics_field = self.robot_node.getField("physics")
         physics_node = physics_field.getSFNode() if physics_field else None
         self.mass_field = physics_node.getField("mass") if physics_node else None
-        self.base_body_mass = self.mass_field.getSFFloat() if self.mass_field else CONFIG.mechanics.body_mass
+        self.base_body_mass = self.mass_field.getSFFloat() if self.mass_field else 0.83
+        self.com_field = physics_node.getField("centerOfMass") if physics_node else None
+        self.base_com = (
+            list(self.com_field.getMFVec3f(0))
+            if (self.com_field is not None and self.com_field.getCount() > 0)
+            else [0.0, 0.0, 0.055]
+        )
 
         self.wheel_nodes = [
             self.robot.getFromDef("pid_left_wheel"),
@@ -1052,9 +1249,33 @@ class PersistentWebotsRobotSession:
         )
         self.dock_node = self.robot.getFromDef("ir_dock_station")
 
-        base_scenarios = dict(FAST_SCENARIOS if fast else DEFAULT_SCENARIOS)
+        raw_scenarios = FAST_SCENARIOS if fast else DEFAULT_SCENARIOS
+        base_scenarios: dict[str, tuple[int, float, dict[str, str]]] = {
+            k: (st, w, dict(ev)) for k, (st, w, ev) in raw_scenarios.items()
+        }
+        if self.hardware_fidelity:
+            if "imu_offset" in base_scenarios:
+                base_scenarios["imu_offset"][2].update(
+                    {
+                        "DOMAIN_COM_OFFSET_Y_MM": "-1.0",
+                        "DOMAIN_MOTOR_ASYMMETRY": "-0.04",
+                    }
+                )
+            if "low_batt" in base_scenarios:
+                base_scenarios["low_batt"][2].update(
+                    {
+                        "DOMAIN_COM_OFFSET_Y_MM": "1.0",
+                        "DOMAIN_COM_OFFSET_X_MM": "3.0",
+                        "DOMAIN_COM_OFFSET_Z_MM": "5.0",
+                        "DOMAIN_MOTOR_ASYMMETRY": "0.05",
+                    }
+                )
         if include_homing:
-            base_scenarios["homing"] = HOMING_SCENARIO
+            base_scenarios["homing"] = (
+                HOMING_SCENARIO[0],
+                HOMING_SCENARIO[1],
+                dict(HOMING_SCENARIO[2]),
+            )
         self.scenarios = base_scenarios
 
     def close(self) -> None:
@@ -1084,22 +1305,40 @@ class PersistentWebotsRobotSession:
         scen_env: dict[str, str],
     ) -> dict[str, Any]:
         random.seed(int(seed))
-        fusion = SensorFusion(cfg)
+        fusion = SensorFusion.from_config(cfg)
         controller.reset()
         homing = IRHomingController(cfg)
         motor_model = controller.motor
+        effective_env = {**os.environ, **scen_env}
+        if self.hardware_fidelity:
+            effective_env["ROBOT_HARDWARE_FIDELITY"] = "1"
+        hw_plant = HardwarePlantModel.from_env(cfg, effective_env)
 
         domain_v_batt = float(scen_env.get("DOMAIN_V_BATTERY", str(cfg.motor.v_battery)))
         domain_mass_scale = float(scen_env.get("DOMAIN_MASS_SCALE", "1.0"))
         domain_pitch_offset_rad = math.radians(
             float(scen_env.get("DOMAIN_PITCH_OFFSET_DEG", "0.0"))
         )
-        domain_encoder_ppr = float(scen_env.get("DOMAIN_ENCODER_PPR", "0.0"))
         physical_motor = (
             DCMotorModel(v_battery=domain_v_batt)
             if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
             else motor_model
         )
+        v_batt_meas_step = domain_v_batt
+
+        try:
+            root_children = self.robot.getRoot().getField("children")
+            world_info = root_children.getMFNode(0) if root_children else None
+            seed_field = world_info.getField("randomSeed") if world_info else None
+            if seed_field is not None:
+                seed_field.setSFInt32(int(seed))
+        except Exception:
+            pass
+
+        for rx_dev in (self.tsop_left, self.tsop_right):
+            if rx_dev is not None:
+                while rx_dev.getQueueLength() > 0:
+                    rx_dev.nextPacket()
 
         # Fizik ve baslangic durusu sifirlama (sub-process ile birebir esdeger)
         self.left_motor.setAvailableTorque(physical_motor.max_torque)
@@ -1108,6 +1347,8 @@ class PersistentWebotsRobotSession:
         self.right_motor.setTorque(0.0)
         if self.mass_field is not None:
             self.mass_field.setSFFloat(self.base_body_mass * domain_mass_scale)
+        if self.com_field is not None and self.com_field.getCount() > 0:
+            self.com_field.setMFVec3f(0, hw_plant.shifted_center_of_mass(self.base_com))
 
         spawn_trans = list(self.init_trans)
         spawn_rot = list(self.init_rot)
@@ -1157,6 +1398,8 @@ class PersistentWebotsRobotSession:
                     push_schedule[int(s_str)] = float(f_str)
         test_drive_seq = scen_env.get("TEST_DRIVE_COMMANDS", "")
 
+        last_raw_left_pos = 0.0
+        last_raw_right_pos = 0.0
         last_left_pos = 0.0
         last_right_pos = 0.0
         prev_raw_vel = 0.0
@@ -1174,6 +1417,9 @@ class PersistentWebotsRobotSession:
         push_force_y = 0.0
         box_dropped = False
         homing_docked_seen = False
+        homing_max_front_y = -float("inf")
+        homing_max_funnel_x = 0.0
+        homing_final_yaw_deg = 0.0
 
         dt = self.dt
         c_off = math.cos(domain_pitch_offset_rad)
@@ -1197,15 +1443,16 @@ class PersistentWebotsRobotSession:
             gyro_x = gyro_vals[0] + random.gauss(0.0, cfg.fusion.gyro_noise_std)
             accel_y = raw_ay + random.gauss(0.0, cfg.fusion.accel_noise_std)
             accel_z = raw_az + random.gauss(0.0, cfg.fusion.accel_noise_std)
+            gyro_x, accel_y, accel_z = hw_plant.filter_imu(gyro_x, accel_y, accel_z, dt)
 
-            left_pos = self.left_encoder.getValue()
-            right_pos = self.right_encoder.getValue()
-            if domain_encoder_ppr > 0.0:
-                tick_rad = (2.0 * math.pi) / domain_encoder_ppr
-                left_pos = round(left_pos / tick_rad) * tick_rad
-                right_pos = round(right_pos / tick_rad) * tick_rad
+            raw_left_pos = self.left_encoder.getValue()
+            raw_right_pos = self.right_encoder.getValue()
+            left_pos = hw_plant.quantize_encoder(raw_left_pos)
+            right_pos = hw_plant.quantize_encoder(raw_right_pos)
 
             if first_step:
+                last_raw_left_pos = raw_left_pos
+                last_raw_right_pos = raw_right_pos
                 last_left_pos = left_pos
                 last_right_pos = right_pos
                 prev_raw_vel = 0.0
@@ -1214,6 +1461,10 @@ class PersistentWebotsRobotSession:
                 first_step = False
                 continue
 
+            phys_omega_left = (raw_left_pos - last_raw_left_pos) / dt
+            phys_omega_right = (raw_right_pos - last_raw_right_pos) / dt
+            last_raw_left_pos = raw_left_pos
+            last_raw_right_pos = raw_right_pos
             omega_left = (left_pos - last_left_pos) / dt
             omega_right = (right_pos - last_right_pos) / dt
             last_left_pos = left_pos
@@ -1321,13 +1572,20 @@ class PersistentWebotsRobotSession:
                 desired_v,
                 turn_command,
                 dt,
-                v_battery_meas=domain_v_batt,
+                v_battery_meas=v_batt_meas_step,
             )
 
-            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=domain_v_batt)
-            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=domain_v_batt)
-            tau_left, _ = physical_motor.compute_torque(v_left, omega_left)
-            tau_right, _ = physical_motor.compute_torque(v_right, omega_right)
+            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=v_batt_meas_step)
+            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=v_batt_meas_step)
+            tau_left, tau_right, _, _, v_batt_meas_step = hw_plant.step_actuators(
+                v_left,
+                v_right,
+                phys_omega_left,
+                phys_omega_right,
+                dt,
+                physical_motor,
+                domain_v_batt,
+            )
 
             if push_remaining_steps > 0:
                 push_remaining_steps -= 1
@@ -1346,6 +1604,14 @@ class PersistentWebotsRobotSession:
 
             orientation = self.robot_node.getOrientation()
             velocity = self.robot_node.getVelocity()
+            rob_pos_step = self.robot_node.getPosition()
+            if scen_name == "homing":
+                front_y = float(rob_pos_step[1]) + cfg.homing.receiver_forward_offset_m
+                if front_y > homing_max_front_y:
+                    homing_max_front_y = front_y
+                if front_y >= 1.380:
+                    homing_max_funnel_x = max(homing_max_funnel_x, abs(float(rob_pos_step[0])))
+                homing_final_yaw_deg = abs(math.degrees(float(imu_rpy[2])))
             forward_velocity = sum(orientation[i * 3 + 1] * velocity[i] for i in range(3))
             wheel_slips = []
             for node in self.wheel_nodes:
@@ -1394,6 +1660,9 @@ class PersistentWebotsRobotSession:
             scenario_name=scen_name,
             weight=weight,
             homing_docked_flag=homing_docked_seen,
+            homing_max_front_y=homing_max_front_y if scen_name == "homing" else None,
+            homing_max_funnel_x=homing_max_funnel_x if scen_name == "homing" else None,
+            homing_final_yaw_deg=homing_final_yaw_deg if scen_name == "homing" else None,
             v_battery=domain_v_batt,
         )
 
@@ -1419,6 +1688,8 @@ class PersistentWebotsRobotSession:
             if early_stop:
                 break
             domain_extra = domain_params_for_seed(seed) if (len(self.seeds) > 1 and seed_idx > 0) else {}
+            if self.hardware_fidelity:
+                domain_extra.pop("DOMAIN_ENCODER_PPR", None)
             for scen_name, (steps, weight, scen_env) in self.scenarios.items():
                 run_key = f"seed_{seed}_{scen_name}"
                 merged_env = dict(domain_extra)
@@ -1440,7 +1711,9 @@ class PersistentWebotsRobotSession:
                     early_stop = True
                     break
 
-        eligible, total_cost, summary = score_run_bundle(bundle)
+        eligible, total_cost, summary = score_run_bundle(
+            bundle, total_expected=len(self.seeds) * len(self.scenarios)
+        )
         summary["controller_meta"] = meta
         return eligible, total_cost, summary
 
@@ -1590,6 +1863,7 @@ def run_optimization(
     fresh: bool = False,
     worker: bool = False,
     worker_trials: int | None = None,
+    hardware_fidelity: bool = False,
     evaluator: Callable[[int, str, str | None, dict[str, float]], tuple[bool, float, dict[str, Any]]]
     | None = None,
 ) -> dict[str, Any]:
@@ -1597,11 +1871,35 @@ def run_optimization(
     resolved_base = resolve_base_controller(target, base_controller)
     out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    search_space = get_search_space(target, include_trim=include_trim)
+    env_hw_fidelity = os.environ.get("ROBOT_HARDWARE_FIDELITY", "").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+        "on",
+    )
+    use_hardware_fidelity = bool(hardware_fidelity) or env_hw_fidelity
+    include_rate_alpha = use_hardware_fidelity and target in ("pid", "pid_dob", "lqi", "lqi_dob")
+    search_space = get_search_space(
+        target,
+        include_trim=include_trim,
+        include_rate_alpha=include_rate_alpha,
+        hardware_fidelity=use_hardware_fidelity,
+    )
     n_dim = len(search_space)
     n_trials = recommended_total_trials(n_dim) if int(trials) <= 0 else int(trials)
     n_startup = recommended_startup_trials(n_dim, n_trials)
-    baseline = baseline_trial_params(target, include_trim=include_trim)
+    baseline = baseline_trial_params(
+        target, include_trim=include_trim, include_rate_alpha=include_rate_alpha
+    )
+    enqueued_trials = (
+        hardware_safe_seed_trials(
+            target,
+            include_trim=include_trim,
+            include_rate_alpha=include_rate_alpha,
+        )
+        if use_hardware_fidelity
+        else [baseline]
+    )
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     t_start = time.perf_counter()
@@ -1614,7 +1912,8 @@ def run_optimization(
             multivariate=True,
         )
         study = optuna.create_study(direction="minimize", sampler=sampler)
-        study.enqueue_trial(baseline)
+        for seed_trial in enqueued_trials:
+            study.enqueue_trial(seed_trial)
         trial_records: list[dict[str, Any]] = []
         for _ in range(n_trials):
             stop_file = out_dir / "STOP"
@@ -1667,6 +1966,7 @@ def run_optimization(
             fast=fast,
             include_homing=include_homing,
             port=port,
+            hardware_fidelity=use_hardware_fidelity,
         ) as session:
             def _eval_worker(trial_num: int, params: dict[str, float]) -> tuple[float, dict[str, Any]]:
                 eligible, cost, summary = session(trial_num, target, resolved_base, params)
@@ -1696,7 +1996,7 @@ def run_optimization(
     study, _ = init_wal_study(
         db_path=db_path,
         study_name=study_name,
-        enqueued_trials=[baseline],
+        enqueued_trials=enqueued_trials,
         fresh=fresh,
         ckpt_path=ckpt_path,
     )
@@ -1723,6 +2023,8 @@ def run_optimization(
             common_args.append("--include-homing")
         if fast:
             common_args.append("--fast")
+        if use_hardware_fidelity:
+            common_args.append("--hardware-fidelity")
 
         run_parallel_worker_pool(
             python_exe=sys.executable,
@@ -1752,6 +2054,7 @@ def run_optimization(
                 fast=fast,
                 include_homing=include_homing,
                 port=port,
+                hardware_fidelity=use_hardware_fidelity,
             ) as session:
                 for _ in range(remaining):
                     stop_file = out_dir / "STOP"
@@ -1862,6 +2165,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Reset any existing SQLite study in --out-dir and start fresh.",
     )
     parser.add_argument(
+        "--hardware-fidelity",
+        action="store_true",
+        help="Enable hardware phase lag, backlash, encoder quantization, battery sag and CoM asymmetry.",
+    )
+    parser.add_argument(
         "--worker",
         action="store_true",
         help=argparse.SUPPRESS,
@@ -1900,6 +2208,7 @@ def main(argv: list[str] | None = None) -> int:
         fresh=args.fresh,
         worker=args.worker,
         worker_trials=args.worker_trials,
+        hardware_fidelity=args.hardware_fidelity,
     )
     if args.worker:
         sys.stdout.flush()

@@ -8,7 +8,7 @@
     "KI_POS": 0.005059646689395531,
     "KP_VEL_DRIVE": 0.23325232219534123
   },
-  "historical_experiment_note": "Below baseline/candidate metrics belong to the earlier 760g chassis experiment; active SSOT gains in self_balancing_robot/config.py match active_830g_m4_params and pid_candidate_params.json.",
+  "historical_experiment_note": "Archived 760g/830g M3-M4 legacy experiment record (v1.0); active SSOT gains in self_balancing_robot/config.py and pid_candidate_params.json use Optuna TPE Trial #100.",
   "search_trials": 10000,
   "winner": "candidate_4",
   "accepted": true,

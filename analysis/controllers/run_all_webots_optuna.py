@@ -51,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Root output directory (default: logs/optuna/full_sweep_<timestamp>).",
     )
     parser.add_argument(
+        "--hardware-fidelity",
+        action="store_true",
+        help="Enable HardwarePlantModel delays/backlash/CoM asymmetry in all studies.",
+    )
+    parser.add_argument(
         "--only",
         nargs="+",
         choices=("pid", "lqi", "dob"),
@@ -86,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
         ]
         if args.fresh:
             cmd.append("--fresh")
+        if args.hardware_fidelity:
+            cmd.append("--hardware-fidelity")
 
         print("=" * 72, flush=True)
         print(

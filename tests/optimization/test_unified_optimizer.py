@@ -147,6 +147,29 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertFalse(elig_homing)
         self.assertGreaterEqual(cost_homing, 1e6)
 
+        # Erken durdurma (early_stop) tekilligi: 2/5 gecen her zaman 1/5 ve 0/5 gecenden iyi puanlanmalidir
+        fail_item = {"scenario": "fail", "weight": 1.0, "failure": "robot_tipped"}
+        _, cost_2_of_5, _ = opt.score_run_bundle(
+            {
+                "42_a": base_item,
+                "42_b": base_item,
+                "42_c": fail_item,
+                "42_d": fail_item,
+                "42_e": fail_item,
+            },
+            total_expected=5,
+        )
+        _, cost_1_of_5, _ = opt.score_run_bundle(
+            {"42_a": base_item, "42_b": fail_item},
+            total_expected=5,
+        )
+        _, cost_0_of_5, _ = opt.score_run_bundle(
+            {"42_a": fail_item},
+            total_expected=5,
+        )
+        self.assertLess(cost_2_of_5, cost_1_of_5)
+        self.assertLess(cost_1_of_5, cost_0_of_5)
+
         with self.assertRaises(ValueError):
             opt.score_run_bundle({})
 
