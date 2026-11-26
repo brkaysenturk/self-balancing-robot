@@ -1,4 +1,4 @@
-#include "disturbance_observer.h"
+#include "../include/disturbance_observer.h"
 
 float DisturbanceObserver::clamp(float val, float min_val, float max_val) {
     if (val < min_val) return min_val;
@@ -64,7 +64,12 @@ float DisturbanceObserver::update(float v_raw, float pitch_angle_rad, float pitc
         p_mom = (DOB_C_V * v_ema_) + (DOB_C_W * pitch_rate_rads);
     }
 
-    const float d_raw = clamp(z_dob_ + DOB_OMEGA * p_mom, -DOB_MAX_ANGLE_RAD, DOB_MAX_ANGLE_RAD);
+    const float d_unclamped = z_dob_ + DOB_OMEGA * p_mom;
+    const float d_raw = clamp(d_unclamped, -DOB_MAX_ANGLE_RAD, DOB_MAX_ANGLE_RAD);
+    if (d_raw != d_unclamped) {
+        // Doyum aninda gozlemleyici durumunun sinirsiz sarmalanmasini (windup) onle
+        z_dob_ = d_raw - DOB_OMEGA * p_mom;
+    }
     z_dob_ -= DOB_OMEGA * (d_raw + pitch_angle_rad) * dt;
 
     const float q_alpha = clamp(DOB_Q_OMEGA * dt, 0.0f, 1.0f);

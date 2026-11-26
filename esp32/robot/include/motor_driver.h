@@ -20,7 +20,7 @@ public:
     // GPIO ve LEDC PWM kanallarini baslatir
     void begin();
 
-    // Motor PWM ve yon kontrolu (-255 ... +255)
+    // Motor PWM ve yon kontrolu (-1023 ... +1023)
     // Pozitif: Ileri, Negatif: Geri, 0: Dinamik Fren
     void setPWM(int16_t pwm_left, int16_t pwm_right);
 

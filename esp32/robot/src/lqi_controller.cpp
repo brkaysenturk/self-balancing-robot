@@ -1,11 +1,10 @@
-#include "lqi_controller.h"
-#include "pid_controller.h"
+#include "../include/lqi_controller.h"
+#include "../include/pid_controller.h"
+#include "../include/drive_base_helper.h"
 #include <math.h>
 
 float LQIController::clamp(float val, float min_val, float max_val) {
-    if (val < min_val) return min_val;
-    if (val > max_val) return max_val;
-    return val;
+    return driveClamp(val, min_val, max_val);
 }
 
 LQIController::LQIController()
@@ -83,18 +82,9 @@ void LQIController::compute(float pitch_angle_rad,
         }
 
         // Kayan cipa (sliding leash) ile basamak sicramasiz yumusak yeniden hizalama
-        if (fabsf(vel) > HOLD_REANCHOR_VEL_MPS) {
-            const float reanchor_alpha = fminf(1.0f, dt / 0.15f);
-            target_pos_ += reanchor_alpha * (odometry.linear_position_m - target_pos_);
-        }
-        float pos_err = odometry.linear_position_m - target_pos_;
-        if (pos_err > HOLD_MAX_POS_ERR_M) {
-            target_pos_ = odometry.linear_position_m - HOLD_MAX_POS_ERR_M;
-            pos_err = HOLD_MAX_POS_ERR_M;
-        } else if (pos_err < -HOLD_MAX_POS_ERR_M) {
-            target_pos_ = odometry.linear_position_m + HOLD_MAX_POS_ERR_M;
-            pos_err = -HOLD_MAX_POS_ERR_M;
-        }
+        const float pos_err = applySlidingReanchor(
+            odometry.linear_position_m, vel, dt, &target_pos_
+        );
 
         hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
         const float hold_u = (LQI_K_X * pos_err) + (LQI_K_V * vel);
@@ -136,84 +126,34 @@ void LQIController::compute(float pitch_angle_rad,
     const float pitch_eff = pitch_angle_rad + d_theta_hat;
     const float u_prop_fwd = (LQI_K_THETA * pitch_eff) + u_ref_total;
     const float u_balance = u_prop_fwd + (LQI_K_THETA_DOT * filtered_rate_rads);
-    const float omega_mean = 0.5f * (odometry.omega_left_rads + odometry.omega_right_rads);
-    const float static_blend = clamp(
-        1.0f - fabsf(omega_mean) / fmaxf(2.0f * BREAKAWAY_OMEGA_RADPS, 1e-6f),
-        0.0f,
-        1.0f
-    );
-    const float u_stiction_fwd = static_blend * 0.65f * DEADBAND_VOLTS * tanhf(
-        STICTION_TANH_GAIN * u_balance
+    const float u_stiction_fwd = computeSpeedGatedStiction(
+        u_balance, odometry.omega_left_rads, odometry.omega_right_rads
     );
     const float u_volts = u_balance + u_stiction_fwd;
 
     // -------------------------------------------------------------------------
     // 3. ENKODER GERI BESLEMELI PI DONUS + DUZ GIDIS YONELIM TUTMA + BACK-EMF FF
     // -------------------------------------------------------------------------
-    const float total_resistance = R_ARMATURE + DRIVER_RESISTANCE;
-    const float v_emf_left = BACK_EMF_FF_RATIO * KE_WHEEL * odometry.omega_left_rads;
-    const float v_emf_right = BACK_EMF_FF_RATIO * KE_WHEEL * odometry.omega_right_rads;
-    const float v_emf_common = 0.5f * (v_emf_left + v_emf_right);
-
-    const float headroom = fminf(MAX_TURN_VOLTS, fmaxf(0.0f, v_batt - fabsf(u_volts + v_emf_common)));
-    const float target_turn = clamp(turn_command_rads, -TURN_SPEED_RADPS, TURN_SPEED_RADPS);
     float turn_volts = 0.0f;
-    const bool is_turning = (fabsf(target_turn) >= 0.001f);
-    if (is_turning != was_turning_) {
-        turn_integral_ = 0.0f;
-        target_yaw_diff_ = odometry.yaw_diff_rad;
-        was_turning_ = is_turning;
-    }
-
-    if (!is_turning) {
-        target_yaw_diff_ = clamp(
-            target_yaw_diff_,
-            odometry.yaw_diff_rad - YAW_HOLD_MAX_ERR_RAD,
-            odometry.yaw_diff_rad + YAW_HOLD_MAX_ERR_RAD
-        );
-        const float yaw_err = target_yaw_diff_ - odometry.yaw_diff_rad;
-        turn_volts = KP_TURN * (0.0f - odometry.turn_omega_rads) + KP_YAW_HOLD * yaw_err;
-        const float trial_integral = clamp(
-            turn_integral_ + 0.25f * KI_TURN * yaw_err * dt,
-            -TURN_INTEGRAL_LIMIT,
-            TURN_INTEGRAL_LIMIT
-        );
-        if (fabsf(turn_volts + trial_integral) <= headroom || yaw_err * (turn_volts + trial_integral) < 0.0f) {
-            turn_integral_ = trial_integral;
-        }
-    } else {
-        target_yaw_diff_ = odometry.yaw_diff_rad;
-        const float friction_ff = COULOMB_FRICTION_NM * total_resistance / KT_WHEEL;
-        const float damping_ff = (TURN_DAMPING_KE_RATIO * KE_WHEEL) +
-                                 (VISCOUS_FRICTION_NMS * total_resistance / KT_WHEEL);
-        turn_volts = KP_TURN * (target_turn - odometry.turn_omega_rads) +
-                     friction_ff * tanhf(TURN_FRICTION_TANH_GAIN * target_turn) +
-                     damping_ff * target_turn;
-
-        const float error = target_turn - odometry.turn_omega_rads;
-        const float trial_integral = clamp(
-            turn_integral_ + KI_TURN * error * dt,
-            -TURN_INTEGRAL_LIMIT,
-            TURN_INTEGRAL_LIMIT
-        );
-        if (fabsf(turn_volts + trial_integral) <= headroom || error * (turn_volts + trial_integral) < 0.0f) {
-            turn_integral_ = trial_integral;
-        }
-    }
-
-    turn_volts = clamp(turn_volts + turn_integral_, -headroom, headroom);
-
-    // Diferansiyel sol/sag gerilim paylasimi + Tekerlek basina %85 ters EMK FF
-    const float v_left = clamp(u_volts + turn_volts + v_emf_left, -v_batt, v_batt);
-    const float v_right = clamp(u_volts - turn_volts + v_emf_right, -v_batt, v_batt);
-
-    // -------------------------------------------------------------------------
-    // 4. GERILIM -> 10-BIT PWM DONUSUMU (CANLI BATARYA GERILIMI OLCEKLEMELI)
-    // -------------------------------------------------------------------------
-    const float duty_l = clamp(v_left / v_batt, -1.0f, 1.0f);
-    const float duty_r = clamp(v_right / v_batt, -1.0f, 1.0f);
-    const int16_t pwm_l = (int16_t)roundf(duty_l * (float)MAX_PWM_VALUE);
-    const int16_t pwm_r = (int16_t)roundf(duty_r * (float)MAX_PWM_VALUE);
+    float v_left = 0.0f;
+    float v_right = 0.0f;
+    int16_t pwm_l = 0;
+    int16_t pwm_r = 0;
+    mixTurnAndBackEmf(
+        u_volts,
+        turn_command_rads,
+        odometry,
+        dt,
+        v_batt,
+        &turn_integral_,
+        &target_yaw_diff_,
+        &was_turning_,
+        &turn_volts,
+        &v_left,
+        &v_right,
+        &pwm_l,
+        &pwm_r
+    );
 
     const float eq_target_pitch = -u_ref_total / fmaxf(LQI_K_THETA, 1e-6f);
     const float eq_trim_pitch = (-LQI_K_I * z_integral_) / fmaxf(LQI_K_THETA, 1e-6f);

@@ -16,8 +16,7 @@
 
 class SensorFusion {
 public:
-    SensorFusion(float alpha = FUSION_ALPHA,
-                 float rate_ema_alpha = RATE_EMA_ALPHA,
+    SensorFusion(float rate_ema_alpha = RATE_EMA_ALPHA,
                  float min_accel_z_g = MIN_ACCEL_Z_G,
                  float kf_q_angle = KF_Q_ANGLE,
                  float kf_q_bias = KF_Q_BIAS,
@@ -40,7 +39,6 @@ public:
     void reset();
 
 private:
-    float alpha_;
     float rate_ema_alpha_;
     float min_accel_z_g_;
     float q_angle_;

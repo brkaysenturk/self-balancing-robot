@@ -35,8 +35,6 @@ public:
 private:
     uint8_t addr_;
     float gyro_x_bias_;
-    float gyro_y_bias_;
-    float gyro_z_bias_;
     bool is_calibrated_;
 
     bool writeRegister(uint8_t reg, uint8_t data);

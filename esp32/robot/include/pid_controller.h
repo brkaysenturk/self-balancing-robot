@@ -10,9 +10,9 @@
  * ================================================================================
  * KASKAD GERILIM/PWM PID VE PI DONUS KONTROLCUSU
  * ================================================================================
- * - Ic Dongu: 100 Hz Govde Acisi PD Denge Denetleyicisi (Optuna Trial #15)
+ * - Ic Dongu: 100 Hz Govde Acisi PD Denge Denetleyicisi (Optuna Trial #100)
  * - Dis Dongu: Histerezisli Konum/Hiz Kaskadi + IMU Ofset/Hiz Trim Integrali
- * - Opsiyonel DOB: Acisal-Momentum Bozucu Gozlemleyicisi (Varsayilan Kapali)
+ * - Opsiyonel DOB: Acisal-Momentum Bozucu Gozlemleyicisi (Trial #39, Varsayilan Kapali)
  * - Geri Beslemeli Donus: Enkoder diferansiyel hiz farkli PI denetimi
  * - Ileri Besleme: %85 Motor Ters EMK, Kalkis Surtunme Telafisi ve V_bat Olcekleme
  * ================================================================================

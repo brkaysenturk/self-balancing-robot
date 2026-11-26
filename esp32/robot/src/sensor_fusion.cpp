@@ -1,15 +1,13 @@
-#include "sensor_fusion.h"
+#include "../include/sensor_fusion.h"
 #include <math.h>
 
-SensorFusion::SensorFusion(float alpha,
-                           float rate_ema_alpha,
+SensorFusion::SensorFusion(float rate_ema_alpha,
                            float min_accel_z_g,
                            float kf_q_angle,
                            float kf_q_bias,
                            float kf_r_accel,
                            float imu_height_m)
-    : alpha_(alpha),
-      rate_ema_alpha_(rate_ema_alpha),
+    : rate_ema_alpha_(rate_ema_alpha),
       min_accel_z_g_(min_accel_z_g),
       q_angle_(kf_q_angle),
       q_bias_(kf_q_bias),

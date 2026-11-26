@@ -35,6 +35,7 @@ public:
 
     // 100 Hz gercek zamanli kontrolcuye yumusatilmis komutlari verir
     void getSmoothedCommand(float* target_v, float* target_turn, TeleopCommand_t* cmd_out);
+    void resetSmoothedCommand();
 
     void printTelemetry(const IMUState_t& imu,
                         const OdometryState_t& odo,
@@ -55,14 +56,17 @@ public:
     bool consumeManualOverride();
     bool consumeControllerToggle();
     bool consumeDobToggle();
+    float getPitchTrimStaticDeg() const;
 
 private:
     float raw_target_v_;
     float raw_target_turn_;
     float smoothed_v_;
     float smoothed_turn_;
+    float pitch_trim_static_deg_;
     uint32_t last_cmd_time_ms_;
     uint32_t last_glove_seq_;
+    uint32_t last_glove_rx_ms_;
     bool has_glove_seq_;
     bool homing_flag_;
     bool reset_flag_;

@@ -1,4 +1,4 @@
-#include "encoder_reader.h"
+#include "../include/encoder_reader.h"
 #include <soc/gpio_struct.h>
 
 // Statik ISR durum degiskenleri
@@ -139,9 +139,10 @@ void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state, float p
     int8_t dir_l, dir_r;
     uint32_t last_us_l, last_us_r;
     uint32_t dt_us_l, dt_us_r;
-    uint32_t now_us = (uint32_t)esp_timer_get_time();
+    uint32_t now_us = 0;
 
     portENTER_CRITICAL(&isr_mux_);
+    now_us = (uint32_t)esp_timer_get_time();
     current_l = count_left_;
     current_r = count_right_;
     dir_l = last_dir_left_;

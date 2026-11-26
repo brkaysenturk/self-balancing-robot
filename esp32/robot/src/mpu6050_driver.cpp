@@ -1,4 +1,4 @@
-#include "mpu6050_driver.h"
+#include "../include/mpu6050_driver.h"
 
 // MPU-6050 Dahili Register Haritasi
 #define MPU_REG_CONFIG          0x1A
@@ -14,19 +14,19 @@
 MPU6050Driver::MPU6050Driver(uint8_t i2c_addr)
     : addr_(i2c_addr),
       gyro_x_bias_(0.0f),
-      gyro_y_bias_(0.0f),
-      gyro_z_bias_(0.0f),
       is_calibrated_(false) {
 }
 
 bool MPU6050Driver::begin(int sda_pin, int scl_pin, uint32_t frequency) {
     Wire.begin(sda_pin, scl_pin, frequency);
+    Wire.setTimeOut(I2C_TIMEOUT_MS);
     delay(50);
 
-    // 1. Cihaz ID kontrolu
+    // 1. Cihaz ID kontrolu (orijinal 0x68 + klon MPU6050/MPU6500 varyantlari 0x70/0x72)
     uint8_t who_am_i = 0;
-    if (!readRegisters(MPU_REG_WHO_AM_I, &who_am_i, 1) || who_am_i != 0x68) {
-        Serial.printf("[MPU6050] Hata! Cihaz bulunamadi veya ID gecersiz: 0x%02X (Beklenen: 0x68)\n", who_am_i);
+    if (!readRegisters(MPU_REG_WHO_AM_I, &who_am_i, 1) ||
+        (who_am_i != 0x68 && who_am_i != 0x70 && who_am_i != 0x72)) {
+        Serial.printf("[MPU6050] Hata! Cihaz bulunamadi veya ID gecersiz: 0x%02X (Beklenen: 0x68/0x70/0x72)\n", who_am_i);
         return false;
     }
 
@@ -52,30 +52,28 @@ void MPU6050Driver::calibrateGyro(uint16_t samples) {
     Serial.printf("[MPU6050] Jiroskop ofset kalibrasyonu basliyor (%d ornek, robotu sabit tutun)...\n", samples);
 
     float sum_gx = 0.0f;
-    float sum_gy = 0.0f;
-    float sum_gz = 0.0f;
+    uint16_t ok_count = 0;
     uint8_t buffer[14];
 
     for (uint16_t i = 0; i < samples; ++i) {
         if (readRegisters(MPU_REG_ACCEL_XOUT_H, buffer, 14)) {
             int16_t raw_gx = (int16_t)((buffer[8] << 8) | buffer[9]);
-            int16_t raw_gy = (int16_t)((buffer[10] << 8) | buffer[11]);
-            int16_t raw_gz = (int16_t)((buffer[12] << 8) | buffer[13]);
-
             sum_gx += (float)raw_gx;
-            sum_gy += (float)raw_gy;
-            sum_gz += (float)raw_gz;
+            ok_count++;
         }
         delay(4);
     }
 
-    gyro_x_bias_ = (sum_gx / (float)samples) / 131.0f * DEG_TO_RAD_F;
-    gyro_y_bias_ = (sum_gy / (float)samples) / 131.0f * DEG_TO_RAD_F;
-    gyro_z_bias_ = (sum_gz / (float)samples) / 131.0f * DEG_TO_RAD_F;
-    is_calibrated_ = true;
-
-    Serial.printf("[MPU6050] Kalibrasyon tamamlandi! X-Ofset: %.4f rad/s (%.2f deg/s)\n",
-                  gyro_x_bias_, gyro_x_bias_ * 57.2957795f);
+    if (ok_count > 0) {
+        gyro_x_bias_ = (sum_gx / (float)ok_count) / 131.0f * DEG_TO_RAD_F;
+        is_calibrated_ = true;
+        Serial.printf("[MPU6050] Kalibrasyon tamamlandi (%u/%u ornek)! X-Ofset: %.4f rad/s (%.2f deg/s)\n",
+                      ok_count, samples, gyro_x_bias_, gyro_x_bias_ * 57.2957795f);
+    } else {
+        gyro_x_bias_ = 0.0f;
+        is_calibrated_ = false;
+        Serial.println("[MPU6050] UYARI: Kalibrasyon okuma basarisiz; X-Ofset 0.0 korundu.");
+    }
 }
 
 bool MPU6050Driver::readSensor(IMUState_t* imu_state) {
@@ -89,6 +87,7 @@ bool MPU6050Driver::readSensor(IMUState_t* imu_state) {
 
     // int16_t donusumleri (Big-endian)
     int16_t raw_ax = (int16_t)((buffer[0] << 8) | buffer[1]);
+    (void)raw_ax;
     int16_t raw_ay = (int16_t)((buffer[2] << 8) | buffer[3]);
     int16_t raw_az = (int16_t)((buffer[4] << 8) | buffer[5]);
     // buffer[6..7] Sicaklik

@@ -1,4 +1,4 @@
-#include "ir_homing.h"
+#include "../include/ir_homing.h"
 #include <math.h>
 #include <soc/gpio_struct.h>
 
@@ -42,8 +42,9 @@ inline void IRAM_ATTR handlePulseEdge(uint8_t level,
 
 void IRAM_ATTR IRHomingController::isrLeftTSOP() {
     uint8_t level = readIrPinFast(PIN_TSOP_LEFT);
-    uint32_t now_us = (uint32_t)esp_timer_get_time();
-    uint32_t now_ms = now_us / 1000U;
+    int64_t now_us_64 = esp_timer_get_time();
+    uint32_t now_us = (uint32_t)now_us_64;
+    uint32_t now_ms = (uint32_t)((uint64_t)now_us_64 / 1000ULL);
     portENTER_CRITICAL_ISR(&ir_mux_);
     handlePulseEdge(level, now_us, now_ms, &fall_us_left_, &last_l_eye_l_led_ms_, &last_l_eye_r_led_ms_);
     portEXIT_CRITICAL_ISR(&ir_mux_);
@@ -51,8 +52,9 @@ void IRAM_ATTR IRHomingController::isrLeftTSOP() {
 
 void IRAM_ATTR IRHomingController::isrRightTSOP() {
     uint8_t level = readIrPinFast(PIN_TSOP_RIGHT);
-    uint32_t now_us = (uint32_t)esp_timer_get_time();
-    uint32_t now_ms = now_us / 1000U;
+    int64_t now_us_64 = esp_timer_get_time();
+    uint32_t now_us = (uint32_t)now_us_64;
+    uint32_t now_ms = (uint32_t)((uint64_t)now_us_64 / 1000ULL);
     portENTER_CRITICAL_ISR(&ir_mux_);
     handlePulseEdge(level, now_us, now_ms, &fall_us_right_, &last_r_eye_l_led_ms_, &last_r_eye_r_led_ms_);
     portEXIT_CRITICAL_ISR(&ir_mux_);
@@ -67,15 +69,14 @@ IRHomingController::IRHomingController()
       ir_right_filt_(0.0f),
       corridor_bias_filt_(0.0f),
       aligning_in_place_(false),
-      in_creep_(false) {
+      in_creep_(false),
+      timed_out_(false) {
 }
 
 void IRHomingController::begin() {
     pinMode(PIN_TSOP_LEFT, INPUT_PULLUP);
     pinMode(PIN_TSOP_RIGHT, INPUT_PULLUP);
     pinMode(PIN_TCRT5000, INPUT_PULLUP);
-    pinMode(PIN_STATUS_LED, OUTPUT);
-    digitalWrite(PIN_STATUS_LED, LOW);
 
     attachInterrupt(digitalPinToInterrupt(PIN_TSOP_LEFT), isrLeftTSOP, CHANGE);
     attachInterrupt(digitalPinToInterrupt(PIN_TSOP_RIGHT), isrRightTSOP, CHANGE);
@@ -104,8 +105,7 @@ void IRHomingController::startHoming() {
     corridor_bias_filt_ = 0.0f;
     aligning_in_place_ = true;
     in_creep_ = false;
-    digitalWrite(PIN_STATUS_LED, LOW);
-    Serial.println("[IR_HOMING] Otonom istasyon yanasma modu AKTIF!");
+    timed_out_ = false;
 }
 
 void IRHomingController::stopHoming() {
@@ -115,8 +115,6 @@ void IRHomingController::stopHoming() {
     corridor_bias_filt_ = 0.0f;
     aligning_in_place_ = false;
     in_creep_ = false;
-    digitalWrite(PIN_STATUS_LED, LOW);
-    Serial.println("[IR_HOMING] Otonom yanasma durduruldu.");
 }
 
 bool IRHomingController::update(float* desired_v, float* desired_turn) {
@@ -128,7 +126,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
 
     // 1. Emniyet Zaman Asimi Denetimi
     if (now_ms - start_time_ms_ > HOMING_DOCK_TIMEOUT_MS) {
-        Serial.println("[IR_HOMING] Emniyet zaman asimi (12s doldu)! Yanasma iptal edildi.");
+        timed_out_ = true;
         stopHoming();
         *desired_v = 0.0f;
         *desired_turn = 0.0f;
@@ -141,7 +139,6 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         aligning_in_place_ = false;
         *desired_v = 0.0f;
         *desired_turn = 0.0f;
-        digitalWrite(PIN_STATUS_LED, HIGH);
         return true;
     }
 
@@ -166,8 +163,16 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     ir_right_filt_ = 0.65f * ir_right_filt_ + 0.35f * (right_eye_seen ? 1.0f : 0.0f);
     const float ir_sum = ir_left_filt_ + ir_right_filt_;
 
-    // Durum 1 - SCAN: Hicbir TSOP2238 darbe gormuyorsa yerinde tarama
+    // Durum 1 - Yakin alan 28 mm bolme golgesi korumasi ve SCAN geri donusu
     if (!left_eye_seen && !right_eye_seen && ir_sum < 0.05f) {
+        if (in_creep_ && (now_ms - last_seen_ir_ms_) <= HOMING_CREEP_BLIND_MS) {
+            // Son 5.5 cm yakin alanda 28 mm bolme iki gozu birden golgelese bile
+            // SCAN'e dusup donmek yerine hold esigi ustunde duz son surunme ile kenetlen.
+            state_ = HOMING_STATE_CREEP;
+            *desired_v = HOMING_FINAL_CREEP_MPS;
+            *desired_turn = 0.0f;
+            return true;
+        }
         aligning_in_place_ = true;
         in_creep_ = false;
         if (now_ms - last_seen_ir_ms_ > 250U) {
@@ -187,7 +192,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         search_direction_ = (ir_diff >= 0.0f) ? 1 : -1;
     }
 
-    // Durum 2 - ALIGN: Tek goz goruyorsa veya tarama sonrası cift goz merkezlenene dek hizalan
+    // Durum 2 - ALIGN: Tek goz goruyorsa veya tarama sonrasi cift goz merkezlenene dek hizalan
     if (!(left_eye_seen && right_eye_seen)) {
         if (!in_creep_) {
             aligning_in_place_ = true;
@@ -221,7 +226,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         aligning_in_place_ = false;
     }
 
-    const float turn_gain = in_overlap_corridor ? (HOMING_KP_IR_TURN + 1.90f) : (HOMING_KP_IR_TURN + 1.25f);
+    const float base_turn_gain = 0.5f * (HOMING_KP_IR_TURN + HOMING_KP_BEARING_TURN);
+    const float turn_gain = in_overlap_corridor ? (base_turn_gain + 1.90f) : (base_turn_gain + 1.25f);
     float raw_turn = turn_gain * turn_err;
     if (raw_turn > HOMING_MAX_TURN_RATE) {
         raw_turn = HOMING_MAX_TURN_RATE;

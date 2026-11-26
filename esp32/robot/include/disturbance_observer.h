@@ -13,8 +13,9 @@
  *   - Kalici IMU montaj ofseti,
  *   - Ilac kutusu yuk / CoM kaymasi,
  *   - Yavas dis bozucu kuvvetler (zemin egimi/surtunme farki)
- * turev almaksizin (gyro gurultusunu buyutmeden) Q-filtreli ve slew-rate sinirli
- * esdeger egim ofseti (radyan) olarak kestirilir.
+ * turev almaksizin (gyro gurultusunu buyutmeden) 1. derece Q-filtre + 1. derece
+ * momentum gozlemleyicisi (kaskad 2. derece) ve slew-rate sinirli esdeger egim
+ * ofseti (radyan) olarak kestirilir.
  *
  * Donanim eksen kurali (+pitch_angle = one egilme, +v = ileri):
  *   d_theta_hat isareti dogrudan (pitch_angle + d_theta_hat) toplanacak sekildedir.

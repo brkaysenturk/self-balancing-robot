@@ -1,4 +1,4 @@
-#include "motor_driver.h"
+#include "../include/motor_driver.h"
 
 namespace {
 void pwmInitChannel(int pin, int channel) {
@@ -43,7 +43,7 @@ void MotorDriver::begin() {
     digitalWrite(PIN_MOTOR_R_IN2, LOW);
     enabled_ = false;
 
-    // ESP32 LEDC Donanimsal PWM Ayarlari (20 kHz, 8-bit cozunurluk; v2 & v3 uyumlu)
+    // ESP32 LEDC Donanimsal PWM Ayarlari (20 kHz, 10-bit cozunurluk; v2 & v3 uyumlu)
     pwmInitChannel(PIN_MOTOR_L_PWM, PWM_CHANNEL_L);
     pwmInitChannel(PIN_MOTOR_R_PWM, PWM_CHANNEL_R);
 

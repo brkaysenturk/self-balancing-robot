@@ -35,6 +35,7 @@ public:
 
     bool isHomingActive() const { return state_ != HOMING_STATE_INACTIVE; }
     bool isDocked() const { return state_ == HOMING_STATE_DOCK; }
+    bool isTimedOut() const { return timed_out_; }
     bool isDockProximityDetected() const { return digitalRead(PIN_TCRT5000) == LOW; }
     HomingInternalState_t getState() const { return state_; }
 
@@ -59,6 +60,7 @@ private:
     float corridor_bias_filt_;
     bool aligning_in_place_;
     bool in_creep_;
+    bool timed_out_;
 };
 
 #endif // IR_HOMING_H

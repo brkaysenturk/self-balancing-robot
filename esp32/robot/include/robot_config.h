@@ -35,7 +35,6 @@
 // ================================================================================
 #define WHEEL_RADIUS_M          0.0425f     // 85 mm tekerlek capi / 2 = 0.0425 m
 #define TRACK_WIDTH_M           0.1900f     // 150 mm sasi + 35 mm tekerlek + 2x 2.5 mm aciklik (m)
-#define WHEEL_CIRCUMFERENCE_M   0.267035f   // 2 * PI * R (m)
 #define FALL_LIMIT_DEG          36.0f       // E-Stop acil durum devrilme kesici esigi (derece)
 #define DRIVE_SPEED_MPS         0.20f       // Guvenli nominal ileri/geri surus hizi (m/s)
 #define TURN_SPEED_RADPS        1.20f       // Nominal diferansiyel donus hiz farki (~31 derece/saniye)
@@ -43,6 +42,30 @@
 // ================================================================================
 // 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
+// Gercek donanim profili (1 = 5 ms IMU + 3 ms eyleyici + 1.5 deg disli boslugu
+// altinda Optuna ile dogrulanmis PID Trial #057 ve LQI Trial #093 kazanclari;
+// 0 = gecikmesiz Webots SSOT Optuna Trial #100 / #71 kazanclari).
+// ESP32 varsayilan olarak PID (CTRL_PID) modunda kalkar; [M] ile canli LQI'ye gecilir.
+#ifndef HARDWARE_BRINGUP_SAFE_GAINS
+#define HARDWARE_BRINGUP_SAFE_GAINS 1
+#endif
+
+#if HARDWARE_BRINGUP_SAFE_GAINS
+// Gercek Donanim Profili - Kaskad PID (Hardware-Fidelity Optuna Trial #057, 11/12)
+#define KP_VOLT                 44.2759f    // Donanim aci kazanci (V/rad) ~0.77 V/derece
+#define KD_VOLT                 0.6984f     // Donanim acisal hiz sonumleme kazanci (V/(rad/s))
+#define KP_POS                  0.1923f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KV_VEL                  0.3127f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.3279f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0111f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+
+// Gercek Donanim Profili - Dogrudan 5-Kazancli LQI (Hardware-Fidelity Optuna Trial #093, [M])
+#define LQI_K_X                 10.6731f    // Donanim LQI konum geri beslemesi (V/m)
+#define LQI_K_V                 14.9215f    // Donanim LQI dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             32.7365f    // Donanim LQI govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         1.0147f     // Donanim LQI govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 0.7177f     // Donanim LQI 5. durum konum/ofset integrali (V/(m*s))
+#else
 // Ic Dongu: Govde Acisi PD Gerilim Kontrolu (100 Hz - Optuna TPE Trial #100)
 #define KP_VOLT                 93.1481f    // Aci kazanci (V/rad) ~1.63 V/derece
 #define KD_VOLT                 2.8327f     // Acisal hiz sonumleme kazanci (V/(rad/s))
@@ -59,15 +82,16 @@
 #define LQI_K_THETA             109.4850f   // Govde egim acisi geri beslemesi (V/rad)
 #define LQI_K_THETA_DOT         4.2746f     // Govde acisal hiz sonumlemesi (V/(rad/s))
 #define LQI_K_I                 6.4302f     // 5. durum konum/ofset integrali (V/(m*s))
+#endif
 
 // Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Trial #39, Varsayilan Kapali)
 #define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
 #define DOB_OMEGA               0.2618f     // Momentum gozlemleyici bant genisligi (rad/s)
-#define DOB_Q_OMEGA             5.7290f     // 2. derece Q-filtre kesim frekansi (rad/s)
+#define DOB_Q_OMEGA             5.7290f     // 1. derece Q-filtre kesim frekansi (rad/s)
 #define DOB_MAX_SLEW_RAD_S      0.0067f     // Bozucu kestirimi azami degisim hizi (rad/s)
 #define DOB_MAX_ANGLE_RAD       0.0365f     // Bozucu esdeger aci kestirim tavani (~2.09 derece)
-#define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s)
-#define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2/rad)
+#define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s^2/m)
+#define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2)
 
 // Sinirlayicilar ve Anti-Windup Esikleri
 #define MAX_PITCH_TARGET_RAD    0.0250f     // Dis dongu dinamik hedef egim acisi siniri (~1.43 derece)
@@ -125,23 +149,33 @@
 // ================================================================================
 // 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
 // ================================================================================
-#define FUSION_ALPHA            0.9800f     // Referans tamamlayici filtre katsayisi
+#if HARDWARE_BRINGUP_SAFE_GAINS
+// Hardware-Fidelity Trial #057 (5 ms DLPF zaten donanimda; masaustunde motor viziltisi olursa 0.85f'ye cek)
+#define RATE_EMA_ALPHA          0.9860f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
+#else
 #define RATE_EMA_ALPHA          0.3000f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
+#endif
 #define MIN_ACCEL_Z_G           0.0100f     // atan2 tekillik emniyet esigi
 #define KF_Q_ANGLE              5.0e-6f     // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
 #define KF_Q_BIAS               2.0e-7f     // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
 #define KF_R_ACCEL              0.0200f     // Kalman ivmeolcer olcum varyansi (rad^2)
 #define IMU_HEIGHT_M            0.0830f     // MPU-6050 mil ekseninden yuksekligi (teget ivme kolu, m)
+#define PITCH_TRIM_STATIC_DEG   0.0f        // Gercek donanim statik denge acisi ofseti (derece)
+#define PITCH_TRIM_STEP_DEG     0.2f        // Seri '+' / '-' canli kalibrasyon adimi (derece)
+#define PITCH_TRIM_STATIC_LIMIT_DEG 10.0f   // Statik kalibrasyon guvenlik siniri (+/- derece)
 #define GYRO_CALIBRATION_SAMPLES 300        // Baslangic jiroskop ofset kalibrasyon ornek sayisi
+#define I2C_TIMEOUT_MS          5           // 400 kHz I2C kilitlenme zaman asimi (ms)
 
 // ================================================================================
 // 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING) PARAMETRELERI
 // ================================================================================
 #define HOMING_CRUISE_SPEED_MPS 0.16f       // Uzak mesafe yaklasma hizi (m/s)
 #define HOMING_CREEP_SPEED_MPS  0.08f       // Yakin mesafe (<30 cm) hassas yanasma hizi (m/s)
+#define HOMING_FINAL_CREEP_MPS  0.013f      // Son 5.5 cm bolme golgesi sirasinda hold esigi ustu son surunme (m/s)
+#define HOMING_CREEP_BLIND_MS   3500U       // Son 5.5 cm yakin alan kor nokta duz surunme koruma penceresi (ms)
 #define HOMING_SEARCH_TURN_RATE 1.10f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
 #define HOMING_KP_IR_TURN       2.20f       // Diferansiyel IR sinyali donus kazanci (rad/s)
-#define HOMING_CORRIDOR_BIAS    0.48f       // 2x IR LED + 28 mm siyah bolme yan bolge -> orta koridor S-egrisi ofseti
+#define HOMING_KP_BEARING_TURN  1.80f       // Yonelim acisi (bearing) donus kazanci (rad/s / rad)
 #define HOMING_MAX_TURN_RATE    1.15f       // Yanasma sirasinda azami donus siniri (rad/s)
 #define HOMING_DOCK_TIMEOUT_MS  12000       // Otonom yanasma azami guvenlik zaman asimi (ms)
 #define IR_LEFT_MIN_US          400U        // Sol LED kisa burst alt suresi (us) - nominal 600 us
@@ -159,6 +193,8 @@
 #define I2C_CLOCK_SPEED_HZ      400000      // 400 kHz Fast-Mode I2C
 
 // TB6612FNG Motor Surucu (Katman 1 Taban - 3 cm Kisa Hatlar)
+// Donanim Notu: GPIO 14 boot sirasinda kisa PWM darbesi uretebildiginden,
+// TB6612 STBY (GPIO 4) hattina fiziksel 10 kOhm harici pull-down direnci baglayin.
 #define PIN_TB6612_STBY         4           // Surucu Standby (HIGH = Aktif, LOW = Torku Kes)
 #define PIN_MOTOR_L_PWM         25          // Sol Motor LEDC PWM (Kanal 0)
 #define PIN_MOTOR_L_IN1         26          // Sol Motor Yon Girisi 1
@@ -195,7 +231,7 @@
 #define CONTROL_PERIOD_MS       (1000 / CONTROL_LOOP_HZ)
 #define CONTROL_DT_SEC          (1.0f / (float)CONTROL_LOOP_HZ)
 #define CONTROL_TASK_CORE       1           // Core 1: Kati Deterministik Kontrol Task'i
-#define CONTROL_TASK_PRIORITY   (configMAX_PRIORITIES - 1)
+#define CONTROL_TASK_PRIORITY   10          // Sistem Wi-Fi/Timer gorevlerinin altinda, Teleop ustunde
 
 #define TELEOP_LOOP_HZ          20          // 20 Hz Telemetri & Iletisim Dongusu (dt = 50 ms)
 #define TELEOP_PERIOD_MS        (1000 / TELEOP_LOOP_HZ)
