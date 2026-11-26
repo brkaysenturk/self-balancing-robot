@@ -1,8 +1,8 @@
 # PID ayarı: doğrudan Webots
 
 Mevcut aktif kazançlar `self_balancing_robot/config.py` (SSOT) içinde korunur ve `PIDController` tarafından okunur:
-`KP_VOLT = 62.6165`, `KD_VOLT = 1.7053`, `KV_VEL = 0.3759`,
-`KP_POS = 0.3120`, `KI_POS = 0.004443`, `KP_VEL_DRIVE = 0.2749`, `KI_VEL_TRIM = 0.0071`.
+`KP_VOLT = 93.1481`, `KD_VOLT = 2.8327`, `KV_VEL = 0.6256`,
+`KP_POS = 0.4863`, `KP_VEL_DRIVE = 0.5142`, `KI_VEL_TRIM = 0.0183`.
 Dönüş kazançları `KP_TURN = 0.70`, `KI_TURN = 4.00`, `MAX_TURN_VOLTS = 3.00 V` olarak kalır.
 
 > **Not (v1.2 Birleşik Optuna Paketi):** PID, 5-durumlu Auto-LQI (`DARE` ağırlıkları) ve paylaşılan açısal-momentum `DOB` parametrelerinin tamamını doğrudan Webots üzerinde optimize etmek için yeni `analysis/controllers/optimize_controllers.py` (`--target {pid, lqi, dob, lqi_dob, pid_dob}`) aracı da kullanılabilir.

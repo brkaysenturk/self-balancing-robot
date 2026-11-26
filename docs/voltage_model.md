@@ -1,6 +1,6 @@
 # Gerilim tabanlı motor modeli
 
-Kontrolcü ortalama gerilim üretir; gerilim 8 bit işaretli PWM komutuna çevrilip yeniden gerilime dönüştürülerek fizik modeline uygulanır. Webots tekerlek torkunu ve zemin temasını çözer.
+Kontrolcü ortalama gerilim üretir; gerilim 10-bit işaretli PWM komutuna (`0 - 1023`) çevrilip yeniden gerilime dönüştürülerek fizik modeline uygulanır. Webots tekerlek torkunu ve zemin temasını çözer. (`ROBOT_HARDWARE_FIDELITY=1` etkinleştirildiğinde `HardwarePlantModel` IMU DLPF/I2C gecikmesi, 1. derece eyleyici gecikmesi, 30:1 dişli boşluğu, 1320 PPR nicemleme ve 3S pil iç direnci çökmesini ayrıca benzetimler.)
 
 ## Elektriksel model
 
@@ -15,7 +15,7 @@ Sıfır gerilim, modelde kısa devre frenini temsil eder; serbest dönüş deği
 
 ## Kontrol
 
-Açı PD gerilim üretir; ek olarak `LQIController` üzerinden DARE tabanlı 5-durumlu ayrık zamanlı LQI kontrolcüsü ve varsayılan olarak kapalı (`enable_dob = False`) paylaşılan açısal-momentum bozucu gözlemleyicisi (`DisturbanceObserver`) de aynı motor/PWM arayüzünü kullanır. Her iki kontrolcü de `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Aktif SSOT (`self_balancing_robot/config.py`) PID kazançları (Optuna Trial #15): `KP_VOLT = 62.6165`, `KD_VOLT = 1.7053`, `KV_VEL = 0.3759 rad/(m/s)`, `KP_POS = 0.3120 rad/m`, `KI_POS = 0.004443 rad/(m*s)`, `KP_VEL_DRIVE = 0.2749 rad/(m/s)`, `KI_VEL_TRIM = 0.0071 rad/m`, konum tutmaya geçiş eşiği `0.02 m/s`. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
+Açı PD gerilim üretir; ek olarak `LQIController` üzerinden DARE tabanlı 5-durumlu ayrık zamanlı LQI kontrolcüsü (Trial #71) ve varsayılan olarak kapalı (`enable_dob = False`) paylaşılan açısal-momentum bozucu gözlemleyicisi (`DisturbanceObserver`, Trial #39) de aynı motor/PWM arayüzünü kullanır. Her iki kontrolcü de `update_odometry` ile alınan güncel tekerlek hızları üzerinden ters EMK'nin yüzde 85'ini ileri besler; bu katsayı gerçek motorda yeniden ayarlanmalıdır. Aktif SSOT (`self_balancing_robot/config.py`) PID kazançları (Optuna Trial #100): `KP_VOLT = 93.1481`, `KD_VOLT = 2.8327`, `KV_VEL = 0.6256 rad/(m/s)`, `KP_POS = 0.4863 rad/m`, `KP_VEL_DRIVE = 0.5142 rad/(m/s)`, `KI_VEL_TRIM = 0.0183 rad/m`, konum tutmaya geçiş eşiği `0.02 m/s`. Dürtme sonrasında başlangıç konumuna dönüş istenmez; hızın sönmesi istenir.
 
 `SensorFusion.update`, tekerlek odometrisinden kestirilen yatay doğrusal ivmeyi (`linear_accel_y`) ivmeölçer okumasından çıkarır ve yüksek açısal hız veya darbe anlarında yenilik kapısı (innovation gating) ile ivmeölçer ağırlığını dinamik olarak düşürerek darbe sırasındaki ters işaretli açı kestirim hatasını azaltır.
 
