@@ -13,9 +13,13 @@ Bu klasör; iki tekerlekli denge robotunun Webots R2025a fizik motoru üzerindek
   - `python_fig6_ir_homing_2d_scurve_map.png` (Modül C & E: Kuş bakışı 2D S-eğrisi yörünge ve Dual-Beam optik koridor haritası)
   - `python_fig7_power_budget_and_current_safety.png` (Model tabanlı güç bütçesi, TB6612FNG / 3A cam sigorta emniyeti ve 3S 2000 mAh pil ömrü)
   - `python_fig8_robustness_domain_randomization.png` (Düşük pil 10.5V, +10% kütle ve +1° IMU ofseti altında gürbüzlük analizi)
+- **`comparison/plot_advanced_analysis.py`:** Sim-to-Real donanım sadakati, frekans alanı kararlılık marjları ve bütünleşik Modül E görev figürlerini üretir:
+  - `python_fig9_hardware_fidelity_sim_to_real.png` (İdeal 0 ms vs. donanım-sadakatli plant altında kontrolcü kıyası)
+  - `python_fig10_frequency_stability_margins.png` (100 Hz z-düzlemi kutupları ve donanım gecikmesi altında Bode faz/kazanç marjları)
+  - `python_fig11_integrated_mission_module_e.png` (Modül A -> B -> C -> D -> E kesintisiz bütünleşik görev zaman çizelgesi)
 - **`comparison/plot_before_after.py`:** Önceki temel Webots CSV izlerini (`--before-dir` veya `BEFORE_TRACES_DIR`) iyileştirilmiş sistemin Webots çıktılarıyla kıyaslayarak `figures/python/before_after_comparison.png` grafiğini üretir.
 - **`comparison/plot_pid_vs_lqi.py`:** Kaskad PID ile 5 durumlu ayrık zamanlı LQI kontrolcüsünü aynı Webots senaryolarında kıyaslayarak `figures/python/pid_vs_lqi_comparison.png` grafiğini üretir.
-- **`comparison/plot_optuna_sweep.py`:** Birleşik Optuna taramalarından (`logs/optuna/sweep_*`) yakınsama, senaryo ısı haritası, tepe eğim ve iyileşme özetini içeren `figures/python/optuna_controller_sweep.png` panosunu üretir.
+- **`comparison/plot_webots_optuna_before_after.py`:** Paralel 320 denemelik Webots Optuna taramalarından (`logs/optuna/full_sweep_20261125`) `figures/python/webots_optuna_before_after_comparison.png` ve `figures/python/webots_optuna_convergence_all3.png` figürlerini üretir.
 - **`controllers/lqi/design_lqi.py`:** Robot kütlesi, ağırlık merkezi, eylemsizlik momenti ve JGB37 motor sabitlerinden DARE çözücüsüyle 5 durumlu LQI kazançlarını (`lqi_gains.json`) hesaplar.
 - **`controllers/optimize_controllers.py`:** Birleşik Optuna TPE optimizasyon paketi. `--target {pid, lqi, dob, lqi_dob, pid_dob}` kipleriyle Kaskad PID (isteğe bağlı `KI_VEL_TRIM`), Auto-LQI (`DARE` `Q/R` ağırlık araması), paylaşılan açısal-momentum `DOB` ve birleşik yapıları doğrudan Webots üzerinde çok-senaryolu ve alan-rastgeleleştirmeli olarak optimize eder; onaylı kaynak kazançlarını otomatik olarak değiştirmez.
 - **`controllers/pid/optimize_pid_controller.py`:** Altı kaskad PID kazancını (`KP_VOLT`, `KD_VOLT`, `KV_VEL`, `KP_POS`, `KI_POS`, `KP_VEL_DRIVE`) doğrudan Webots fizik koşularıyla arayan çok tohumlu Optuna TPE betiği.

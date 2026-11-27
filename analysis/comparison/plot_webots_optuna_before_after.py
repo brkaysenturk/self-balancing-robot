@@ -189,7 +189,7 @@ def plot_before_after_figure(
         max_sc = max(max_sc, max(vals))
         bars = ax_scen.bar(sx + offset, vals, width=sw, color=col, edgecolor="#1E293B", linewidth=0.6, label=lbl)
         for bar, v in zip(bars, vals, strict=True):
-            if v >= 0.08:
+            if v >= 0.005:
                 ax_scen.text(
                     bar.get_x() + bar.get_width() / 2,
                     v + 0.025,
@@ -301,7 +301,7 @@ def plot_before_after_figure(
             "Pass (6/6)",
             "--",
             f"{new_lqi_73:.3f} -> {comb_cost:.3f}",
-            f"-{comb_inc_pct:.2f}% (tot -{comb_tot_pct:.1f}%)",
+            f"-{comb_inc_pct:.1f}% (-{comb_tot_pct:.1f}% tot)",
         ],
         [
             "Total Sweep",
@@ -315,11 +315,12 @@ def plot_before_after_figure(
     tbl = ax_tbl.table(
         cellText=rows,
         colLabels=col_labels,
+        colWidths=[0.17, 0.16, 0.14, 0.17, 0.18, 0.18],
         loc="center",
         cellLoc="center",
         bbox=[0.0, 0.08, 1.0, 0.84],
     )
-    style_table(tbl, font_size=8.4)
+    style_table(tbl, font_size=8.0)
     for col_idx in range(len(col_labels)):
         cell = tbl[(len(rows), col_idx)]
         cell.set_facecolor("#EFF6FF")

@@ -58,6 +58,8 @@ class IRHomingController:
         self.ir_right_ema: float = 0.0
         self.corridor_bias_ema: float = 0.0
         self.odo_yaw: float = 0.0
+        self._in_overlap_corridor: bool = False
+        self._centerline_straightening: bool = False
 
     def start(self) -> None:
         """IR yanaşma modunu başlatır."""
@@ -70,6 +72,8 @@ class IRHomingController:
         self.ir_right_ema = 0.0
         self.corridor_bias_ema = 0.0
         self.odo_yaw = 0.0
+        self._in_overlap_corridor = False
+        self._centerline_straightening = False
 
     def stop(self) -> None:
         """IR yanaşma modunu devre dışı bırakır."""
@@ -81,6 +85,8 @@ class IRHomingController:
         self.ir_left_ema = 0.0
         self.ir_right_ema = 0.0
         self.corridor_bias_ema = 0.0
+        self._in_overlap_corridor = False
+        self._centerline_straightening = False
 
     def update_odometry(self, yaw_rate: float, dt: float) -> None:
         """Yanaşma sırasında göreli dönme açısını entegre eder."""
@@ -162,8 +168,8 @@ class IRHomingController:
         raw_left = pkt_left if pkt_left is not None else 0.0
         raw_right = pkt_right if pkt_right is not None else 0.0
 
-        self.ir_left_ema = 0.65 * self.ir_left_ema + 0.35 * raw_left
-        self.ir_right_ema = 0.65 * self.ir_right_ema + 0.35 * raw_right
+        self.ir_left_ema = 0.80 * self.ir_left_ema + 0.20 * raw_left
+        self.ir_right_ema = 0.80 * self.ir_right_ema + 0.20 * raw_right
         if raw_left == 0.0 and self.ir_left_ema < 1e-3:
             self.ir_left_ema = 0.0
         if raw_right == 0.0 and self.ir_right_ema < 1e-3:
@@ -186,7 +192,7 @@ class IRHomingController:
             raw_bias = -0.65 if l_votes == 0 else -0.42
         else:
             raw_bias = 0.0
-        self.corridor_bias_ema = 0.65 * self.corridor_bias_ema + 0.35 * raw_bias
+        self.corridor_bias_ema = 0.80 * self.corridor_bias_ema + 0.20 * raw_bias
         if abs(self.corridor_bias_ema) < 1e-3 and raw_bias == 0.0:
             self.corridor_bias_ema = 0.0
 
@@ -419,7 +425,11 @@ class IRHomingController:
             self.in_creep = True
             self.aligning_in_place = False
 
-        in_overlap_corridor = abs(reading.corridor_bias) < 0.12
+        if self._in_overlap_corridor:
+            self._in_overlap_corridor = abs(reading.corridor_bias) < 0.18
+        else:
+            self._in_overlap_corridor = abs(reading.corridor_bias) < 0.12
+        in_overlap_corridor = self._in_overlap_corridor
         if self.aligning_in_place:
             # ALIGN sirasinda corridor_bias eklenmez; tek goz yakaladiginda
             # 0.55*ir_diff + 1.00*corridor_bias iptaliyle kilitlenmeyi onler.
@@ -453,13 +463,17 @@ class IRHomingController:
         in_final_dock_zone = reading.distance_m <= 0.055
         if in_final_dock_zone:
             desired_turn = 0.0
+        elif in_overlap_corridor and self.in_creep and not self.aligning_in_place and abs(turn_err) < 0.025:
+            desired_turn = 0.0
 
-        centerline_straighten = (
-            in_overlap_corridor
-            and self.in_creep
-            and not in_final_dock_zone
-            and abs(reading.ir_diff) > 0.09
-        )
+        can_straighten = in_overlap_corridor and self.in_creep and not in_final_dock_zone
+        if not can_straighten:
+            self._centerline_straightening = False
+        elif self._centerline_straightening:
+            self._centerline_straightening = abs(reading.ir_diff) > 0.06
+        else:
+            self._centerline_straightening = abs(reading.ir_diff) > 0.11
+        centerline_straighten = self._centerline_straightening
 
         if self.aligning_in_place or rotate_first:
             self.state = "ALIGN"

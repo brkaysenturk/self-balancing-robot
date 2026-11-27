@@ -249,7 +249,7 @@ def plot_pid_vs_lqi(
         lw=1.7,
         label=f"5-State LQI (Max |Y|: {l_max_drift:.1f} cm)",
     )
-    ax.axhline(15.0, color=PALETTE["slate"], ls=":", lw=1.0)
+    ax.axhline(15.0, color=PALETTE["slate"], ls=":", lw=1.0, label="Soft Position Leash (±15 cm)")
     ax.axhline(-15.0, color=PALETTE["slate"], ls=":", lw=1.0)
     ax.set_ylabel("Position Drift Y (cm)", fontweight="bold")
     ax.set_xlabel("Time (s)", fontweight="bold")
@@ -377,7 +377,7 @@ def plot_pid_vs_lqi(
     ax.set_yticklabels(metric_labels, fontsize=8.3)
     ax.set_ylim(4.65, -1.25)
     max_pct = max([100.0, *pct_lqi])
-    ax.set_xlim(0.0, max_pct * 1.92)
+    ax.set_xlim(0.0, max_pct * 1.58)
     ax.set_xlabel("Relative Metric Value vs. Cascade PID (%)", fontweight="bold")
     ax.set_title("Quantitative Performance Summary (Webots: PID → LQI)", fontsize=10.5)
     ax.legend(loc="upper center", ncol=2, fontsize=7.8)

@@ -90,6 +90,9 @@ def main() -> None:
 
     cfg = CONFIG
     fusion = SensorFusion.from_config(cfg)
+    rate_alpha_env = os.environ.get("FUSION_RATE_EMA_ALPHA", "").strip()
+    if rate_alpha_env:
+        fusion.rate_ema_alpha = float(rate_alpha_env)
     pid_controller = PIDController(cfg)
     lqi_controller = LQIController(cfg)
     active_mode = os.environ.get("ROBOT_CONTROLLER", "pid").strip().lower()
@@ -137,6 +140,7 @@ def main() -> None:
             "omega", "torque", "accel_y", "accel_z",
             "slip_speed", "yaw_rate", "yaw_target", "position",
             "position_x", "yaw", "cmd_target",
+            "turn_omega", "box_dx", "box_dy", "box_dz", "homing_docked",
         ])
 
     keyboard = robot.getKeyboard()
@@ -409,6 +413,9 @@ def main() -> None:
             )
 
             # İlaç kutusu yerel eksen (body-frame) denetimi
+            dx_loc = 0.0
+            dy_loc = 0.0
+            dz_loc = 0.0
             if aspirin_node:
                 box_pos = aspirin_node.getPosition()
                 rob_pos = robot_node.getPosition()
@@ -493,7 +500,6 @@ def main() -> None:
                     homing.stop()
                     desired_v = 0.0
                     desired_turn = 0.0
-                    target_velocity = 0.0
                 elif key in (ord("R"), ord("r")):
                     reset_requested = True
                 key = keyboard.getKey()
@@ -621,7 +627,11 @@ def main() -> None:
                 turn_command = 0.0
             else:
                 vel_alpha = cfg.control.cmd_vel_alpha
-                turn_alpha = cfg.control.cmd_turn_alpha
+                turn_alpha = (
+                    min(cfg.control.cmd_turn_alpha, 0.05)
+                    if (homing.active and homing.state not in ("SCAN", "ALIGN"))
+                    else cfg.control.cmd_turn_alpha
+                )
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
                 turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
 
@@ -719,6 +729,11 @@ def main() -> None:
                     rob_pos_eval[0],
                     imu_rpy[2],
                     desired_v,
+                    controller.turn_omega,
+                    dx_loc,
+                    dy_loc,
+                    dz_loc,
+                    int(homing.active and homing.docked),
                 ])
 
             # Konsol bilgilendirmesi (200 ms periyotla)

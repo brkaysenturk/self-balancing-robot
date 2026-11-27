@@ -218,10 +218,17 @@ def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) ->
     ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2, label="+1.5 N Impulse (t = 5.0 s, 80 ms)")
     ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2, label="-1.5 N Impulse (t = 17.0 s, 80 ms)")
     ax.set_ylabel("Pitch Angle (deg)", fontweight="bold")
-    ax.set_title(
-        f"Body Pitch Angle | Peak Deviation: {np.max(np.abs(ev['pitch'])):.2f}° "
-        f"(Opt. Bound: ±15.0°, E-Stop: ±{CONFIG.mechanics.fall_limit_deg:.0f}°)",
-        fontsize=10.2,
+    peak_pitch = float(np.max(np.abs(ev["pitch"])))
+    ax.set_title(f"Body Pitch Angle | Peak Deviation: {peak_pitch:.2f}°", fontsize=10.2)
+    ax.text(
+        0.015,
+        0.93,
+        f"Opt. Bound: ±15.0° | E-Stop: ±{CONFIG.mechanics.fall_limit_deg:.0f}°",
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=8.0,
+        bbox=dict(boxstyle="round,pad=0.25", facecolor="#F8FAFC", edgecolor="#CBD5E1", alpha=0.95),
     )
     ax.legend(loc="upper right", fontsize=8.4, ncol=2)
     style_axes(ax)
@@ -236,17 +243,33 @@ def plot_fig1_static_balance_and_push(data: dict[str, dict[str, np.ndarray]]) ->
     ax.legend(loc="upper right", fontsize=8.4)
     style_axes(ax)
 
-    # Panel 3: Linear Velocity and Position Hold
+    # Panel 3: Linear Velocity and Position Drift
     ax = axes[2]
-    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.5, label="Linear Velocity (m/s)")
-    ax.axhline(0.0, color=COLOR_REF, ls="--", lw=0.9, label="Zero Reference (0.0 m/s)")
+    pos_cm = (ev["position"] - ev["position"][0]) * 100.0
+    max_pos_cm = float(np.max(np.abs(pos_cm)))
+    l1 = ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.5, label="Linear Velocity (m/s)")
+    l2 = ax.axhline(0.0, color=COLOR_REF, ls="--", lw=0.9, label="Zero Reference (0.0 m/s)")
     ax.axvline(5.0, color=COLOR_ACCENT, ls=":", lw=1.2)
     ax.axvline(17.0, color=COLOR_PURPLE, ls=":", lw=1.2)
-    ax.set_ylabel("Linear Velocity (m/s)", fontweight="bold")
+    ax.set_ylabel("Linear Velocity (m/s)", fontweight="bold", color=COLOR_PRIMARY)
+    ax.tick_params(axis="y", colors=COLOR_PRIMARY)
     tail_rms = float(np.sqrt(np.mean(ev["velocity"][t >= 27.0] ** 2)))
-    ax.set_title(f"Post-Impulse Velocity Settling | Final 3 s RMS Speed: {tail_rms:.4f} m/s (< 0.02 m/s)", fontsize=10.2)
-    ax.legend(loc="upper right", fontsize=8.4)
     style_axes(ax)
+
+    ax2 = ax.twinx()
+    l3 = ax2.plot(t, pos_cm, color=COLOR_SECONDARY, lw=1.3, ls="--", label="Y Position Drift (cm)")
+    ax2.set_ylabel("Position Drift (cm)", fontweight="bold", color=COLOR_SECONDARY)
+    ax2.tick_params(axis="y", colors=COLOR_SECONDARY)
+    ax2.spines["top"].set_visible(False)
+    drift_lim = max(5.0, max_pos_cm * 1.35)
+    ax2.set_ylim(-drift_lim, drift_lim)
+
+    ax.set_title(
+        f"Post-Impulse Velocity & Position Settling | Final 3 s RMS: {tail_rms:.4f} m/s | Max |Y|: {max_pos_cm:.1f} cm",
+        fontsize=10.2,
+    )
+    lines = l1 + [l2] + l3
+    ax.legend(lines, [ln.get_label() for ln in lines], loc="upper right", fontsize=8.2, ncol=2)
 
     # Panel 4: TB6612 Motor Voltage Command
     ax = axes[3]
@@ -364,7 +387,17 @@ def plot_fig3_turning_and_slip(data: dict[str, dict[str, np.ndarray]]) -> Path:
     # Panel 1: Yaw Rate Tracking
     ax = axes[0]
     ax.plot(t, ev["yaw_target"], color=COLOR_REF, ls="--", lw=1.5, label="Target Yaw Rate (rad/s)")
-    ax.plot(t, ev["yaw_rate"], color=COLOR_PRIMARY, lw=1.6, label="Actual Body Yaw Rate (rad/s)")
+    if "turn_omega" in ev:
+        enc_yaw = -2.0 * CONFIG.mechanics.wheel_radius / CONFIG.mechanics.track_width * ev["turn_omega"]
+        ax.plot(
+            t,
+            enc_yaw,
+            color=COLOR_SECONDARY,
+            ls=":",
+            lw=1.6,
+            label="Encoder Kinematic Yaw (-2R/W · ω_diff)",
+        )
+    ax.plot(t, ev["yaw_rate"], color=COLOR_PRIMARY, lw=1.6, label="Actual Body Yaw Rate (Gyro Z, rad/s)")
     ax.set_ylabel("Yaw Rate (rad/s)", fontweight="bold")
     left_turn_mean = float(np.mean(ev["yaw_rate"][(t > 4.0) & (t < 6.5)]))
     right_turn_mean = float(np.mean(ev["yaw_rate"][(t > 12.0) & (t < 14.5)]))
@@ -432,7 +465,7 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
     rmse_deg = float(np.sqrt(np.mean(est_err ** 2)))
 
     motor = DCMotorModel()
-    omegas = np.linspace(-25.0, 25.0, 300)
+    omegas = np.linspace(-10.0, 36.0, 360)
     volts_list = [3.0, 6.0, 9.0, 12.0]
 
     fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.8))
@@ -477,13 +510,39 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
     # Panel (1,0): JGB37 Torque-Speed Curves
     ax = axes[1, 0]
     palette = [COLOR_SECONDARY, COLOR_PRIMARY, COLOR_ACTUATOR, COLOR_ACCENT]
+    torques_12v = None
     for v_cmd, col in zip(volts_list, palette, strict=True):
         torques = [motor.compute_torque(v_cmd, w)[0] for w in omegas]
+        if v_cmd == 12.0:
+            torques_12v = np.array(torques, dtype=float)
         ax.plot(omegas, torques, color=col, lw=1.6, label=f"V_applied = +{v_cmd:.0f} V")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
     ax.axvline(0.0, color=COLOR_REF, ls=":", lw=0.9)
+    if torques_12v is not None:
+        stall_12, _ = motor.compute_torque(12.0, 0.0)
+        w_noload = float(np.interp(0.0, torques_12v[::-1], omegas[::-1]))
+        ax.scatter([0.0, w_noload], [stall_12, 0.0], color=COLOR_ACCENT, s=36, zorder=6)
+        ax.annotate(
+            f"Stall: {stall_12:.2f} N·m @ 12 V",
+            xy=(0.0, stall_12),
+            xytext=(4.5, stall_12 + 0.08),
+            arrowprops=dict(arrowstyle="->", color=COLOR_ACCENT, lw=0.9),
+            fontsize=7.8,
+            fontweight="bold",
+            color=COLOR_ACCENT,
+        )
+        ax.annotate(
+            f"No-load: ~{w_noload:.0f} rad/s",
+            xy=(w_noload, 0.0),
+            xytext=(w_noload - 14.5, -0.52),
+            arrowprops=dict(arrowstyle="->", color=COLOR_ACCENT, lw=0.9),
+            fontsize=7.8,
+            fontweight="bold",
+            color=COLOR_ACCENT,
+        )
     ax.set_xlabel("Wheel Angular Velocity (rad/s)", fontweight="bold")
     ax.set_ylabel("Net Output Torque (N·m)", fontweight="bold")
+    ax.set_ylim(-0.78, 1.15)
     ax.set_title(
         f"JGB37-520 (30:1) Torque-Speed Curves (R_total = {motor.r_armature + motor.driver_resistance:.1f} Ω)",
         fontsize=10.2,
@@ -593,30 +652,57 @@ def plot_fig5_ir_homing_docking(data: dict[str, dict[str, np.ndarray]]) -> Path:
     ax.legend(loc="upper right", fontsize=8.0)
     style_axes(ax)
 
-    # Panel (1,0): Linear & Angular Velocities
+    # Panel (1,0): Linear & Angular Velocities (Dual Y-Axis)
     ax = axes[1, 0]
-    ax.plot(t, ev["velocity"], color=COLOR_PRIMARY, lw=1.6, label="Linear Approach Speed (m/s)")
-    ax.plot(t, ev["yaw_rate"], color=COLOR_PURPLE, lw=1.4, ls="--", label="Body Yaw Rate (rad/s)")
+    v_lin = ev["velocity"]
+    l1 = ax.plot(t, v_lin, color=COLOR_PRIMARY, lw=1.7, label="Linear Approach Speed (m/s)")
     ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.9)
     ax.set_xlabel("Time (s)", fontweight="bold")
-    ax.set_ylabel("Speed (m/s) / Yaw Rate (rad/s)", fontweight="bold")
-    ax.set_title("Angular Alignment, Creep Approach, and TCRT5000 Zero-Velocity Lock", fontsize=10.0)
-    ax.legend(loc="upper right", fontsize=8.4)
+    ax.set_ylabel("Linear Speed (m/s)", fontweight="bold", color=COLOR_PRIMARY)
+    ax.tick_params(axis="y", colors=COLOR_PRIMARY)
+    vmin = min(float(np.min(v_lin)), 0.0)
+    vmax = max(float(np.max(v_lin)), 0.03)
+    ax.set_ylim(vmin * 1.25 - 0.004, vmax * 1.45)
     style_axes(ax)
 
-    # Panel (1,1): Pitch Stability & Motor Voltages
+    ax2 = ax.twinx()
+    l2 = ax2.plot(t, ev["yaw_rate"], color=COLOR_PURPLE, lw=1.3, ls="--", label="Body Yaw Rate (rad/s)")
+    ax2.set_ylabel("Body Yaw Rate (rad/s)", fontweight="bold", color=COLOR_PURPLE)
+    ax2.tick_params(axis="y", colors=COLOR_PURPLE)
+    ax2.spines["top"].set_visible(False)
+    yaw_max = max(0.15, float(np.max(np.abs(ev["yaw_rate"]))) * 1.25)
+    ax2.set_ylim(-yaw_max, yaw_max)
+
+    ax.set_title("Angular Alignment, Creep Approach, and TCRT5000 Zero-Velocity Lock", fontsize=10.0)
+    lines = l1 + l2
+    ax.legend(lines, [ln.get_label() for ln in lines], loc="upper right", fontsize=8.0)
+
+    # Panel (1,1): Pitch Stability & Motor Voltages (Dual Y-Axis)
     ax = axes[1, 1]
-    ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.6, label="Body Pitch Angle (deg)")
-    ax.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.1, alpha=0.85, label="Left Motor Voltage (V)")
-    ax.plot(t, ev["right_volts"], color=COLOR_PRIMARY, lw=1.1, ls="--", alpha=0.85, label="Right Motor Voltage (V)")
+    l1 = ax.plot(t, ev["pitch"], color=COLOR_SECONDARY, lw=1.6, label="Body Pitch Angle (deg)")
+    ax.axhline(0.0, color=COLOR_REF, ls=":", lw=0.8)
     ax.set_xlabel("Time (s)", fontweight="bold")
-    ax.set_ylabel("Pitch (deg) / Voltage (V)", fontweight="bold")
+    ax.set_ylabel("Body Pitch Angle (deg)", fontweight="bold", color=COLOR_SECONDARY)
+    ax.tick_params(axis="y", colors=COLOR_SECONDARY)
+    p_lim = max(0.8, float(np.max(np.abs(ev["pitch"]))) * 1.35)
+    ax.set_ylim(-p_lim, p_lim)
+    style_axes(ax)
+
+    ax2 = ax.twinx()
+    l2 = ax2.plot(t, ev["left_volts"], color=COLOR_ACTUATOR, lw=1.1, alpha=0.88, label="Left Motor Voltage (V)")
+    l3 = ax2.plot(t, ev["right_volts"], color=COLOR_PRIMARY, lw=1.1, ls="--", alpha=0.85, label="Right Motor Voltage (V)")
+    ax2.set_ylabel("Motor Voltage (V)", fontweight="bold", color=COLOR_PRIMARY)
+    ax2.tick_params(axis="y", colors=COLOR_PRIMARY)
+    ax2.spines["top"].set_visible(False)
+    v_lim = max(1.5, float(np.max(np.abs(ev["left_volts"]))), float(np.max(np.abs(ev["right_volts"])))) * 1.25
+    ax2.set_ylim(-v_lim, v_lim)
+
     ax.set_title(
         f"Balance Stability During Docking | Medicine Box Drops: {int(np.max(ev['box_dropped']))}",
         fontsize=10.2,
     )
-    ax.legend(loc="upper right", fontsize=8.0)
-    style_axes(ax)
+    lines = l1 + l2 + l3
+    ax.legend(lines, [ln.get_label() for ln in lines], loc="upper right", fontsize=7.8)
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     out_path = FIG_DIR / "python_fig5_ir_homing_docking_response.png"
@@ -787,14 +873,39 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
     # Panel (0,0): Channel & Bus Current During Driving
     ax = axes[0, 0]
     d_el = elec["driving"]
-    ax.plot(d_el["time"], d_el["i_bus"], color=COLOR_PRIMARY, lw=1.5, label=f"Total Battery Current (Mean: {d_el['i_avg']:.2f} A)")
-    ax.plot(d_el["time"], d_el["i_chan"], color=COLOR_ACTUATOR, lw=1.2, ls="--", label=f"Single-Channel Current (Peak: {d_el['i_chan_max']:.2f} A)")
-    ax.axhline(3.0, color=COLOR_ACCENT, ls=":", lw=1.4, label="3.0 A Glass Fuse Rating")
-    ax.axhline(1.2, color=COLOR_PURPLE, ls="-.", lw=1.1, label="TB6612FNG Continuous Limit (1.2 A)")
+    ax.plot(
+        d_el["time"],
+        d_el["i_bus"],
+        color=COLOR_PRIMARY,
+        lw=1.5,
+        label=f"12 V Battery Bus Current (PWM Buck, Mean: {d_el['i_avg']:.2f} A)",
+    )
+    ax.plot(
+        d_el["time"],
+        d_el["i_chan"],
+        color=COLOR_ACTUATOR,
+        lw=1.2,
+        ls="--",
+        label=f"Motor Winding Current 1-Ch (Peak: {d_el['i_chan_max']:.2f} A)",
+    )
+    ax.axhline(1.2, color=COLOR_PURPLE, ls="-.", lw=1.2, label="TB6612FNG Continuous Limit (1.2 A)")
+    ax.text(
+        0.02,
+        0.93,
+        "3.0 A Glass Fuse Limit (>5× safety margin)",
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=7.9,
+        color=COLOR_ACCENT,
+        fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#FEF2F2", edgecolor="#FECACA", alpha=0.95),
+    )
     ax.set_xlabel("Time (s)", fontweight="bold")
     ax.set_ylabel("Current (A)", fontweight="bold")
+    ax.set_ylim(0.0, 1.45)
     ax.set_title("Module B (0.8–1.2 m Drive): Current Profile and Safety Limits", fontsize=10.2)
-    ax.legend(loc="upper right", fontsize=8.0)
+    ax.legend(loc="upper right", fontsize=7.6)
     style_axes(ax)
 
     # Panel (0,1): Total Power Consumption
@@ -803,9 +914,22 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
     h_el = elec["homing"]
     ax.plot(p_el["time"], p_el["p_total"], color=COLOR_PRIMARY, lw=1.4, label=f"Static + ±1.5 N Push (Mean: {np.mean(p_el['p_total']):.2f} W)")
     ax.plot(h_el["time"], h_el["p_total"], color=COLOR_SECONDARY, lw=1.4, ls="--", label=f"Autonomous IR Homing (Mean: {np.mean(h_el['p_total']):.2f} W)")
-    ax.axhline(36.0, color=COLOR_ACCENT, ls=":", lw=1.3, label="3 A Fuse Power Limit (36 W @ 12 V)")
+    max_p = max(float(np.max(p_el["p_total"])), float(np.max(h_el["p_total"])))
+    ax.text(
+        0.02,
+        0.93,
+        "3 A Fuse Power Limit: 36 W @ 12 V (>10× margin)",
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=7.9,
+        color=COLOR_ACCENT,
+        fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#FEF2F2", edgecolor="#FECACA", alpha=0.95),
+    )
     ax.set_xlabel("Time (s)", fontweight="bold")
     ax.set_ylabel("Instantaneous Power (W)", fontweight="bold")
+    ax.set_ylim(0.0, max(6.0, max_p * 1.45))
     ax.set_title("12 V Battery Bus Total Power Draw (Logic + 2x JGB37)", fontsize=10.2)
     ax.legend(loc="upper right", fontsize=8.0)
     style_axes(ax)
@@ -817,23 +941,34 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
     avg_vals = [float(elec[k]["i_avg"]) for k, _ in scenarios]
     peak_vals = [float(elec[k]["i_peak"]) for k, _ in scenarios]
     chan_vals = [float(elec[k]["i_chan_max"]) for k, _ in scenarios]
-    ax.bar(x_pos - w_bar, avg_vals, width=w_bar, color=COLOR_PRIMARY, label="Mean Battery Current (A)")
-    ax.bar(x_pos, peak_vals, width=w_bar, color=COLOR_ACTUATOR, label="Peak Battery Current (A)")
-    ax.bar(x_pos + w_bar, chan_vals, width=w_bar, color=COLOR_PURPLE, label="Single-Channel Peak (A)")
-    ax.axhline(3.0, color=COLOR_ACCENT, ls="--", lw=1.3, label="3.0 A Glass Fuse Limit")
+    ax.bar(x_pos - w_bar, avg_vals, width=w_bar, color=COLOR_PRIMARY, label="Mean 12 V Bus Current (A)")
+    ax.bar(x_pos, peak_vals, width=w_bar, color=COLOR_ACTUATOR, label="Peak 12 V Bus Current (A)")
+    ax.bar(x_pos + w_bar, chan_vals, width=w_bar, color=COLOR_PURPLE, label="Peak 1-Ch Motor Winding* (A)")
     ax.axhline(1.2, color=PALETTE["slate"], ls=":", lw=1.2, label="TB6612 Cont. Limit (1.2 A)")
+    ax.text(
+        0.02,
+        0.64,
+        "3.0 A Glass Fuse Limit (>5× margin)\n*PWM buck effect: I_bus ≈ (|V|/12)·I_motor + I_logic",
+        transform=ax.transAxes,
+        ha="left",
+        va="center",
+        fontsize=7.4,
+        color="#334155",
+        bbox=dict(boxstyle="round,pad=0.22", facecolor="#F8FAFC", edgecolor="#CBD5E1", alpha=0.95),
+    )
     ax.set_xticks(x_pos)
     ax.set_xticklabels([lbl for _, lbl in scenarios], fontsize=8.6)
     ax.set_ylabel("Current (A)", fontweight="bold")
-    ax.set_ylim(0.0, 3.45)
+    ax.set_ylim(0.0, 1.55)
     ax.set_title("Current Safety Margins Across All Operating Modes", fontsize=10.2)
-    ax.legend(loc="upper right", fontsize=7.6, ncol=2)
+    ax.legend(loc="upper right", fontsize=7.3, ncol=2)
     style_axes(ax, grid_axis="y")
 
     # Panel (1,1): Estimated 3S 18650 (2000 mAh) Runtime
     ax = axes[1, 1]
     runtimes = [float(elec[k]["runtime_h"]) for k, _ in scenarios]
     bars = ax.barh(x_pos, runtimes, color=COLOR_SECONDARY, alpha=0.88, height=0.52)
+    ax.axvline(2.0, color=COLOR_ACCENT, ls="--", lw=1.3, label="Field Load Est. (~1.0 A: 1.5–2.0 h)")
     ax.set_yticks(x_pos)
     ax.set_yticklabels([lbl for _, lbl in scenarios], fontsize=8.8)
     ax.invert_yaxis()
@@ -850,6 +985,7 @@ def plot_fig7_power_budget_and_current(traces: dict[str, dict[str, dict[str, np.
             fontweight="bold",
             color="#0F4C3A",
         )
+    ax.legend(loc="lower right", fontsize=7.9)
     style_axes(ax, grid_axis="x")
 
     fig.tight_layout(rect=[0, 0, 1, 0.96])

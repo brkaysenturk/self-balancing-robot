@@ -54,7 +54,7 @@
 
 - **Neden 150 × 100 mm?**
   - **Tekerlek Koruması (Doğal Tampon):** Tekerlek çapı 85 mm, şasi derinliği 100 mm'dir. Şasi, tekerleklerin önünden ve arkasından 7.5'ar mm taşarak engellere karşı güçlü tampon görevi görür.
-  - **Geniş Güç ve Kontrol Alanı:** 150 mm genişlik sayesinde Katman 2'de 3S 18650 batarya (`58 × 74 mm`), XL4016 alüminyum soğutuculu regülatör (`37 × 60 mm`) ve 5'li WAGO 221-415 güç dağıtıcıları rahatça yerleşir. Katman 3'te ise shield'sız çıplak ESP32 DevKit V1 (`55 × 28 mm`) ve yan USB bağlantısı için geniş montaj payı kalır.
+  - **Geniş Güç ve Kontrol Alanı:** 150 mm genişlik sayesinde Katman 2'de 3S 18650 batarya + BMS (`70 × 75 mm`), XL4016 alüminyum soğutuculu regülatör (`37 × 60 mm`) ve 2x 5'li WAGO 221-415 (`+12 V` / `Ana GND`) rahatça yerleşir. Katman 3'te ise ESP32 Pertinaks (`70 × 35 mm`, dahili 3.3V/GND barası) ve yan USB bağlantısı için geniş montaj payı kalır.
   - **İlaç Kutusu Oranı:** Katman 4'teki 80 × 26 mm kaset yuvası plakanın tam ortasında dengeli durur; üst kat yüksek akımlı güç hatlarından tamamen arındırılmıştır.
   - **Hammadde Verimi:** 4 katmanın tamamı standart 35 × 50 cm Dekota tabakasından sıfır fire ve rahat kesim payıyla çıkar.
 
@@ -77,9 +77,9 @@
 
 ### 3.5. 4 Katmanın İşlev Dağılımı
 
-1. **Katman 1 (Taban / Base Deck):** Alt-montaj JGB37 Motor L-braketleri, **TB6612FNG Motor Sürücüsü (`20 × 17 mm`, Merkezde)**, sol/sağ 2x 5'li WAGO 221-415 (`3.3 V` ve `GND`), ön orta kenarda TCRT5000 (2.5 cm yakınlık sensörü), ön kenara sıfır şarj temas pedleri (2x 15×6 mm), Dikey kablo bacası (36×12 mm).
-2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi (58×74 mm, 4x 4×18 mm cırt bant yarığı), XL4016 8A regülatör (`37 × 60 mm`, soğutuculu, spacer ile), sol kanatta 2x 5'li WAGO 221-415 (`+12 V` ve `Ana GND`), KCD11 Rocker Switch (19×13 mm, arka yüzeyde 5 mm Dekota için inceltme), 3A Panel Tipi Cam Sigorta (Ø12.2 mm), dikey kablo bacası (36×12 mm).
-3. **Katman 3 (Kontrol / Brain Deck):** 1x 5'li WAGO 221-415 (`3.3 V` üst dağıtım; sensör `GND`'leri ESP32 `GND` pinlerinden), çıplak ESP32 DevKit V1 (shield'sız, 55×28 mm), **MPU-6050 (Tam merkez X=0, Y=0)**, Ön kenarda 85 mm aralıklı 2x TSOP2238 IR gözleri, Dikey kablo bacası (36×12 mm).
+1. **Katman 1 (Taban / Base Deck):** Alt-montaj JGB37 Motor L-braketleri, **TB6612FNG Pertinaks (`85 × 48 mm`, soket + 470 uF + 10k + 3x klemens + 3.3V/GND bara)**, ön orta kenarda TCRT5000 (2.5 cm yakınlık sensörü), ön kenara sıfır şarj temas pedleri (2x 15×6 mm), Dikey kablo bacası (36×12 mm).
+2. **Katman 2 (Güç / Power Deck):** 3S 18650 Li-ion batarya paketi + BMS (`70 × 75 mm`, 4x 4×18 mm cırt bant yarığı), XL4016 8A regülatör (`37 × 60 mm`, soğutuculu, spacer ile), sol kanatta 2x 5'li WAGO 221-415 (`+12 V` ve `Ana GND`), KCD11 Rocker Switch (19×13 mm, arka yüzeyde 5 mm Dekota için inceltme), 3A Panel Tipi Cam Sigorta (Ø12.2 mm), dikey kablo bacası (36×12 mm).
+3. **Katman 3 (Kontrol / Brain Deck):** **ESP32 Pertinaks (`70 × 35 mm`, soket + 3.3V/GND header barası)**, **MPU-6050 (Tam merkez X=0, Y=0, 2x M3 vidalı rijit montaj)**, Ön kenarda 85 mm aralıklı 2x TSOP2238 IR gözleri, Dikey kablo bacası (36×12 mm).
 4. **Katman 4 (Tavan / Top Deck):** **80 × 26 mm Aspirin/Parol kaset yuvası** (tam kesilmeyen kaset iç sınırı), Durum/Şarj LED'i (Ø5.0 mm) ve deliksiz yekpare tavan plakası.
 
 ---
@@ -143,17 +143,18 @@
 ## 6. Dizin Ağacı ve Dosya Yerleşimi
 
 ```text
-self_balancing_robot/
-├── .github/workflows/ci.yml              # Python 3.10-3.12 test ve ruff matrisi
+self-balancing-robot/
+├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI matrisi
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
+│   ├── thesis_style.py                   # Birleşik IEEE/tez 300 DPI grafik stili
 │   ├── comparison/                       # Sistem dinamiği ve Webots doğrulama grafik motoru
+│   │   ├── generate_diagrams.py          # Tez-tipi İngilizce SVG diyagram üreteci
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
+│   │   ├── plot_advanced_analysis.py       # Sim-to-Real (Fig 9), Bode/Kutup (Fig 10) ve Modül E (Fig 11) üreticisi
 │   │   ├── plot_before_after.py          # Öncesi / sonrası karşılaştırma grafiği üreticisi
-│   │   ├── plot_controller_upgrade_before_after.py # Kontrolcü mimarisi ve retune Before/After grafiği
 │   │   ├── plot_webots_optuna_before_after.py # 320 denemelik paralel Webots Optuna Before/After + yakınsama panosu
-│   │   ├── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği
-│   │   └── plot_optuna_sweep.py          # Birleşik Optuna 5-hedef yakınsama ve karşılaştırma panosu
+│   │   └── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği
 │   ├── controllers/                      # Kontrolcü tasarım ve optimizasyon araçları
 │   │   ├── optimize_controllers.py       # Kalıcı <extern> paralel işçili Webots Optuna TPE (pid, lqi, dob, lqi_dob, pid_dob)
 │   │   ├── optuna_utils.py               # Boyuta ölçekli deneme bütçesi (20*d) ve startup deneme hesabı
@@ -161,13 +162,14 @@ self_balancing_robot/
 │   │   ├── run_all_webots_optuna.py      # Sıralı 3-hedef paralel Optuna orkestratörü
 │   │   ├── lqi/                          # DARE tabanlı 5-durumlu LQI sentezi (design_lqi.py, lqi_gains.json)
 │   │   └── pid/                          # Gerilim tabanlı kaskad PID Optuna TPE araması ve sonuçları
-│   └── figures/python/                   # 300 DPI figürler (python_fig1-8, pid_vs_lqi, optuna_controller_sweep, webots_optuna_*)
+│   └── figures/python/                   # 300 DPI figürler (python_fig1-11, pid_vs_lqi, before_after, webots_optuna_*)
 ├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Proje dokümantasyonu ve şartnameler
 │   ├── specs/                            # Resmi şartname, takvim ve tanıtım PDF'leri
 │   ├── reports/                          # FR-1558 yönetim planı ve proje raporları
-│   ├── cad/                              # Lazer kesim DXF ve teknik SVG şablonları (150x100 mm)
+│   ├── cad/                              # Lazer kesim DXF, teknik SVG ve A4 PDF şablonları (dekota_kesim_sablonu_1e1_A4.pdf, dekota_katman2_tek_1e1_A4.pdf)
 │   ├── assets/                           # self_balancing_robot_architecture.svg, self_balancing_robot_flowchart.svg
+│   ├── hardware_measurements.md          # Gerçek donanım masaüstü ölçüm ve montaj kaydı
 │   ├── voltage_model.md                  # DC motor ve TB6612 gerilim/tork modeli varsayımları
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
@@ -175,10 +177,11 @@ self_balancing_robot/
 ├── logs/                                 # Telemetri CSV ve test günlükleri
 ├── self_balancing_robot/                 # Bağımsız çekirdek robot yazılım paketi
 │   ├── __init__.py                       # Paket dışa aktarımları
-│   ├── _drive_base.py                    # Ortak odometri, kayan çipa, hız-kapılı sürtünme ve yönelim tutmalı PI dönüş sınıfı
+│   ├── _drive_base.py                    # Ortak odometri, kayan çıpa, hız-kapılı sürtünme ve yönelim tutmalı PI dönüş sınıfı
 │   ├── config.py                         # SSOT merkezi konfigürasyon (CONFIG / RobotConfig)
 │   ├── dc_motor_model.py                 # JGB37 armatür direnci, ters EMK, redüktör ve sürtünme modeli
 │   ├── disturbance_observer.py           # Paylaşılan açısal-momentum Q-filtreli bozucu gözlemleyicisi
+│   ├── hardware_plant.py                 # Donanım faz gecikmesi, dişli boşluğu, 1320 PPR ve pil çökmesi modeli
 │   ├── ir_homing.py                      # 38 kHz IR verici, 2x TSOP2238 ve TCRT5000 yanaşma kontrolcüsü
 │   ├── launcher.py                       # Kök çalıştırıcı CLI modülü
 │   ├── lqi_controller.py                 # 5-durumlu ayrık zamanlı LQI (DARE) ve PI dönüş kontrolcüsü
@@ -214,6 +217,7 @@ self_balancing_robot/
   - Gerilim Tabanlı Kaskad PID & PI Dönüş Kontrolcüsü: [pid_controller.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/pid_controller.py) (`PIDController`)
   - 5-Durumlu Ayrık Zamanlı LQI Kontrolcüsü: [lqi_controller.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/lqi_controller.py) (`LQIController`, `LQIGains`)
   - Paylaşılan Açısal-Momentum DOB: [disturbance_observer.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/disturbance_observer.py) (`DisturbanceObserver`)
+  - Donanım Gecikme, Dişli Boşluğu & Pil Çökmesi Modeli: [hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py) (`HardwarePlantModel`)
   - 2-Durumlu Kalman Sensör Füzyonu: [sensor_fusion.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/sensor_fusion.py) (`SensorFusion`)
   - Zaman Serisi Telemetri Kaydedici: [telemetry.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/telemetry.py) (`TelemetryLogger`)
   - Sistem ve Durum Diyagramları: [self_balancing_robot_flowchart.svg](file:///c:/YTU/self-balancing-robot/docs/assets/self_balancing_robot_flowchart.svg), [self_balancing_robot_architecture.svg](file:///c:/YTU/self-balancing-robot/docs/assets/self_balancing_robot_architecture.svg)
@@ -225,7 +229,7 @@ self_balancing_robot/
 - **Tekerlekler:** 85 mm çap (yarıçap R = 0.0425 m), 190 mm iz genişliği (35 mm tekerlek ile her yanda 2.5 mm açıklık), kauçuk zemin sürtünmesi (`coulombFriction 1.8`), tekerlek eklem viskoz sönümlemesi (`dampingConstant 0.001 N*m*s/rad`).
 - **Taşıyıcı Kolonlar:** 4 adet M4 paslanmaz çelik tij (Ø4.0 mm tij / Ø4.4 mm delik, 122 mm boy, `X = +/- 67 mm, Y = +/- 42 mm`).
 - **Kütle ve Ağırlık Merkezi:** Gövde kütlesi 0.83 kg, tekerlekler dahil toplam kütle 0.97 kg, CoM mil ekseninden 55 mm yukarıda (yerden yaklaşık 97.5 mm).
-- **Bileşenler:** Taban katmanında TB6612FNG (`20 × 17 mm`), TCRT5000 (2.5 cm), 2x WAGO 221-415 ve JGB37 motorlar, Katman 2'de 3S 18650 Li-ion batarya (`58 × 74 mm`), XL4016 regülatör (`37 × 60 mm`), 2x WAGO 221-415 (`+12 V`/`Ana GND`), KCD11 switch ve 3A sigorta; Katman 3'te 1x WAGO 221-415 (`3.3 V`), çıplak ESP32 DevKit V1 (`55 × 28 mm`, shield'sız) ve tam geometrik merkezde MPU-6050 (X=0, Y=0); Katman 4'te 80 × 26 mm Aspirin ilaç kutusu kaseti ve durum LED'i. E-stop devrilme emniyet kesicisi 36.0 derecedir.
+- **Bileşenler:** Taban katmanında TB6612FNG Pertinaks (`85 × 48 mm`, 3.3V/GND bara dahil), TCRT5000 (2.5 cm) ve JGB37 motorlar, Katman 2'de 3S 18650 Li-ion batarya + BMS (`70 × 75 mm`), XL4016 regülatör (`37 × 60 mm`), 2x WAGO 221-415 (`+12 V`/`Ana GND`), KCD11 switch ve 3A sigorta; Katman 3'te ESP32 Pertinaks (`70 × 35 mm`, 3.3V/GND header barası, üst WAGO kaldırıldı) ve tam geometrik merkezde 2x M3 vidalı MPU-6050 (X=0, Y=0); Katman 4'te 80 × 26 mm Aspirin ilaç kutusu kaseti ve durum LED'i. E-stop devrilme emniyet kesicisi 36.0 derecedir.
 
 ### 7.2. Kontrol ve Optimizasyon
 
@@ -234,7 +238,7 @@ self_balancing_robot/
 - **Motor Modeli ve İleri Besleme:** Gerilim komutu; hız-kapılı sürtünme telafisi (`stiction_tanh_gain = 1.5`) ve tekerlek başına yüzde 85 ters EMK ileri beslemesinden sonra 10-bit PWM (`max_pwm = 1023.0`) üzerinden [dc_motor_model.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/dc_motor_model.py) modeline uygulanır. Motor modeli armatür direnci, ters EMK, redüktör ve sürtünmeden fiziksel tork hesaplar; kaymayı Webots zemin teması çözer.
 - **Denge Öncelikli PI Dönüş Kontrolü:** Sağ/sol dönüş, iki enkoderin yarı hız farkından PI geri beslemesiyle (`KP_TURN = 0.70`, `KI_TURN = 4.00`, `TURN_INTEGRAL_LIMIT = 2.60`, `MAX_TURN_VOLTS = 3.00 V`) ve düz gidiş yönelim tutmayla (`kp_yaw_hold = 1.50`) kontrol edilir. Gerilim doyumunda dengeye mutlak öncelik verilir. `TURN_SPEED = 1.2 rad/s` mevcut geometride yaklaşık 31 derece/saniye gövde dönüş hedefidir.
 - **Doğrudan Paralel Webots Optimizasyonu:** Yeniden ayar yalnız doğrudan Webots ölçümleriyle yapılır: [optimize_controllers.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/optimize_controllers.py) (`--target pid|lqi|dob|lqi_dob|pid_dob`, `--workers`, kalıcı `<extern>` oturum + SQLite WAL) ve [run_all_webots_optuna.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/run_all_webots_optuna.py) Optuna adaylarını (`20 * d` deneme), [simulation_runner.py](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/simulation_runner.py) fizik koşularını ve puanlamayı yönetir. Mevcut kazançlar korunur; arama kaynak değerlerini otomatik değiştirmez.
-- **Donanım Kalibrasyon Sınırları:** Donanım hazır olduğunda motor/enkoder, batarya yük gerilimi, sürücü kayıpları, IMU statik açı ofseti (henüz donanım elde olmadığından sıfır korunur) ve kütle/ağırlık merkezi ölçülerek model ve ESP32 ayarı güncellenecektir. Öncesinde model sabitlerini ölçülmüş veri saymayın.
+- **Donanım Kalibrasyon Sınırları:** Gerçek donanım masaüstü ölçümleri [hardware_measurements.md](file:///c:/YTU/self-balancing-robot/docs/hardware_measurements.md) dosyasında kayıt altına alınmaktadır (tekerlek + kaplin `95 g`, 3S batarya + BMS `70 × 75 × 20 mm`, `R_ARMATURE = 4.2 Ohm`, MPU-6500 `WHO_AM_I = 0x70`, `1321.7 PPR` doğrulaması tamamlandı; kalan TB6612/motor dinamik ölçümleri devam etmektedir). Tüm bileşen testleri tamamlandığında elde edilen veriler `robot_config.h`, `config.py` ve `design_lqi.py` dosyalarına işlenecektir; öncesinde henüz ölçülmemiş model sabitlerini ölçülmüş veri saymayın.
 - **Kayıtlar ve Belgeler:** Tam katsayılar ve son test özeti `analysis/controllers/` altında ([pid_candidate_params.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_candidate_params.json), [lqi_gains.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/lqi/lqi_gains.json), [pid_optuna_results.json](file:///c:/YTU/self-balancing-robot/analysis/controllers/pid/pid_optuna_results.json)) korunur. Model varsayımları [voltage_model.md](file:///c:/YTU/self-balancing-robot/docs/voltage_model.md) ve optimizasyon yöntemi [pid_optimization.md](file:///c:/YTU/self-balancing-robot/docs/pid_optimization.md) belgelerindedir.
 - **Teleoperasyon Tuşları:** W/S ileri/geri, A/D dönüş, Space frenleme, H otonom IR yanaşma, M canlı `PID <-> LQI` geçişi, O canlı `DOB` aç/kapa (varsayılan kapalı), P dış dürtme, R fizik ve kontrolcü sıfırlamasıdır. İtme sonrası eski konuma dönmek zorunlu değildir.
 
@@ -247,7 +251,7 @@ self_balancing_robot/
 
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
-- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **71 testin tamamı (66 birim + 5 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 66 birim testi 4 saniyenin altında tamamlanır. Donanım faz gecikmesi, dişli boşluğu, 1320 PPR enkoder nicemlemesi ve 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile modellenir ve `ROBOT_HARDWARE_FIDELITY=1` / `--hardware-fidelity` ile açılır (varsayılan `False`, böylece sıfır gecikmede optimize edilen SSOT Trial #100/#71 regresyon paketi korunur; ESP32 tarafında ise `HARDWARE_BRINGUP_SAFE_GAINS` bayrağı ve paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) mevcuttur).
+- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **72 testin tamamı (67 birim + 5 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 67 birim testi 4 saniyenin altında tamamlanır. Donanım faz gecikmesi, dişli boşluğu, 1320 PPR enkoder nicemlemesi ve 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile modellenir ve `ROBOT_HARDWARE_FIDELITY=1` / `--hardware-fidelity` ile açılır (varsayılan `False`, böylece sıfır gecikmede optimize edilen SSOT Trial #100/#71 regresyon paketi korunur; ESP32 tarafında ise `HARDWARE_BRINGUP_SAFE_GAINS` bayrağı ve paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) mevcuttur).
 - **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
 - **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
 - **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.

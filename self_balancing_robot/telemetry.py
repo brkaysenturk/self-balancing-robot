@@ -51,7 +51,7 @@ class TelemetryLogger:
         if self.file and step % 2 == 0:
             est_val = pitch_deg if pitch_est_deg is None else pitch_est_deg
             line = (
-                f"{sim_time:.3f},{step},{pitch_deg:.2f},{est_val:.2f},{pitch_rate_dps:.2f},"
+                f"{sim_time:.3f},{step},{pitch_deg:.4f},{est_val:.4f},{pitch_rate_dps:.3f},"
                 f"{vel_meas:.3f},{vel_target:.3f},{cmd_left:.2f},{cmd_right:.2f},{pos_m:.3f}\n"
             )
             self.file.write(line)
