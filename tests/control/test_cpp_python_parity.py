@@ -128,7 +128,6 @@ class CppPythonParityTests(unittest.TestCase):
                 "g++",
                 "-std=c++17",
                 "-O2",
-                "-DHARDWARE_BRINGUP_SAFE_GAINS=0",
                 f"-I{ESP_INC}",
                 str(harness_cpp),
                 str(ESP_SRC / "sensor_fusion.cpp"),

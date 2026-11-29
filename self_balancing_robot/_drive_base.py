@@ -12,7 +12,10 @@ alt katmandir:
 ================================================================================
 """
 
+import json
 import math
+import os
+from pathlib import Path
 
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import DCMotorModel, clamp
@@ -77,6 +80,36 @@ class _DifferentialDriveBase:
         self.yaw_diff: float = 0.0
         self.target_yaw_diff: float = 0.0
         self._was_turning: bool = False
+
+        turn_params_file = os.environ.get("TURN_PARAMS_FILE")
+        if turn_params_file:
+            values = json.loads(Path(turn_params_file).read_text(encoding="utf-8"))
+            key_map = {
+                "kp_turn": "KP_TURN",
+                "ki_turn": "KI_TURN",
+                "kp_yaw_hold": "kp_yaw_hold",
+                "turn_friction_tanh_gain": "turn_friction_tanh_gain",
+                "turn_damping_ke_ratio": "turn_damping_ke_ratio",
+            }
+            if not isinstance(values, dict) or not values:
+                raise ValueError("TURN_PARAMS_FILE must contain a non-empty JSON object")
+            unknown = set(values) - set(key_map)
+            if unknown:
+                raise ValueError(f"Unknown turning parameter keys: {sorted(unknown)}")
+            for key, value in values.items():
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                ):
+                    raise ValueError(f"Invalid turning parameter {key}: {value!r}")
+                val_f = float(value)
+                if key == "turn_damping_ke_ratio":
+                    if val_f < 0.0:
+                        raise ValueError(f"Invalid turning parameter {key}: {value!r}")
+                elif val_f <= 0.0:
+                    raise ValueError(f"Invalid turning parameter {key}: {value!r}")
+                setattr(self, key_map[key], val_f)
 
     def update_odometry(
         self,

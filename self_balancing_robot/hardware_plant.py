@@ -24,17 +24,6 @@ from .config import CONFIG, RobotConfig
 from .dc_motor_model import DCMotorModel, clamp
 
 
-def _parse_bool_env(val: str | None, default: bool) -> bool:
-    if val is None or val.strip() == "":
-        return default
-    low = val.strip().lower()
-    if low in ("1", "true", "yes", "on"):
-        return True
-    if low in ("0", "false", "no", "off"):
-        return False
-    return default
-
-
 def _parse_float_env(val: str | None, default: float) -> float:
     if val is None or val.strip() == "":
         return default
@@ -42,13 +31,12 @@ def _parse_float_env(val: str | None, default: float) -> float:
 
 
 class HardwarePlantModel:
-    """Donanim faz gecikmesi, backlash, enkoder nicemlemesi ve pil cokmesi modeli."""
+    """Her zaman etkin donanim faz gecikmesi, backlash, enkoder nicemlemesi ve pil cokmesi modeli."""
 
     def __init__(
         self,
         cfg: RobotConfig = CONFIG,
         *,
-        enabled: bool | None = None,
         imu_delay_s: float | None = None,
         actuator_tau_s: float | None = None,
         gearbox_backlash_deg: float | None = None,
@@ -60,25 +48,26 @@ class HardwarePlantModel:
         com_offset_z_m: float | None = None,
         motor_asymmetry: float | None = None,
     ) -> None:
-        h = cfg.hardware
+        mech = cfg.mechanics
+        mot = cfg.motor
+        fus = cfg.fusion
         self.cfg = cfg
-        self.enabled: bool = h.enabled if enabled is None else bool(enabled)
-        self.imu_delay_s: float = max(0.0, h.imu_delay_s if imu_delay_s is None else float(imu_delay_s))
-        self.actuator_tau_s: float = max(0.0, h.actuator_tau_s if actuator_tau_s is None else float(actuator_tau_s))
+        self.imu_delay_s: float = max(0.0, fus.imu_delay_s if imu_delay_s is None else float(imu_delay_s))
+        self.actuator_tau_s: float = max(0.0, mot.actuator_tau_s if actuator_tau_s is None else float(actuator_tau_s))
         self.gearbox_backlash_deg: float = max(
-            0.0, h.gearbox_backlash_deg if gearbox_backlash_deg is None else float(gearbox_backlash_deg)
+            0.0, mot.gearbox_backlash_deg if gearbox_backlash_deg is None else float(gearbox_backlash_deg)
         )
-        self.encoder_ppr: float = max(0.0, h.encoder_ppr if encoder_ppr is None else float(encoder_ppr))
+        self.encoder_ppr: float = max(0.0, mot.encoder_ppr if encoder_ppr is None else float(encoder_ppr))
         self.battery_internal_r: float = max(
-            0.0, h.battery_internal_r if battery_internal_r is None else float(battery_internal_r)
+            0.0, mot.battery_internal_r if battery_internal_r is None else float(battery_internal_r)
         )
         self.gyro_bias_init_rads: float = (
-            h.gyro_bias_init_rads if gyro_bias_init_rads is None else float(gyro_bias_init_rads)
+            fus.gyro_bias_init_rads if gyro_bias_init_rads is None else float(gyro_bias_init_rads)
         )
-        self.com_offset_x_m: float = h.com_offset_x_m if com_offset_x_m is None else float(com_offset_x_m)
-        self.com_offset_y_m: float = h.com_offset_y_m if com_offset_y_m is None else float(com_offset_y_m)
-        self.com_offset_z_m: float = h.com_offset_z_m if com_offset_z_m is None else float(com_offset_z_m)
-        asym_raw = h.motor_asymmetry if motor_asymmetry is None else float(motor_asymmetry)
+        self.com_offset_x_m: float = mech.com_offset_x_m if com_offset_x_m is None else float(com_offset_x_m)
+        self.com_offset_y_m: float = mech.com_offset_y_m if com_offset_y_m is None else float(com_offset_y_m)
+        self.com_offset_z_m: float = mech.com_offset_z_m if com_offset_z_m is None else float(com_offset_z_m)
+        asym_raw = mot.motor_asymmetry if motor_asymmetry is None else float(motor_asymmetry)
         self.motor_asymmetry: float = clamp(asym_raw, -0.30, 0.30)
 
         self._imu_buf: deque[tuple[float, float, float]] = deque(maxlen=64)
@@ -93,21 +82,21 @@ class HardwarePlantModel:
         cls, cfg: RobotConfig = CONFIG, env: Mapping[str, str] | None = None
     ) -> "HardwarePlantModel":
         src = os.environ if env is None else env
-        h = cfg.hardware
-        enabled = _parse_bool_env(src.get("ROBOT_HARDWARE_FIDELITY"), h.enabled)
-        imu_delay_s = _parse_float_env(src.get("DOMAIN_IMU_DELAY_S"), h.imu_delay_s)
-        actuator_tau_s = _parse_float_env(src.get("DOMAIN_ACTUATOR_TAU_S"), h.actuator_tau_s)
-        gearbox_backlash_deg = _parse_float_env(src.get("DOMAIN_BACKLASH_DEG"), h.gearbox_backlash_deg)
-        encoder_ppr = _parse_float_env(src.get("DOMAIN_ENCODER_PPR"), h.encoder_ppr)
-        battery_internal_r = _parse_float_env(src.get("DOMAIN_BATT_INTERNAL_R"), h.battery_internal_r)
-        gyro_bias_init_rads = _parse_float_env(src.get("DOMAIN_GYRO_BIAS_RADS"), h.gyro_bias_init_rads)
-        com_offset_x_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_X_MM"), h.com_offset_x_m * 1000.0) / 1000.0
-        com_offset_y_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_Y_MM"), h.com_offset_y_m * 1000.0) / 1000.0
-        com_offset_z_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_Z_MM"), h.com_offset_z_m * 1000.0) / 1000.0
-        motor_asymmetry = _parse_float_env(src.get("DOMAIN_MOTOR_ASYMMETRY"), h.motor_asymmetry)
+        mech = cfg.mechanics
+        mot = cfg.motor
+        fus = cfg.fusion
+        imu_delay_s = _parse_float_env(src.get("DOMAIN_IMU_DELAY_S"), fus.imu_delay_s)
+        actuator_tau_s = _parse_float_env(src.get("DOMAIN_ACTUATOR_TAU_S"), mot.actuator_tau_s)
+        gearbox_backlash_deg = _parse_float_env(src.get("DOMAIN_BACKLASH_DEG"), mot.gearbox_backlash_deg)
+        encoder_ppr = _parse_float_env(src.get("DOMAIN_ENCODER_PPR"), mot.encoder_ppr)
+        battery_internal_r = _parse_float_env(src.get("DOMAIN_BATT_INTERNAL_R"), mot.battery_internal_r)
+        gyro_bias_init_rads = _parse_float_env(src.get("DOMAIN_GYRO_BIAS_RADS"), fus.gyro_bias_init_rads)
+        com_offset_x_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_X_MM"), mech.com_offset_x_m * 1000.0) / 1000.0
+        com_offset_y_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_Y_MM"), mech.com_offset_y_m * 1000.0) / 1000.0
+        com_offset_z_m = _parse_float_env(src.get("DOMAIN_COM_OFFSET_Z_MM"), mech.com_offset_z_m * 1000.0) / 1000.0
+        motor_asymmetry = _parse_float_env(src.get("DOMAIN_MOTOR_ASYMMETRY"), mot.motor_asymmetry)
         return cls(
             cfg,
-            enabled=enabled,
             imu_delay_s=imu_delay_s,
             actuator_tau_s=actuator_tau_s,
             gearbox_backlash_deg=gearbox_backlash_deg,
@@ -145,7 +134,7 @@ class HardwarePlantModel:
         gx = float(gyro_x) + self.gyro_bias_init_rads
         ay = float(accel_y)
         az = float(accel_z)
-        if not self.enabled or self.imu_delay_s <= 1e-6 or dt <= 1e-6:
+        if self.imu_delay_s <= 1e-6 or dt <= 1e-6:
             return gx, ay, az
 
         sample = (gx, ay, az)
@@ -173,7 +162,7 @@ class HardwarePlantModel:
 
     def quantize_encoder(self, pos_rad: float) -> float:
         """4x kuadratur Hall enkoder aci nicemlemesi uygular."""
-        if not self.enabled or self.encoder_ppr <= 0.0:
+        if self.encoder_ppr <= 0.0:
             return float(pos_rad)
         tick_rad = (2.0 * math.pi) / self.encoder_ppr
         return round(float(pos_rad) / tick_rad) * tick_rad
@@ -227,14 +216,6 @@ class HardwarePlantModel:
         Donus: (tau_left, tau_right, i_left, i_right, v_batt_loaded)
         """
         vb_ocv = float(v_batt_ocv) if v_batt_ocv > 0.0 else motor.v_battery
-        if not self.enabled:
-            tau_l, i_l = motor.compute_torque(v_left_cmd, omega_left)
-            tau_r, i_r = motor.compute_torque(v_right_cmd, omega_right)
-            if abs(self.motor_asymmetry) > 1e-9:
-                tau_l *= 1.0 + self.motor_asymmetry
-                tau_r *= 1.0 - self.motor_asymmetry
-            return tau_l, tau_r, i_l, i_r, vb_ocv
-
         v_batt_loaded = clamp(vb_ocv - self.battery_internal_r * self._last_i_batt, 6.0, vb_ocv)
         v_l_clamped = clamp(v_left_cmd, -v_batt_loaded, v_batt_loaded)
         v_r_clamped = clamp(v_right_cmd, -v_batt_loaded, v_batt_loaded)

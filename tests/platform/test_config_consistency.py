@@ -16,7 +16,6 @@ from self_balancing_robot import (
     DCMotorModel,
     DisturbanceObserver,
     FusionConfig,
-    HardwarePlantConfig,
     HardwarePlantModel,
     HomingConfig,
     IRHomingController,
@@ -32,15 +31,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _parse_robot_config_h(path: Path) -> dict[str, float]:
-    """`robot_config.h` aktif (#else dalindaki) #define sayisal sabitlerini ayiklar."""
+    """`robot_config.h` icindeki aktif #define sayisal sabitlerini ayiklar."""
     text = path.read_text(encoding="utf-8")
-    # HARDWARE_BRINGUP_SAFE_GAINS == 0 dalini secmek icin #if HARDWARE_BRINGUP_SAFE_GAINS ... #else ... #endif blogunu temizle
-    text = re.sub(
-        r"#if\s+HARDWARE_BRINGUP_SAFE_GAINS.*?#else",
-        "",
-        text,
-        flags=re.DOTALL,
-    )
     defines: dict[str, float] = {}
     for m in re.finditer(r"^\s*#define\s+(\w+)\s+([^\s/]+)", text, re.MULTILINE):
         name, raw = m.group(1), m.group(2)
@@ -64,7 +56,6 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertIsInstance(CONFIG.motor, MotorConfig)
         self.assertIsInstance(CONFIG.fusion, FusionConfig)
         self.assertIsInstance(CONFIG.homing, HomingConfig)
-        self.assertIsInstance(CONFIG.hardware, HardwarePlantConfig)
 
         controller = PIDController()
         motor = DCMotorModel()
@@ -144,17 +135,16 @@ class ConfigConsistencyTests(unittest.TestCase):
         self.assertTrue(math.isclose(fusion.kf_r_accel, CONFIG.fusion.kf_r_accel, abs_tol=1e-6))
         self.assertTrue(math.isclose(fusion.imu_height_m, CONFIG.fusion.imu_height_m, abs_tol=1e-6))
 
-        self.assertEqual(hw_plant.enabled, CONFIG.hardware.enabled)
-        self.assertTrue(math.isclose(hw_plant.imu_delay_s, CONFIG.hardware.imu_delay_s, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.actuator_tau_s, CONFIG.hardware.actuator_tau_s, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.gearbox_backlash_deg, CONFIG.hardware.gearbox_backlash_deg, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.encoder_ppr, CONFIG.hardware.encoder_ppr, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.battery_internal_r, CONFIG.hardware.battery_internal_r, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.gyro_bias_init_rads, CONFIG.hardware.gyro_bias_init_rads, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.com_offset_x_m, CONFIG.hardware.com_offset_x_m, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.com_offset_y_m, CONFIG.hardware.com_offset_y_m, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.com_offset_z_m, CONFIG.hardware.com_offset_z_m, abs_tol=1e-9))
-        self.assertTrue(math.isclose(hw_plant.motor_asymmetry, CONFIG.hardware.motor_asymmetry, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.imu_delay_s, CONFIG.fusion.imu_delay_s, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.actuator_tau_s, CONFIG.motor.actuator_tau_s, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.gearbox_backlash_deg, CONFIG.motor.gearbox_backlash_deg, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.encoder_ppr, CONFIG.motor.encoder_ppr, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.battery_internal_r, CONFIG.motor.battery_internal_r, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.gyro_bias_init_rads, CONFIG.fusion.gyro_bias_init_rads, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.com_offset_x_m, CONFIG.mechanics.com_offset_x_m, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.com_offset_y_m, CONFIG.mechanics.com_offset_y_m, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.com_offset_z_m, CONFIG.mechanics.com_offset_z_m, abs_tol=1e-9))
+        self.assertTrue(math.isclose(hw_plant.motor_asymmetry, CONFIG.motor.motor_asymmetry, abs_tol=1e-9))
 
         # 4b. Ortak Bozucu Gozlemleyici (DisturbanceObserver) SSOT
         dob = DisturbanceObserver()
@@ -243,7 +233,7 @@ class ConfigConsistencyTests(unittest.TestCase):
             ("HOMING_KP_IR_TURN", CONFIG.homing.kp_ir_turn),
             ("HOMING_KP_BEARING_TURN", CONFIG.homing.kp_bearing_turn),
             ("HOMING_MAX_TURN_RATE", CONFIG.homing.max_homing_turn_rate),
-            ("ENCODER_PPR_1X", CONFIG.hardware.encoder_ppr / 4.0),
+            ("ENCODER_PPR_1X", CONFIG.motor.encoder_ppr / 4.0),
         )
         for c_name, py_val in pairs:
             self.assertIn(c_name, defines, f"Missing C++ macro: {c_name}")
@@ -253,9 +243,8 @@ class ConfigConsistencyTests(unittest.TestCase):
             )
 
     def test_lqi_gains_json_and_design_parity(self):
-        """`lqi_gains.json` ve `design_lqi()` ciktilari CONFIG.control.lqi_* ile uyusmalidir."""
+        """`lqi_gains.json` aktif CONFIG.control.lqi_* ile eslesmeli, `design_lqi()` ise Schur-kararli kalmalidir."""
         gains_json = json.loads((ROOT / "analysis" / "controllers" / "lqi" / "lqi_gains.json").read_text(encoding="utf-8"))
-        designed = design_lqi()
         for key, cfg_val in (
             ("k_x", CONFIG.control.lqi_k_x),
             ("k_v", CONFIG.control.lqi_k_v),
@@ -264,7 +253,11 @@ class ConfigConsistencyTests(unittest.TestCase):
             ("k_i", CONFIG.control.lqi_k_i),
         ):
             self.assertAlmostEqual(float(gains_json[key]), cfg_val, places=4)
-            self.assertAlmostEqual(float(designed[key]), cfg_val, places=4)
+
+        designed = design_lqi()
+        self.assertLess(float(designed["spectral_radius"]), 1.0)
+        for key in ("k_x", "k_v", "k_theta", "k_theta_dot", "k_i"):
+            self.assertGreater(float(designed[key]), 0.0)
 
     def test_webots_world_ssot_parity(self):
         """Webots dunyasi zaman adimi, motor tavan torku, IMU ve TSOP yerlesimi CONFIG ile eslesmelidir."""

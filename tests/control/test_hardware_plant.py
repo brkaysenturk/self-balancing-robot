@@ -14,7 +14,6 @@ class HardwarePlantModelTests(unittest.TestCase):
     def test_imu_fractional_delay_and_gyro_bias(self):
         plant = HardwarePlantModel(
             CONFIG,
-            enabled=True,
             imu_delay_s=0.005,
             gyro_bias_init_rads=0.01,
         )
@@ -32,20 +31,24 @@ class HardwarePlantModelTests(unittest.TestCase):
         self.assertAlmostEqual(ay2, 2.0, places=6)
 
     def test_encoder_quantization_1320_ppr(self):
-        plant = HardwarePlantModel(CONFIG, enabled=True, encoder_ppr=1320.0)
+        plant = HardwarePlantModel(CONFIG, encoder_ppr=1320.0)
         tick_rad = (2.0 * math.pi) / 1320.0
         q = plant.quantize_encoder(1.4 * tick_rad)
         self.assertAlmostEqual(q, tick_rad, places=9)
 
-        bypass = HardwarePlantModel(CONFIG, enabled=False, encoder_ppr=1320.0)
+        bypass = HardwarePlantModel(CONFIG, encoder_ppr=0.0)
         self.assertAlmostEqual(bypass.quantize_encoder(1.4 * tick_rad), 1.4 * tick_rad, places=9)
 
     def test_actuator_lag_battery_sag_and_gearbox_backlash(self):
         motor = DCMotorModel()
-        ideal = HardwarePlantModel(CONFIG, enabled=False)
+        ideal = HardwarePlantModel(
+            CONFIG,
+            actuator_tau_s=0.0,
+            gearbox_backlash_deg=0.0,
+            battery_internal_r=0.0,
+        )
         real = HardwarePlantModel(
             CONFIG,
-            enabled=True,
             actuator_tau_s=0.003,
             gearbox_backlash_deg=1.5,
             battery_internal_r=0.20,
@@ -75,7 +78,6 @@ class HardwarePlantModelTests(unittest.TestCase):
         # Dusuk kalkis geriliminde (0.8 V) backlash boslugunun tam asimi birden fazla adim alir
         gentle = HardwarePlantModel(
             CONFIG,
-            enabled=True,
             actuator_tau_s=0.0,
             gearbox_backlash_deg=3.0,
             battery_internal_r=0.0,
@@ -89,11 +91,13 @@ class HardwarePlantModelTests(unittest.TestCase):
         self.assertEqual(real._last_i_batt, 0.0)
         self.assertEqual(real._play_left, 0.0)
 
-    def test_from_env_override_enables_plant(self):
+    def test_from_env_uses_realistic_config_defaults(self):
         default_plant = HardwarePlantModel.from_env(CONFIG, {})
-        self.assertFalse(default_plant.enabled)
-        enabled_plant = HardwarePlantModel.from_env(CONFIG, {"ROBOT_HARDWARE_FIDELITY": "1"})
-        self.assertTrue(enabled_plant.enabled)
+        self.assertAlmostEqual(default_plant.imu_delay_s, CONFIG.fusion.imu_delay_s, places=9)
+        self.assertAlmostEqual(default_plant.actuator_tau_s, CONFIG.motor.actuator_tau_s, places=9)
+        self.assertAlmostEqual(default_plant.gearbox_backlash_deg, CONFIG.motor.gearbox_backlash_deg, places=9)
+        self.assertAlmostEqual(default_plant.encoder_ppr, CONFIG.motor.encoder_ppr, places=9)
+        self.assertAlmostEqual(default_plant.battery_internal_r, CONFIG.motor.battery_internal_r, places=9)
 
     def test_com_offset_and_motor_asymmetry(self):
         env = {
@@ -103,7 +107,6 @@ class HardwarePlantModelTests(unittest.TestCase):
             "DOMAIN_MOTOR_ASYMMETRY": "0.06",
         }
         plant = HardwarePlantModel.from_env(CONFIG, env)
-        self.assertFalse(plant.enabled)
         self.assertAlmostEqual(plant.com_offset_x_m, 0.004, places=9)
         self.assertAlmostEqual(plant.com_offset_y_m, -0.0035, places=9)
         self.assertAlmostEqual(plant.com_offset_z_m, 0.008, places=9)

@@ -94,11 +94,6 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Webots arayuz cizimini kapat (--no-rendering)",
     )
-    parser.add_argument(
-        "--hardware-fidelity",
-        action="store_true",
-        help="Donanim faz gecikmesi, disli boslugu, enkoder nicemlemesi ve pil cokmesi modelini ac",
-    )
     return parser
 
 
@@ -128,9 +123,6 @@ def main(argv: list[str] | None = None) -> int:
 
     env["ROBOT_CONTROLLER"] = args.controller
     env["ROBOT_ENABLE_DOB"] = "1" if args.dob else "0"
-    if args.hardware_fidelity:
-        env["ROBOT_HARDWARE_FIDELITY"] = "1"
-    hw_fid_on = env.get("ROBOT_HARDWARE_FIDELITY", "").strip().lower() in ("1", "true", "yes", "on")
 
     cmd = [webots_exe]
     if args.batch:
@@ -141,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(
         f"[LAUNCHER] Webots baslatiliyor (controller={args.controller.upper()}, "
-        f"dob={'ON' if args.dob else 'OFF'}, hw_fidelity={'ON' if hw_fid_on else 'OFF'})..."
+        f"dob={'ON' if args.dob else 'OFF'})..."
     )
     return subprocess.run(cmd, cwd=str(ROOT), env=env, check=False).returncode
 

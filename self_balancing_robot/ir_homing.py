@@ -12,8 +12,11 @@ otonom yanaşma komutlarını (`desired_v`, `desired_turn`) üretir.
 ================================================================================
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace as dc_replace
+import json
 import math
+import os
+from pathlib import Path
 
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import clamp
@@ -47,6 +50,33 @@ class IRHomingController:
     """
 
     def __init__(self, cfg: RobotConfig = CONFIG):
+        homing_params_file = os.environ.get("HOMING_PARAMS_FILE")
+        if homing_params_file:
+            values = json.loads(Path(homing_params_file).read_text(encoding="utf-8"))
+            allowed = {
+                "kp_ir_turn",
+                "kp_bearing_turn",
+                "cruise_speed_mps",
+                "creep_speed_mps",
+                "max_homing_turn_rate",
+                "dock_align_tolerance_rad",
+            }
+            if not isinstance(values, dict) or not values:
+                raise ValueError("HOMING_PARAMS_FILE must contain a non-empty JSON object")
+            unknown = set(values) - allowed
+            if unknown:
+                raise ValueError(f"Unknown homing parameter keys: {sorted(unknown)}")
+            overrides: dict[str, float] = {}
+            for key, value in values.items():
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or float(value) <= 0.0
+                ):
+                    raise ValueError(f"Invalid homing parameter {key}: {value!r}")
+                overrides[key] = float(value)
+            cfg = dc_replace(cfg, homing=dc_replace(cfg.homing, **overrides))
         self.cfg = cfg
         self.active: bool = False
         self.docked: bool = False
