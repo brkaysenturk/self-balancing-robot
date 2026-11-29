@@ -33,10 +33,19 @@ for _p in (str(ROOT), str(PID_OPT_DIR), str(LQI_OPT_DIR), str(CTRL_OPT_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from analysis.controllers.optuna_suite import (  # noqa: E402
+    build_motor_model,
+    build_runtime_controller,
+    parse_simulated_key,
+    scenarios_for_target,
+    score_arrays,
+    score_run_bundle,
+    scoring_profile_for_target,
+    should_early_stop,
+)
 from design_lqi import PlantParameters  # noqa: E402
 from self_balancing_robot import (  # noqa: E402
     CONFIG,
-    DCMotorModel,
     HardwarePlantModel,
     IRHomingController,
     LQIController,
@@ -85,8 +94,6 @@ class FastPythonPlantEvaluator:
         include_homing: bool = False,
         n_substeps: int = 5,
     ) -> None:
-        from optimize_controllers import scenarios_for_target, scoring_profile_for_target
-
         self.target = target
         self.seeds = tuple(seeds) if seeds else (42,)
         self.fast = bool(fast)
@@ -198,8 +205,6 @@ class FastPythonPlantEvaluator:
         weight: float,
         scen_env: dict[str, str],
     ) -> dict[str, Any]:
-        from optimize_controllers import _parse_simulated_key, score_arrays
-
         rng = random.Random(int(seed))
         fusion = SensorFusion.from_config(cfg)
         controller.reset()
@@ -215,7 +220,7 @@ class FastPythonPlantEvaluator:
             float(scen_env.get("DOMAIN_PITCH_OFFSET_DEG", "0.0"))
         )
         physical_motor = (
-            DCMotorModel(v_battery=domain_v_batt)
+            build_motor_model(cfg, v_battery=domain_v_batt)
             if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
             else motor_model
         )
@@ -383,7 +388,7 @@ class FastPythonPlantEvaluator:
 
             desired_v = 0.0
             desired_turn = 0.0
-            sim_key = _parse_simulated_key(step_count, test_drive_seq)
+            sim_key = parse_simulated_key(step_count, test_drive_seq)
             if step_count in push_schedule:
                 push_remaining_steps = 8
                 push_force_y = push_schedule[step_count]
@@ -426,8 +431,7 @@ class FastPythonPlantEvaluator:
                 if is_docked:
                     if homing_dock_time_s is None:
                         homing_dock_time_s = sim_time
-                    if step_count % 20 == 0:
-                        homing_docked_seen = True
+                    homing_docked_seen = True
 
             if homing.active and homing.docked:
                 target_velocity = 0.0
@@ -549,14 +553,18 @@ class FastPythonPlantEvaluator:
         base_controller: str | None,
         params: dict[str, float],
     ) -> tuple[bool, float, dict[str, Any]]:
-        from optimize_controllers import (
-            _build_runtime_controller,
-            score_run_bundle,
-            scoring_profile_for_target,
+        scenarios = scenarios_for_target(
+            target,
+            fast=self.fast,
+            include_homing=self.include_homing,
+            include_pid_acceptance=False,
         )
+        self.target = target
+        self.scenarios = scenarios
+        self.scoring_profile = scoring_profile_for_target(target)
 
         try:
-            cfg, _, _, controller, meta = _build_runtime_controller(
+            cfg, _, _, controller, meta = build_runtime_controller(
                 target=target,
                 base_controller=base_controller,
                 params=params,
@@ -573,7 +581,7 @@ class FastPythonPlantEvaluator:
                 domain_params_for_seed(seed) if (len(self.seeds) > 1 and seed_idx > 0) else {}
             )
             domain_extra.pop("DOMAIN_ENCODER_PPR", None)
-            for scen_name, (steps, weight, scen_env) in self.scenarios.items():
+            for scen_name, (steps, weight, scen_env) in scenarios.items():
                 run_key = f"seed_{seed}_{scen_name}"
                 merged_env = dict(domain_extra)
                 merged_env.update(scen_env)
@@ -586,18 +594,14 @@ class FastPythonPlantEvaluator:
                     weight=weight,
                     scen_env=merged_env,
                 )
-                if (
-                    "failure" in bundle[run_key]
-                    or bundle[run_key].get("box_dropped", False)
-                    or bundle[run_key].get("peak_pitch_deg", 0.0) > 15.0
-                ) and trial_number > 0:
+                if should_early_stop(bundle[run_key], scen_name, trial_number):
                     early_stop = True
                     break
 
         eligible, total_cost, summary = score_run_bundle(
             bundle,
-            total_expected=len(self.seeds) * len(self.scenarios),
-            scoring_profile=scoring_profile_for_target(target),
+            total_expected=len(self.seeds) * len(scenarios),
+            scoring_profile=self.scoring_profile,
         )
         summary["controller_meta"] = meta
         summary["backend"] = "python"

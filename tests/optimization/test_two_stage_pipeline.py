@@ -21,9 +21,9 @@ for _p in (str(ROOT), str(CTRL_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import analysis.controllers.optuna_suite as opt  # noqa: E402
 import analysis.optuna_registry as reg  # noqa: E402
 import analysis.run_optuna_pipeline as master_pipe  # noqa: E402
-import optimize_controllers as opt  # noqa: E402
 from python_plant_sim import FastPythonPlantEvaluator  # noqa: E402
 from self_balancing_robot import (  # noqa: E402
     CONFIG,

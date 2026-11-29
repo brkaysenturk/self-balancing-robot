@@ -1,11 +1,10 @@
 """
-Birlesik Optuna kontrolcu optimizasyon paketi (`optimize_controllers.py`),
-`DOB_PARAMS_FILE` ve `PID_TRIM_GAIN` ortam degiskenleri icin birim testleri.
+Birlesik Optuna kontrolcu optimizasyon paketi (`analysis/controllers/optuna_suite/` ve
+`optimize_controllers.py`), `DOB_PARAMS_FILE` ve `PID_TRIM_GAIN` icin birim testleri.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
 import os
@@ -20,13 +19,20 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from self_balancing_robot import DisturbanceObserver, LQIController, PIDController  # noqa: E402
-
-OPT_PATH = ROOT / "analysis" / "controllers" / "optimize_controllers.py"
-_SPEC = importlib.util.spec_from_file_location("optimize_controllers", OPT_PATH)
-assert _SPEC is not None and _SPEC.loader is not None
-opt = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(opt)
+import analysis.controllers.optimize_controllers as opt_cli  # noqa: E402
+from analysis.controllers.optuna_suite import (  # noqa: E402
+    FUSION_SCENARIOS,
+    baseline_trial_params,
+    build_motor_model,
+    materialize_controller_files,
+    parse_and_measure_trace,
+    resolve_base_controller,
+    run_optimization,
+    score_run_bundle,
+    should_early_stop,
+)
+import analysis.controllers.optuna_suite.runtime_builders as runtime_builders  # noqa: E402
+from self_balancing_robot import CONFIG, DisturbanceObserver, LQIController, PIDController  # noqa: E402
 
 
 class UnifiedOptimizerUnitTests(unittest.TestCase):
@@ -84,7 +90,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             tmp = Path(self._tempdir_path())
             pid_file = tmp / "pid_6.json"
             pid_file.write_text(
-                json.dumps(opt.baseline_trial_params("pid", include_trim=False)),
+                json.dumps(baseline_trial_params("pid", include_trim=False)),
                 encoding="utf-8",
             )
             mp.setenv("PID_PARAMS_FILE", str(pid_file))
@@ -116,7 +122,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             "homing_required": False,
             "homing_docked": True,
         }
-        eligible_clean, cost_clean, summary_clean = opt.score_run_bundle(
+        eligible_clean, cost_clean, summary_clean = score_run_bundle(
             {"42_push": dict(base_item), "42_driving": dict(base_item)}
         )
         self.assertTrue(eligible_clean)
@@ -125,7 +131,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         worse_item = dict(base_item)
         worse_item["pitch_rms_deg"] = 0.8
         worse_item["tail_rms_speed"] = 0.015
-        eligible_worse, cost_worse, _ = opt.score_run_bundle(
+        eligible_worse, cost_worse, _ = score_run_bundle(
             {"42_push": worse_item, "42_driving": dict(base_item)}
         )
         self.assertTrue(eligible_worse)
@@ -139,18 +145,18 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         ):
             bad_item = dict(base_item)
             bad_item[field] = bad_val
-            elig, cost_bad, _ = opt.score_run_bundle({"42_push": bad_item})
+            elig, cost_bad, _ = score_run_bundle({"42_push": bad_item})
             self.assertFalse(elig)
             self.assertGreaterEqual(cost_bad, 1e6)
 
         homing_fail = dict(base_item, homing_required=True, homing_docked=False)
-        elig_homing, cost_homing, _ = opt.score_run_bundle({"42_homing": homing_fail})
+        elig_homing, cost_homing, _ = score_run_bundle({"42_homing": homing_fail})
         self.assertFalse(elig_homing)
         self.assertGreaterEqual(cost_homing, 1e6)
 
         # Erken durdurma (early_stop) tekilligi: 2/5 gecen her zaman 1/5 ve 0/5 gecenden iyi puanlanmalidir
         fail_item = {"scenario": "fail", "weight": 1.0, "failure": "robot_tipped"}
-        _, cost_2_of_5, _ = opt.score_run_bundle(
+        _, cost_2_of_5, _ = score_run_bundle(
             {
                 "42_a": base_item,
                 "42_b": base_item,
@@ -160,11 +166,11 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             },
             total_expected=5,
         )
-        _, cost_1_of_5, _ = opt.score_run_bundle(
+        _, cost_1_of_5, _ = score_run_bundle(
             {"42_a": base_item, "42_b": fail_item},
             total_expected=5,
         )
-        _, cost_0_of_5, _ = opt.score_run_bundle(
+        _, cost_0_of_5, _ = score_run_bundle(
             {"42_a": fail_item},
             total_expected=5,
         )
@@ -172,12 +178,23 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertLess(cost_1_of_5, cost_0_of_5)
 
         with self.assertRaises(ValueError):
-            opt.score_run_bundle({})
+            score_run_bundle({})
+
+        for nan_field in ("pitch_est_err_rms_deg", "turn_err_rms", "homing_final_yaw_deg"):
+            nan_item = dict(base_item)
+            nan_item[nan_field] = float("nan")
+            elig_nan, cost_nan, sum_nan = score_run_bundle(
+                {"42_nan": nan_item},
+                scoring_profile="fusion",
+            )
+            self.assertFalse(elig_nan)
+            self.assertGreaterEqual(cost_nan, 1e6)
+            self.assertIn("42_nan:non_finite", sum_nan["failed_reasons"])
 
     def test_materialize_controller_files_lqi_and_lqi_dob(self) -> None:
         tmp = Path(self._tempdir_path())
-        lqi_params = opt.baseline_trial_params("lqi")
-        env_lqi, meta_lqi = opt.materialize_controller_files(
+        lqi_params = baseline_trial_params("lqi")
+        env_lqi, meta_lqi = materialize_controller_files(
             target="lqi",
             base_controller="lqi",
             params=lqi_params,
@@ -198,7 +215,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             "q_i": 158.9742,
             "r_weight": 0.0635,
         }
-        _, meta_dare = opt.materialize_controller_files(
+        _, meta_dare = materialize_controller_files(
             target="lqi",
             base_controller="lqi",
             params=dare_params,
@@ -207,9 +224,9 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertEqual(meta_dare["lqi_design"]["mode"], "dare")
         self.assertLess(meta_dare["lqi_design"]["spectral_radius"], 1.0)
 
-        lqi_dob_params = opt.baseline_trial_params("lqi_dob")
+        lqi_dob_params = baseline_trial_params("lqi_dob")
         lqi_dob_params["dob_omega"] = 2.4
-        env_ld, _ = opt.materialize_controller_files(
+        env_ld, _ = materialize_controller_files(
             target="lqi_dob",
             base_controller=None,
             params=lqi_dob_params,
@@ -225,9 +242,9 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             self.assertAlmostEqual(ctrl.dob.omega, 2.4)
             self.assertGreater(ctrl.k_theta, 0.0)
 
-        pid_dob_params = opt.baseline_trial_params("pid_dob", include_trim=True)
+        pid_dob_params = baseline_trial_params("pid_dob", include_trim=True)
         pid_dob_params["dob_q_omega"] = 5.0
-        env_pd, _ = opt.materialize_controller_files(
+        env_pd, _ = materialize_controller_files(
             target="pid_dob",
             base_controller="pid",
             params=pid_dob_params,
@@ -239,11 +256,11 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             self.assertAlmostEqual(pid_ctrl.KI_VEL_TRIM, pid_dob_params["KI_VEL_TRIM"])
 
         with self.assertRaises(ValueError):
-            opt.resolve_base_controller("pid", "lqi")
+            resolve_base_controller("pid", "lqi")
 
-        with patch.object(opt, "design_lqi", side_effect=RuntimeError("DARE yakinsamadi")):
+        with patch.object(runtime_builders, "design_lqi", side_effect=RuntimeError("DARE yakinsamadi")):
             with self.assertRaises(ValueError):
-                opt.materialize_controller_files(
+                materialize_controller_files(
                     target="lqi",
                     base_controller="lqi",
                     params=dare_params,
@@ -261,7 +278,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             params: dict[str, float],
         ) -> tuple[bool, float, dict[str, object]]:
             seen_trials.append((trial_number, dict(params)))
-            _, meta = opt.materialize_controller_files(
+            _, meta = materialize_controller_files(
                 target=target,
                 base_controller=base_controller,
                 params=params,
@@ -273,7 +290,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
                 cost = 3.0 + abs(params["dob_omega"] - 2.0) * 0.1
             return True, cost, {"eligible": True, "cost": cost, "controller_meta": meta}
 
-        report = opt.run_optimization(
+        report = run_optimization(
             target="lqi_dob",
             out_dir=tmp,
             trials=4,
@@ -286,7 +303,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertEqual(report["eligible_trials"], 4)
         self.assertFalse(report["source_files_modified"])
         self.assertEqual(seen_trials[0][0], 0)
-        baseline = opt.baseline_trial_params("lqi_dob")
+        baseline = baseline_trial_params("lqi_dob")
         for key, expected_val in baseline.items():
             self.assertAlmostEqual(seen_trials[0][1][key], expected_val)
 
@@ -301,7 +318,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         stop_dir = Path(self._tempdir_path()) / "opt_stop"
         stop_dir.mkdir(parents=True, exist_ok=True)
         (stop_dir / "STOP").write_text("stop", encoding="utf-8")
-        stopped_report = opt.run_optimization(
+        stopped_report = run_optimization(
             target="dob",
             base_controller="pid",
             out_dir=stop_dir,
@@ -336,7 +353,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
             for s in range(2, steps + 1):
                 writer.writerow([s, s * 0.01, 0.25, 0.01, 0.0, 1.5, 1.5, 0, 0.25, 0.0, 0.002])
 
-        metrics = opt.parse_and_measure_trace(
+        metrics = parse_and_measure_trace(
             csv_path=csv_path,
             steps=steps,
             scenario_name="push",
@@ -345,9 +362,31 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertNotIn("failure", metrics)
         self.assertAlmostEqual(metrics["peak_pitch_deg"], 0.25)
         self.assertGreater(metrics["batt_current_rms"], 0.0)
-        elig, cost, _ = opt.score_run_bundle({"42_push": metrics})
+        elig, cost, _ = score_run_bundle({"42_push": metrics})
         self.assertTrue(elig)
         self.assertGreater(cost, 0.0)
+
+    def test_suite_bugfixes_and_cli_parsing(self) -> None:
+        from analysis.controllers.optuna_suite.scenarios import ROOT as SUITE_ROOT
+
+        self.assertTrue((SUITE_ROOT / "self_balancing_robot").is_dir())
+        self.assertIn("driving_pid", FUSION_SCENARIOS)
+
+        self.assertFalse(should_early_stop({"peak_pitch_deg": 18.0}, "push_4n", 0))
+        self.assertFalse(should_early_stop({"peak_pitch_deg": 18.0}, "push_4n", 1))
+        self.assertTrue(should_early_stop({"peak_pitch_deg": 20.5}, "push_4n", 1))
+        self.assertTrue(should_early_stop({"peak_pitch_deg": 16.0}, "push", 1))
+        self.assertTrue(should_early_stop({"failure": "robot_tipped"}, "push", 2))
+
+        low_v_motor = build_motor_model(CONFIG, v_battery=10.5)
+        self.assertAlmostEqual(low_v_motor.v_battery, 10.5)
+        self.assertAlmostEqual(low_v_motor.r_armature, CONFIG.motor.r_armature)
+        self.assertAlmostEqual(low_v_motor.gear_ratio, CONFIG.motor.gear_ratio)
+        self.assertAlmostEqual(low_v_motor.coulomb_friction, CONFIG.motor.coulomb_friction)
+
+        ns = opt_cli.parse_args(["--target", "pid", "--workers", "2"])
+        self.assertEqual(ns.target, "pid")
+        self.assertEqual(ns.workers, 2)
 
     def _tempdir_path(self) -> str:
         import tempfile
