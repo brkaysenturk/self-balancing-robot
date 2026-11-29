@@ -44,9 +44,7 @@ def plates():
             + [
                 Feature("Motor L-bracket (under-deck)", "REFERENCE", 14, 28, 18, 44),
                 Feature("Motor L-bracket (under-deck)", "REFERENCE", 118, 28, 18, 44),
-                Feature("WAGO 3.3V lower (19 x 30)", "REFERENCE", 36, 32, 19, 30),
-                Feature("TB6612FNG", "REFERENCE", 65, 41.5, 20, 17),
-                Feature("WAGO GND lower (19 x 30)", "REFERENCE", 95, 32, 19, 30),
+                Feature("TB6612FNG Perfboard (85 x 48)", "REFERENCE", 32.5, 19, 85, 48),
                 Feature("TCRT5000 (front 2.5 cm)", "REFERENCE", 68, 68, 14, 32),
                 Feature("Charge pad (+) 15 x 6", "REFERENCE", 42.5, 94, 15, 6),
                 Feature("Charge pad (-) 15 x 6", "REFERENCE", 92.5, 94, 15, 6),
@@ -61,14 +59,14 @@ def plates():
             + [
                 Feature("Switch 19 x 13", "CUT_HOLES", 16, 6, 19, 13),
                 Feature("Fuse / dia 12.2", "CUT_HOLES", 124, 13, 12.2),
-                Feature("Battery 3S 18650 (footprint)", "REFERENCE", 46, 21, 58, 74),
+                Feature("Battery 3S 18650 (footprint)", "REFERENCE", 34, 21, 70, 75),
                 *[
                     Feature("Strap slot 4 x 18", "CUT_HOLES", x, y, 4, 18)
-                    for x in (40, 106)
+                    for x in (28, 106)
                     for y in (32, 64)
                 ],
-                Feature("WAGO +12V (19 x 30)", "REFERENCE", 14, 22, 19, 30),
-                Feature("WAGO GND main (19 x 30)", "REFERENCE", 14, 55, 19, 30),
+                Feature("WAGO +12V (19 x 30)", "REFERENCE", 4, 22, 19, 30),
+                Feature("WAGO GND main (19 x 30)", "REFERENCE", 4, 55, 19, 30),
                 Feature("XL4016 (footprint)", "REFERENCE", 111, 22, 37, 60),
             ],
         ),
@@ -79,9 +77,8 @@ def plates():
             common
             + riser
             + [
-                Feature("WAGO 3.3V upper (30 x 19)", "REFERENCE", 60, 20, 30, 19),
                 Feature("MPU-6050 (footprint)", "REFERENCE", 65, 42.5, 20, 15),
-                Feature("ESP32 DevKit V1 (no shield)", "REFERENCE", 47.5, 65, 55, 28),
+                Feature("ESP32 Perfboard (70 x 35)", "REFERENCE", 40, 60, 70, 35),
                 Feature("TSOP2238 left", "REFERENCE", 32.5, 100, 3),
                 Feature("TSOP2238 right", "REFERENCE", 117.5, 100, 3),
             ],
@@ -191,11 +188,11 @@ def svg_text():
             label, detail = {
                 "Cable riser 36 x 12": ("CABLE RISER", "36 x 12 mm / Decks 1-3"),
                 "Motor L-bracket (under-deck)": ("JGB37", "L-bracket (under)"),
-                "TB6612FNG": ("TB6612FNG", "Motor driver"),
+                "TB6612FNG Perfboard (85 x 48)": ("TB6612FNG PERTINAKS (85x48 mm)", "Soket + 470uF + 10k + 3x Klemens + 3.3V/GND Bara"),
                 "TCRT5000 (front 2.5 cm)": ("TCRT5000", "2.5 cm"),
                 "Charge pad (+) 15 x 6": ("PAD (+)", ""),
                 "Charge pad (-) 15 x 6": ("PAD (-)", ""),
-                "Battery 3S 18650 (footprint)": ("3S 18650 Li-Ion", "58 x 74 mm / centered"),
+                "Battery 3S 18650 (footprint)": ("3S 18650 Li-Ion", "70 x 75 mm / +BMS"),
                 "WAGO 3.3V lower (19 x 30)": ("WAGO 3.3V", "TB6612/Enc/TCRT"),
                 "WAGO GND lower (19 x 30)": ("WAGO GND", "TB6612/Enc/TCRT"),
                 "WAGO +12V (19 x 30)": ("WAGO +12V", "Bat->TB66+XL"),
@@ -203,7 +200,7 @@ def svg_text():
                 "WAGO 3.3V upper (30 x 19)": ("WAGO 3.3V", "ESP->MPU/TSOP/D1"),
                 "XL4016 (footprint)": ("XL4016", "37 x 60 mm / spacer"),
                 "MPU-6050 (footprint)": ("MPU-6050", "Exact center"),
-                "ESP32 DevKit V1 (no shield)": ("ESP32 DevKit V1", "55 x 28 mm · no shield"),
+                "ESP32 Perfboard (70 x 35)": ("ESP32 PERTINAKS (70x35 mm)", "Soket + 3.3V/GND Header Barasi"),
                 "Cassette INNER BOUNDARY 80 x 26": ("MEDICINE CASSETTE / INNER", "80 x 26 mm / no through-cut"),
                 "Switch 19 x 13": ("SWITCH", "19 x 13 mm"),
             }.get(f.name, (f.name, ""))
@@ -290,7 +287,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Fail if checked-in drawings are stale")
     args = parser.parse_args()
-    for name, content in (("pleksi_kesim_sablonu.svg", svg_text()), ("pleksi_katmanlari.dxf", dxf_text())):
+    for name, content in (("dekota_kesim_sablonu.svg", svg_text()), ("dekota_katmanlari.dxf", dxf_text())):
         path = ROOT / name
         if args.check:
             if path.read_text(encoding="utf-8") != content:

@@ -24,18 +24,19 @@ if str(CAD_DIR) not in sys.path:
 from generate_chassis import plates  # noqa: E402
 
 OUTPUT_PDF = CAD_DIR / "dekota_kesim_sablonu_1e1_A4.pdf"
+DECK2_ONLY_PDF = CAD_DIR / "dekota_katman2_tek_1e1_A4.pdf"
 
 FEATURE_LABELS = {
     "M4 rod / dia 4.4": "M4 (4.4)",
     "Cable riser 36 x 12": "Cable Riser (36x12)",
     "Motor L-bracket (under-deck)": "JGB37\nL-Bracket\n(Under)",
-    "TB6612FNG": "TB6612\nDriver",
+    "TB6612FNG Perfboard (85 x 48)": "TB6612FNG Perfboard (85 x 48 mm)\nSocket + 470uF + 10k + 3x Terminals + 3.3V/GND Bus",
     "TCRT5000 (front 2.5 cm)": "TCRT5000\n(2.5 cm)",
     "Charge pad (+) 15 x 6": "Pad (+)",
     "Charge pad (-) 15 x 6": "Pad (-)",
     "Switch 19 x 13": "Switch\n(19x13)",
     "Fuse / dia 12.2": "Fuse (12.2 mm)",
-    "Battery 3S 18650 (footprint)": "3S 18650 Battery\n(58 x 74 mm)",
+    "Battery 3S 18650 (footprint)": "3S 18650 Battery\n(70 x 75 mm)",
     "WAGO 3.3V lower (19 x 30)": "WAGO 3.3V\nTB6612\n2xEnc+TCRT",
     "WAGO GND lower (19 x 30)": "WAGO GND\nTB6612\n2xEnc+TCRT",
     "WAGO +12V (19 x 30)": "WAGO +12V\nBat ->\nTB66 + XL",
@@ -44,7 +45,7 @@ FEATURE_LABELS = {
     "XL4016 (footprint)": "XL4016\n(37x60)\nSpacer",
     "Strap slot 4 x 18": "Strap",
     "MPU-6050 (footprint)": "MPU-6050\n(Center)",
-    "ESP32 DevKit V1 (no shield)": "ESP32 DevKit V1\n(55 x 28 mm, no shield)",
+    "ESP32 Perfboard (70 x 35)": "ESP32 DevKit V1 Perfboard (70 x 35 mm)\nSocket + 3.3V/GND Pin Header Bus",
     "TSOP2238 left": "Left TSOP2238",
     "TSOP2238 right": "Right TSOP2238",
     "Cassette INNER BOUNDARY 80 x 26": "Medicine Cassette Bay (80x26)",
@@ -189,9 +190,9 @@ def draw_plate(ax, title, subtitle, features):
 def get_layer_features():
     """Derive PDF layer features directly from SSOT `generate_chassis.plates()`."""
     metadata = [
-        ("DECK 1: BASE / MOTORS & DRIVER", "Under-deck JGB37 brackets, TB6612FNG, 2x WAGO (3.3V/GND), TCRT5000 (2.5 cm), and charge pads"),
-        ("DECK 2: POWER & DISTRIBUTION", "3S 18650 (58x74 mm), XL4016 (37x60 mm), 2x WAGO (+12V/GND), KCD11 switch, fuse, and 4x18 mm slots"),
-        ("DECK 3: CONTROL & SENSING", "Bare ESP32 DevKit V1 (55x28 mm), centered MPU-6050, WAGO 3.3V (Upper), 2x TSOP2238, and 36x12 mm riser"),
+        ("DECK 1: BASE / MOTORS & DRIVER", "Under-deck JGB37 brackets, TB6612 perfboard (85x48 mm) + 3.3V/GND bus, TCRT5000 (2.5 cm), and charge pads"),
+        ("DECK 2: POWER & DISTRIBUTION", "3S 18650 (70x75 mm), XL4016 (37x60 mm), 2x WAGO (+12V/GND), KCD11 switch, fuse, and 4x18 mm slots"),
+        ("DECK 3: CONTROL & SENSING", "ESP32 perfboard (70x35 mm) + 3.3V/GND bus, centered MPU-6050 (screwed), 2x TSOP2238, and 36x12 mm riser"),
         ("DECK 4: TOP PAYLOAD DECK", "Solid deck (no riser), 80x26 mm medicine cassette pocket, and status/charge LED"),
     ]
     pages = []
@@ -227,7 +228,16 @@ def main():
             pdf.savefig(fig, dpi=300)
             plt.close(fig)
 
+    title, subtitle, features = pages[1]
+    with PdfPages(DECK2_ONLY_PDF) as pdf:
+        fig = plt.figure(figsize=(8.27, 11.69), dpi=300)
+        ax = fig.add_axes([0, 0, 1, 1])
+        draw_plate(ax, title, subtitle, features)
+        pdf.savefig(fig, dpi=300)
+        plt.close(fig)
+
     print(f"1:1 A4 printable PDF template generated: {OUTPUT_PDF}")
+    print(f"1:1 A4 Deck 2 only PDF template generated: {DECK2_ONLY_PDF}")
 
 
 if __name__ == "__main__":

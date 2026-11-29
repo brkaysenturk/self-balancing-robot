@@ -23,21 +23,15 @@
 <rect id="1-7" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="118" y="28" width="18" height="44" rx="0"><title>Motor L-bracket (under-deck)</title></rect>
 <text x="127.0" y="48.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.0">JGB37</text>
 <text x="127.0" y="52.8" text-anchor="middle" fill="#0F766E" font-size="2.0">L-bracket (under)</text>
-<rect id="1-8" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="36" y="38" width="19" height="30" rx="0"><title>WAGO 3.3V lower (19 x 30)</title></rect>
-<text x="45.5" y="51.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO 3.3V</text>
-<text x="45.5" y="55.8" text-anchor="middle" fill="#EA580C" font-size="1.65">TB6612/Enc/TCRT</text>
-<rect id="1-9" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="65" y="41.5" width="20" height="17" rx="0"><title>TB6612FNG</title></rect>
-<text x="75.0" y="48.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.0">TB6612FNG</text>
-<text x="75.0" y="52.8" text-anchor="middle" fill="#0F766E" font-size="2.0">Motor driver</text>
-<rect id="1-10" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="95" y="38" width="19" height="30" rx="0"><title>WAGO GND lower (19 x 30)</title></rect>
-<text x="104.5" y="51.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO GND</text>
-<text x="104.5" y="55.8" text-anchor="middle" fill="#EA580C" font-size="1.65">TB6612/Enc/TCRT</text>
-<rect id="1-11" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="68" y="0" width="14" height="32" rx="0"><title>TCRT5000 (front 2.5 cm)</title></rect>
+<rect id="1-8" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="32.5" y="33" width="85" height="48" rx="0"><title>TB6612FNG Perfboard (85 x 48)</title></rect>
+<text x="75.0" y="55.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">TB6612FNG PERTINAKS (85x48 mm)</text>
+<text x="75.0" y="59.8" text-anchor="middle" fill="#0F766E" font-size="2.15">Soket + 470uF + 10k + 3x Klemens + 3.3V/GND Bara</text>
+<rect id="1-9" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="68" y="0" width="14" height="32" rx="0"><title>TCRT5000 (front 2.5 cm)</title></rect>
 <text x="75.0" y="14.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">TCRT5000</text>
 <text x="75.0" y="18.8" text-anchor="middle" fill="#0F766E" font-size="1.9">2.5 cm</text>
-<rect id="1-12" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="42.5" y="0" width="15" height="6" rx="0"><title>Charge pad (+) 15 x 6</title></rect>
+<rect id="1-10" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="42.5" y="0" width="15" height="6" rx="0"><title>Charge pad (+) 15 x 6</title></rect>
 <text x="50.0" y="3.7" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.8">PAD (+)</text>
-<rect id="1-13" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="92.5" y="0" width="15" height="6" rx="0"><title>Charge pad (-) 15 x 6</title></rect>
+<rect id="1-11" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="92.5" y="0" width="15" height="6" rx="0"><title>Charge pad (-) 15 x 6</title></rect>
 <text x="100.0" y="3.7" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.8">PAD (-)</text>
 <path d="M 0 102.5 V 105 M 0 103.75 H 150 M 150 102.5 V 105" fill="none" stroke="#1B4F72" stroke-width="0.25" stroke-dasharray="1 1"/>
 <text x="75" y="108.5" text-anchor="middle" fill="#1B4F72" font-weight="bold">150 mm x 100 mm · REAR (-Y)</text></g>
@@ -57,23 +51,23 @@
 <text x="25.5" y="90.3" text-anchor="middle" fill="#B91C1C" font-size="2.0">19 x 13 mm</text>
 <circle id="2-7" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" cx="124" cy="87" r="6.1"><title>Fuse / dia 12.2</title></circle>
 <text x="124" y="96.5" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.2">FUSE Ø12.2</text>
-<rect id="2-8" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="46" y="5" width="58" height="74" rx="0"><title>Battery 3S 18650 (footprint)</title></rect>
-<text x="75.0" y="40.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">3S 18650 Li-Ion</text>
-<text x="75.0" y="44.8" text-anchor="middle" fill="#0F766E" font-size="2.15">58 x 74 mm / centered</text>
-<rect id="2-9" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="40" y="50" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
-<text x="42.0" y="59.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 42.0 59.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
-<rect id="2-10" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="40" y="18" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
-<text x="42.0" y="27.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 42.0 27.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
+<rect id="2-8" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="34" y="4" width="70" height="75" rx="0"><title>Battery 3S 18650 (footprint)</title></rect>
+<text x="69.0" y="40.4" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">3S 18650 Li-Ion</text>
+<text x="69.0" y="44.3" text-anchor="middle" fill="#0F766E" font-size="2.15">70 x 75 mm / +BMS</text>
+<rect id="2-9" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="28" y="50" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
+<text x="30.0" y="59.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 30.0 59.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
+<rect id="2-10" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="28" y="18" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
+<text x="30.0" y="27.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 30.0 27.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
 <rect id="2-11" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="106" y="50" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
 <text x="108.0" y="59.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 108.0 59.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
 <rect id="2-12" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="106" y="18" width="4" height="18" rx="0"><title>Strap slot 4 x 18</title></rect>
 <text x="108.0" y="27.0" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 108.0 27.0)" fill="#B91C1C" font-weight="bold" font-size="2.0">STRAP</text>
-<rect id="2-13" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="14" y="48" width="19" height="30" rx="0"><title>WAGO +12V (19 x 30)</title></rect>
-<text x="23.5" y="61.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO +12V</text>
-<text x="23.5" y="65.8" text-anchor="middle" fill="#EA580C" font-size="1.65">Bat-&gt;TB66+XL</text>
-<rect id="2-14" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="14" y="15" width="19" height="30" rx="0"><title>WAGO GND main (19 x 30)</title></rect>
-<text x="23.5" y="28.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO GND</text>
-<text x="23.5" y="32.8" text-anchor="middle" fill="#EA580C" font-size="1.65">Main:Bat/XL/D1/D3</text>
+<rect id="2-13" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="4" y="48" width="19" height="30" rx="0"><title>WAGO +12V (19 x 30)</title></rect>
+<text x="13.5" y="61.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO +12V</text>
+<text x="13.5" y="65.8" text-anchor="middle" fill="#EA580C" font-size="1.65">Bat-&gt;TB66+XL</text>
+<rect id="2-14" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="4" y="15" width="19" height="30" rx="0"><title>WAGO GND main (19 x 30)</title></rect>
+<text x="13.5" y="28.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="1.9">WAGO GND</text>
+<text x="13.5" y="32.8" text-anchor="middle" fill="#EA580C" font-size="1.65">Main:Bat/XL/D1/D3</text>
 <rect id="2-15" class="REFERENCE" fill="#FFFBEB" stroke="#B45309" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="111" y="18" width="37" height="60" rx="0"><title>XL4016 (footprint)</title></rect>
 <text x="129.5" y="46.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.4">XL4016</text>
 <text x="129.5" y="50.8" text-anchor="middle" fill="#B45309" font-size="2.15">37 x 60 mm / spacer</text>
@@ -90,18 +84,15 @@
 <rect id="3-5" class="CUT_HOLES" fill="#FEF2F2" stroke="#B91C1C" stroke-width="0.45" x="57" y="83" width="36" height="12" rx="0"><title>Cable riser 36 x 12</title></rect>
 <text x="75.0" y="87.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">CABLE RISER</text>
 <text x="75.0" y="91.8" text-anchor="middle" fill="#B91C1C" font-size="2.15">36 x 12 mm / Decks 1-3</text>
-<rect id="3-6" class="REFERENCE" fill="#FFF7ED" stroke="#EA580C" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="60" y="61" width="30" height="19" rx="0"><title>WAGO 3.3V upper (30 x 19)</title></rect>
-<text x="75.0" y="69.4" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.2">WAGO 3.3V</text>
-<text x="75.0" y="73.3" text-anchor="middle" fill="#EA580C" font-size="2.15">ESP-&gt;MPU/TSOP/D1</text>
-<rect id="3-7" class="REFERENCE" fill="#FFF7ED" stroke="#B45309" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="65" y="42.5" width="20" height="15" rx="0"><title>MPU-6050 (footprint)</title></rect>
+<rect id="3-6" class="REFERENCE" fill="#FFF7ED" stroke="#B45309" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="65" y="42.5" width="20" height="15" rx="0"><title>MPU-6050 (footprint)</title></rect>
 <text x="75.0" y="48.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.0">MPU-6050</text>
 <text x="75.0" y="52.8" text-anchor="middle" fill="#B45309" font-size="2.0">Exact center</text>
-<rect id="3-8" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="47.5" y="7" width="55" height="28" rx="0"><title>ESP32 DevKit V1 (no shield)</title></rect>
-<text x="75.0" y="19.9" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">ESP32 DevKit V1</text>
-<text x="75.0" y="23.8" text-anchor="middle" fill="#0F766E" font-size="2.15">55 x 28 mm · no shield</text>
-<circle id="3-9" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" cx="32.5" cy="0" r="1.5"><title>TSOP2238 left</title></circle>
+<rect id="3-7" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" x="40" y="5" width="70" height="35" rx="0"><title>ESP32 Perfboard (70 x 35)</title></rect>
+<text x="75.0" y="21.4" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.7">ESP32 PERTINAKS (70x35 mm)</text>
+<text x="75.0" y="25.3" text-anchor="middle" fill="#0F766E" font-size="2.15">Soket + 3.3V/GND Header Barasi</text>
+<circle id="3-8" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" cx="32.5" cy="0" r="1.5"><title>TSOP2238 left</title></circle>
 <text x="32.5" y="5.5" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.2">TSOP2238 / LEFT</text>
-<circle id="3-10" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" cx="117.5" cy="0" r="1.5"><title>TSOP2238 right</title></circle>
+<circle id="3-9" class="REFERENCE" fill="#F0FDFA" stroke="#0F766E" stroke-width="0.45" stroke-dasharray="1.4 0.8" cx="117.5" cy="0" r="1.5"><title>TSOP2238 right</title></circle>
 <text x="117.5" y="5.5" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="2.2">TSOP2238 / RIGHT</text>
 <path d="M 0 102.5 V 105 M 0 103.75 H 150 M 150 102.5 V 105" fill="none" stroke="#1B4F72" stroke-width="0.25" stroke-dasharray="1 1"/>
 <text x="75" y="108.5" text-anchor="middle" fill="#1B4F72" font-weight="bold">150 mm x 100 mm · REAR (-Y)</text></g>

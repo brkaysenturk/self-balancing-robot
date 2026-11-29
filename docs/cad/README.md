@@ -1,7 +1,7 @@
 # Şasi Çizimleri ve Kesim Kılavuzu (`docs/cad/`) — 150 × 100 mm (5 mm Dekota)
 
-[SVG şablonu](pleksi_kesim_sablonu.svg),
-[DXF çizimi](pleksi_katmanlari.dxf) ve
+[SVG şablonu](dekota_kesim_sablonu.svg),
+[DXF çizimi](dekota_katmanlari.dxf) ve
 [1:1 A4 PDF kesim şablonu](dekota_kesim_sablonu_1e1_A4.pdf),
 [generate_chassis.py](generate_chassis.py) ve
 [generate_printable_pdf.py](generate_printable_pdf.py)

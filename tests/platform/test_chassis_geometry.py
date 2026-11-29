@@ -17,13 +17,13 @@ NS = {"s": "http://www.w3.org/2000/svg"}
 
 def test_generated_drawings_are_current():
     generator = runpy.run_path(str(CAD / "generate_chassis.py"))
-    for name, function in (("pleksi_kesim_sablonu.svg", "svg_text"),
-                           ("pleksi_katmanlari.dxf", "dxf_text")):
+    for name, function in (("dekota_kesim_sablonu.svg", "svg_text"),
+                           ("dekota_katmanlari.dxf", "dxf_text")):
         assert (CAD / name).read_text(encoding="utf-8") == generator[function]()
 
 
 def test_svg_has_physical_scale_and_specified_cut_dimensions():
-    svg = ET.parse(CAD / "pleksi_kesim_sablonu.svg").getroot()
+    svg = ET.parse(CAD / "dekota_kesim_sablonu.svg").getroot()
     assert (svg.get("width"), svg.get("height"), svg.get("viewBox")) == (
         "350mm", "285mm", "0 0 350 285")
     outlines = svg.findall(".//s:rect[@class='CUT_OUTLINE']", NS)
@@ -73,19 +73,18 @@ def test_chassis_ssot_dimensions_and_non_overlap():
     deck2 = dict((f.name, f) for f in ssot_plates[1][3])
     deck3 = dict((f.name, f) for f in ssot_plates[2][3])
     assert "TCRT5000 (front 2.5 cm)" in deck1
-    assert (deck2["Battery 3S 18650 (footprint)"].width, deck2["Battery 3S 18650 (footprint)"].height) == (58, 74)
-    assert (deck3["ESP32 DevKit V1 (no shield)"].width, deck3["ESP32 DevKit V1 (no shield)"].height) == (55, 28)
+    assert (deck1["TB6612FNG Perfboard (85 x 48)"].width, deck1["TB6612FNG Perfboard (85 x 48)"].height) == (85, 48)
+    assert (deck2["Battery 3S 18650 (footprint)"].width, deck2["Battery 3S 18650 (footprint)"].height) == (70, 75)
+    assert (deck3["ESP32 Perfboard (70 x 35)"].width, deck3["ESP32 Perfboard (70 x 35)"].height) == (70, 35)
 
     wagos = [f for _, _, _, features in ssot_plates for f in features if f.name.startswith("WAGO")]
-    assert len(wagos) == 5
-    assert sum(1 for f in ssot_plates[0][3] if f.name.startswith("WAGO")) == 2
+    assert len(wagos) == 2
     assert sum(1 for f in ssot_plates[1][3] if f.name.startswith("WAGO")) == 2
-    assert sum(1 for f in ssot_plates[2][3] if f.name.startswith("WAGO")) == 1
     assert not any("Mini PDB" in f.name for _, _, _, features in ssot_plates for f in features)
 
 
 def test_dxf_circles_match_svg_and_ir_is_not_cut():
-    svg = ET.parse(CAD / "pleksi_kesim_sablonu.svg").getroot()
+    svg = ET.parse(CAD / "dekota_kesim_sablonu.svg").getroot()
     svg_circles = set()
     tsop_left_svg = None
     for group in svg.findall("s:g", NS):
@@ -99,7 +98,7 @@ def test_dxf_circles_match_svg_and_ir_is_not_cut():
     assert tsop_left_svg is not None
     assert tsop_left_svg[:2] == (32.5, 0.0)  # true top view: front edge (+Y) is at SVG top (cy=0)
 
-    lines = (CAD / "pleksi_katmanlari.dxf").read_text().splitlines()
+    lines = (CAD / "dekota_katmanlari.dxf").read_text().splitlines()
     dxf_circles = set()
     tsop_left_dxf_y = None
     entity = {}
