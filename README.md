@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-76%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-77%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
 [![Sensors](https://img.shields.io/badge/Sensors-MPU6050%206--DoF-00AEEF.svg)](https://invensense.tdk.com/)
@@ -17,7 +17,7 @@
 
 Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disiplinli Tasarım Projesi (ÇDTP) kapsamında geliştirilen, **ters sarkaç (Inverted Pendulum) prensibiyle iki tekerleği üzerinde aktif dengelenen, giyilebilir eldiven arayüzüyle yönlendirilen ve ev içinde standart bir ilaç kutusunu otonom olarak taşıyıp şarj istasyonuna yanaşan mobil sağlık asistanı robotudur**.
 
-> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.0 cascade dual-loop PID (`KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #119`), an optional shared angular-momentum Disturbance Observer (`Round-2 Trial #63`, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Round-2 Trial #64`), differential yaw hold/turning (`Round-2 Trial #96`), ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a digital twin verification across 76 tests (71 unit + 5 Webots).
+> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.0 cascade dual-loop PID (`KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #119`), an optional shared angular-momentum Disturbance Observer (`Round-2 Trial #63`, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Round-2 Trial #64`), differential yaw hold/turning (`Round-2 Trial #96`), ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a digital twin verification across 77 tests (72 unit + 5 Webots).
 
 ---
 
@@ -193,8 +193,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([ru
 ### 8.1 Otomatik Test Paketi ve Şartname Doğrulaması
 
 ```bash
-pytest                                       # Tüm 76 testi (71 birim + 5 Webots simülasyon) koşar
-pytest -m "not simulation"                   # Yalnızca 71 birim testini hızlıca (< 4 sn) koşar
+pytest                                       # Tüm 77 testi (72 birim + 5 Webots simülasyon) koşar
+pytest -m "not simulation"                   # Yalnızca 72 birim testini hızlıca (< 4 sn) koşar
 python tests/webots/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları
 python tests/webots/test_simulation_pid_driving.py
 python tests/webots/test_simulation_pid_turning.py
@@ -334,7 +334,8 @@ self-balancing-robot/
 │   │   ├── plot_webots_optuna_before_after.py # Webots paralel Optuna Before/After + yakınsama panosu
 │   │   └── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği üreticisi
 │   ├── controllers/                      # PID, LQI ve DOB tasarım/optimizasyon araçları
-│   │   ├── optimize_controllers.py       # Birleşik Webots/Python Optuna TPE (pid, lqi, dob, fusion, turning, homing)
+│   │   ├── optuna_suite/                 # Modüler Optuna çekirdeği (scenarios, runtime_builders, scoring, webots_evaluator, runner)
+│   │   ├── optimize_controllers.py       # Birleşik Webots/Python Optuna CLI giriş noktası (pid, lqi, dob, fusion, turning, homing)
 │   │   ├── optuna_utils.py               # Boyuta ölçekli deneme bütçesi (20*d) ve startup deneme hesabı
 │   │   ├── python_plant_sim.py           # Aşama 1 hızlı doğrusal-olmayan RK4 Python ikizi
 │   │   ├── webots_optuna_runtime.py      # Kalıcı Webots <extern> oturum, SQLite WAL ve lock havuzu

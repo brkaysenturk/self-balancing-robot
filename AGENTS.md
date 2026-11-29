@@ -158,7 +158,8 @@ self-balancing-robot/
 │   │   ├── plot_webots_optuna_before_after.py # Webots paralel Optuna Before/After + yakınsama panosu
 │   │   └── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği
 │   ├── controllers/                      # Kontrolcü tasarım ve optimizasyon araçları
-│   │   ├── optimize_controllers.py       # Kalıcı <extern> paralel işçili Webots/Python Optuna TPE
+│   │   ├── optuna_suite/                 # Modüler Optuna çekirdeği (scenarios, runtime_builders, scoring, webots_evaluator, runner)
+│   │   ├── optimize_controllers.py       # Kalıcı <extern> paralel işçili Webots/Python Optuna CLI giriş noktası
 │   │   ├── optuna_utils.py               # Boyuta ölçekli deneme bütçesi (20*d) ve startup deneme hesabı
 │   │   ├── python_plant_sim.py           # Aşama 1 hızlı doğrusal-olmayan RK4 Python ikizi
 │   │   ├── webots_optuna_runtime.py      # Kalıcı Webots <extern> oturum, SQLite WAL ve süreçler arası lock havuzu
@@ -253,7 +254,7 @@ self-balancing-robot/
 
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
-- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **76 testin tamamı (71 birim + 5 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 71 birim testi birkaç saniyede tamamlanır. Donanım faz gecikmesi (`5 ms` IMU DLPF+I2C), eyleyici gecikmesi (`3 ms`), `1.5 derece` dişli boşluğu, `1320 PPR` enkoder nicemlemesi ve `0.20 Ohm` 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile tüm simülasyon, Optuna ve doğrulama yollarında varsayılan ve birleşik olarak aktiftir (ESP32 tarafında paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) ve `robot_config.h` SSOT kazançları birebir eşzamanlıdır).
+- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **77 testin tamamı (72 birim + 5 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 72 birim testi birkaç saniyede tamamlanır. Donanım faz gecikmesi (`5 ms` IMU DLPF+I2C), eyleyici gecikmesi (`3 ms`), `1.5 derece` dişli boşluğu, `1320 PPR` enkoder nicemlemesi ve `0.20 Ohm` 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile tüm simülasyon, Optuna ve doğrulama yollarında varsayılan ve birleşik olarak aktiftir (ESP32 tarafında paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) ve `robot_config.h` SSOT kazançları birebir eşzamanlıdır).
 - **Statik Denge ve Bozucu Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid.py)):** 30 saniye denge, 1.5 N / 80 ms itme, ilaç kutusu güvenliği ve hızın sönmesi; devrilme veya emniyet ihlalinde erken çıkış (early exit) yapılır.
 - **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_driving.py)):** 0.8–1.2 m fiziksel mesafe, geçiş sonrası üç saniye duruş, geri sürüş ve ilaç kutusu güvenliği.
 - **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) yerinde iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.
