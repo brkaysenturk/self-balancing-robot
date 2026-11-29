@@ -67,7 +67,11 @@ CLEARED_ENV_KEYS: tuple[str, ...] = (
     "FUSION_RATE_EMA_ALPHA",
     "ROBOT_CONTROLLER",
     "ROBOT_ENABLE_DOB",
-    "ROBOT_HARDWARE_FIDELITY",
+    "DOMAIN_IMU_DELAY_S",
+    "DOMAIN_ACTUATOR_TAU_S",
+    "DOMAIN_BACKLASH_DEG",
+    "DOMAIN_ENCODER_PPR",
+    "DOMAIN_BATT_INTERNAL_R",
 )
 
 
@@ -131,7 +135,7 @@ def _run_webots(
 # Figure 9: Sim-to-Real Hardware-Fidelity Comparison
 # ---------------------------------------------------------------------------
 def build_fig9_hardware_fidelity() -> Path:
-    """Run 4 push-recovery runs contrasting ideal vs hardware-fidelity plants."""
+    """Run 4 push-recovery runs contrasting ideal 0 ms vs. v2.0 hardware-fidelity plant."""
     c = CONFIG.control
     ssot_pid = {
         "KP_VOLT": c.kp_volt,
@@ -140,40 +144,35 @@ def build_fig9_hardware_fidelity() -> Path:
         "KP_POS": c.kp_pos,
         "KP_VEL_DRIVE": c.kp_vel_drive,
     }
-    hw_pid = {
-        "KP_VOLT": 44.2759,
-        "KD_VOLT": 0.6984,
-        "KV_VEL": 0.3127,
-        "KP_POS": 0.1923,
-        "KP_VEL_DRIVE": 0.3279,
-    }
-    hw_lqi = {
-        "k_x": 10.6731,
-        "k_v": 14.9215,
-        "k_theta": 32.7365,
-        "k_theta_dot": 1.0147,
-        "k_i": 0.7177,
+    pre_v2_pid = {
+        "KP_VOLT": 37.7451,
+        "KD_VOLT": 1.0343,
+        "KV_VEL": 0.4002,
+        "KP_POS": 0.3111,
+        "KP_VEL_DRIVE": 0.3391,
     }
 
     with tempfile.TemporaryDirectory(prefix="fig9_hw_") as td:
         tmp = Path(td)
         ssot_pid_file = tmp / "ssot_pid.json"
-        hw_pid_file = tmp / "hw_pid.json"
-        hw_lqi_file = tmp / "hw_lqi.json"
+        pre_v2_pid_file = tmp / "pre_v2_pid.json"
         ssot_pid_file.write_text(json.dumps(ssot_pid), encoding="utf-8")
-        hw_pid_file.write_text(json.dumps(hw_pid), encoding="utf-8")
-        hw_lqi_file.write_text(json.dumps(hw_lqi), encoding="utf-8")
+        pre_v2_pid_file.write_text(json.dumps(pre_v2_pid), encoding="utf-8")
 
         push_cmd = "500:1.5,1700:-1.5"
         cases = [
             (
                 "ideal_pid",
-                "Ideal PID #100 (0 ms Plant)",
+                "v2.0 PID (0 ms Plant)",
                 "Ideal (0 ms)",
                 1370,
                 {
                     "ROBOT_CONTROLLER": "pid",
-                    "ROBOT_HARDWARE_FIDELITY": "0",
+                    "DOMAIN_IMU_DELAY_S": "0",
+                    "DOMAIN_ACTUATOR_TAU_S": "0",
+                    "DOMAIN_BACKLASH_DEG": "0",
+                    "DOMAIN_ENCODER_PPR": "0",
+                    "DOMAIN_BATT_INTERNAL_R": "0",
                     "PID_PARAMS_FILE": str(ssot_pid_file),
                     "PID_TRIM_GAIN": str(c.ki_vel_trim),
                     "TEST_PUSH_COMMANDS": push_cmd,
@@ -183,15 +182,15 @@ def build_fig9_hardware_fidelity() -> Path:
                 "--",
             ),
             (
-                "ssot_on_hw",
-                "Ideal PID #100 (HW Plant)",
+                "pre_v2_pid",
+                "Pre-v2.0 PID (HW Plant)",
                 "HW-Fidelity",
                 1371,
                 {
                     "ROBOT_CONTROLLER": "pid",
-                    "ROBOT_HARDWARE_FIDELITY": "1",
-                    "PID_PARAMS_FILE": str(ssot_pid_file),
-                    "PID_TRIM_GAIN": str(c.ki_vel_trim),
+                    "PID_PARAMS_FILE": str(pre_v2_pid_file),
+                    "PID_TRIM_GAIN": "0.0346",
+                    "FUSION_RATE_EMA_ALPHA": "0.5000",
                     "TEST_PUSH_COMMANDS": push_cmd,
                 },
                 False,
@@ -200,15 +199,13 @@ def build_fig9_hardware_fidelity() -> Path:
             ),
             (
                 "hw_pid",
-                "HW-PID #057 (HW Plant)",
+                "v2.0 PID (HW Plant)",
                 "HW-Fidelity",
                 1372,
                 {
                     "ROBOT_CONTROLLER": "pid",
-                    "ROBOT_HARDWARE_FIDELITY": "1",
-                    "PID_PARAMS_FILE": str(hw_pid_file),
-                    "PID_TRIM_GAIN": "0.0111",
-                    "FUSION_RATE_EMA_ALPHA": "0.9860",
+                    "PID_PARAMS_FILE": str(ssot_pid_file),
+                    "PID_TRIM_GAIN": str(c.ki_vel_trim),
                     "TEST_PUSH_COMMANDS": push_cmd,
                 },
                 True,
@@ -217,14 +214,11 @@ def build_fig9_hardware_fidelity() -> Path:
             ),
             (
                 "hw_lqi",
-                "HW-LQI #093 (HW Plant)",
+                "v2.0 LQI #119 (HW Plant)",
                 "HW-Fidelity",
                 1373,
                 {
                     "ROBOT_CONTROLLER": "lqi",
-                    "ROBOT_HARDWARE_FIDELITY": "1",
-                    "LQI_GAINS_FILE": str(hw_lqi_file),
-                    "FUSION_RATE_EMA_ALPHA": "0.9860",
                     "TEST_PUSH_COMMANDS": push_cmd,
                 },
                 True,
@@ -358,7 +352,7 @@ def build_fig9_hardware_fidelity() -> Path:
             cell.get_text().set_fontweight("bold")
 
     fig.suptitle(
-        "Sim-to-Real Gap Analysis: Ideal Gains vs. Hardware-Fidelity Tuned Controllers (Webots R2025a)",
+        "Sim-to-Real Gap Analysis: Ideal 0 ms vs. v2.0 Hardware-Fidelity Controllers (Webots R2025a)",
         fontsize=13.2,
         fontweight="bold",
         y=0.975,
@@ -401,36 +395,29 @@ def build_fig10_frequency_margins() -> Path:
     a_d, b_d = discretize_zoh(a_c, b_c, p.dt)
     c = CONFIG.control
     av = c.odometry_vel_alpha
+    ar_v2 = CONFIG.fusion.rate_ema_alpha
 
     specs = [
         (
-            "Ideal PID #100",
-            np.array([c.kp_volt * c.kp_pos, c.kp_volt * c.kv_vel, c.kp_volt, c.kd_volt], dtype=float),
-            0.30,
-            PALETTE["navy"],
+            "Pre-v2.0 PID",
+            np.array([37.7451 * 0.3111, 37.7451 * 0.4002, 37.7451, 1.0343], dtype=float),
+            0.5000,
+            PALETTE["crimson"],
             "--",
             "o",
         ),
         (
-            "Ideal LQI #71",
-            np.array([c.lqi_k_x, c.lqi_k_v, c.lqi_k_theta, c.lqi_k_theta_dot], dtype=float),
-            0.30,
-            PALETTE["crimson"],
-            ":",
-            "s",
-        ),
-        (
-            "HW PID #057",
-            np.array([44.2759 * 0.1923, 44.2759 * 0.3127, 44.2759, 0.6984], dtype=float),
-            0.9860,
+            "v2.0 PID (HW-Tuned)",
+            np.array([c.kp_volt * c.kp_pos, c.kp_volt * c.kv_vel, c.kp_volt, c.kd_volt], dtype=float),
+            ar_v2,
             PALETTE["teal"],
             "-",
             "^",
         ),
         (
-            "HW LQI #093",
-            np.array([10.6731, 14.9215, 32.7365, 1.0147], dtype=float),
-            0.9860,
+            "v2.0 LQI (#119)",
+            np.array([c.lqi_k_x, c.lqi_k_v, c.lqi_k_theta, c.lqi_k_theta_dot], dtype=float),
+            ar_v2,
             PALETTE["amber"],
             "-.",
             "D",
@@ -598,10 +585,9 @@ def build_fig11_integrated_mission() -> Path:
             steps=4000,
             extra_env={
                 "ROBOT_CONTROLLER": "pid",
-                "ROBOT_HARDWARE_FIDELITY": "0",
                 "TEST_INIT_POSE": "-0.08,0.16,0.0",
                 "TEST_PUSH_COMMANDS": "150:1.5",
-                "TEST_DRIVE_COMMANDS": "400:W,860:SPACE,1200:H",
+                "TEST_DRIVE_COMMANDS": "400:W,860:SPACE,1300:H",
             },
             out_dir=tmp,
             tag="mission_e",
@@ -653,8 +639,8 @@ def build_fig11_integrated_mission() -> Path:
     phases = [
         (0.0, 4.0, "#EFF6FF", "Mod A: Balance+Push"),
         (4.0, 8.6, "#ECFDF5", "Mod B: Drive"),
-        (8.6, 12.0, "#FEF3C7", "Mod B: Hold"),
-        (12.0, dock_time, "#F3E8FF", "Mod C: 38 kHz IR Homing"),
+        (8.6, 13.0, "#FEF3C7", "Mod B: Hold"),
+        (13.0, dock_time, "#F3E8FF", "Mod C: 38 kHz IR Homing"),
         (dock_time, float(t[-1]), "#DCFCE7", "Mod D: Docked / LED ON"),
     ]
     for ax in axes:

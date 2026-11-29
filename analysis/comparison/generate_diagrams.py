@@ -395,9 +395,9 @@ def build_system_architecture() -> None:
         "Unified Optuna TPE Suite",
         "optimize_controllers.py (Parallel Webots <extern>)",
         [
-            "Targets: pid, lqi, dob, lqi_dob, pid_dob",
-            "PID Trial #100 (-7.3%/10.1%), LQI #71 (-22.1%/8.8%)",
-            "Shared Momentum DOB Trial #39 & Seed 73 cross-val",
+            "Targets: pid, lqi, dob, fusion, turning, homing",
+            "v2.0 2-Stage Optuna PID & LQI (#119) + Fusion (#64)",
+            "Shared Momentum DOB (#63), Turning (#96) & Homing",
         ],
         "#0f766e",
         tag="analysis/controllers/",
@@ -539,7 +539,7 @@ def build_state_flowchart() -> None:
     svg.rect(370, 668, 700, 48, "#FFFBEB", "#B45309", rx=8, sw=1.3, dash="6 3")
     svg.text(
         720, 687,
-        "[O] Optional Shared Angular-Momentum DOB (Trial #39 - Default: OFF)",
+        "[O] Optional Shared Angular-Momentum DOB (Round-2 Trial #63 - Default: OFF)",
         size=11.5, color="#B45309", weight="bold", anchor="middle",
     )
     svg.text(
