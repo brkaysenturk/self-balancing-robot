@@ -1,43 +1,48 @@
 # PID ayarı: doğrudan Webots
 
-Mevcut aktif kazançlar `self_balancing_robot/config.py` (SSOT) içinde korunur ve `PIDController` tarafından okunur:
-`KP_VOLT = 93.1481`, `KD_VOLT = 2.8327`, `KV_VEL = 0.6256`,
-`KP_POS = 0.4863`, `KP_VEL_DRIVE = 0.5142`, `KI_VEL_TRIM = 0.0183`.
-Dönüş kazançları `KP_TURN = 0.70`, `KI_TURN = 4.00`, `MAX_TURN_VOLTS = 3.00 V` olarak kalır.
+Mevcut aktif v2.0 kazançları `self_balancing_robot/config.py` (SSOT) içinde korunur ve `PIDController` tarafından okunur:
+`KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`, `KV_VEL = 0.7800`,
+`KP_POS = 0.4800`, `KP_VEL_DRIVE = 0.4000`, `KI_VEL_TRIM = 0.0320`.
+Dönüş ve düz gidiş yönelim kazançları `KP_TURN = 0.2718`, `KI_TURN = 4.6741`, `KP_YAW_HOLD = 4.5478`, `MAX_TURN_VOLTS = 3.00 V` değerlerindedir.
 
-> **Not (v1.2 Birleşik Optuna Paketi):** PID, 5-durumlu Auto-LQI (`DARE` ağırlıkları) ve paylaşılan açısal-momentum `DOB` parametrelerinin tamamını doğrudan Webots üzerinde optimize etmek için yeni `analysis/controllers/optimize_controllers.py` (`--target {pid, lqi, dob, lqi_dob, pid_dob}`) aracı da kullanılabilir.
+> **Not (v2.0 İki Aşamalı Sistematik Optuna Boru Hattı):** Sistemdeki tüm ayarlanabilir bloklar (`pid`, `lqi`, `dob`, `fusion`, `turning`, `homing`, `lqi_dob`, `pid_dob`) için [analysis/optuna_registry.py](../analysis/optuna_registry.py) SSOT kayıt defteri ve [analysis/run_optuna_pipeline.py](../analysis/run_optuna_pipeline.py) ana orkestratörü kullanılır. Simülasyon ve Optuna boru hattı tekil ve her zaman gerçekçi donanım modeliyle (`5 ms` IMU gecikmesi, `3 ms` eyleyici gecikmesi, `1.5 derece` dişli boşluğu, `1320 PPR` nicemleme, `0.20 Ohm` pil iç direnci) çalışır; Webots `PID` araması ek olarak `4.0 N` darbe sönümleme (`push_4n`) ve `0.8-1.2 m` sürüş mesafesi (`driving_pid`) kabul koşullarını da zorunlu tutar. Aşama 1 (`--stage presweep`), `analysis/controllers/python_plant_sim.py` ile hızlı Python Optuna ön-taraması yapıp `logs/optuna/canonical/` altına `schema_version: "2.0"` `<study>_python_presweep.json` yazar. Aşama 2 (`--stage webots`), bu dosyayı otomatik bularak mevcut SSOT tabanını (Trial #0) ve en iyi top-K adayı (Trial #1..K) paralel Webots Optuna aramasına (portlar `1420..1455`) tohumlar:
+>
+> ```text
+> python -B analysis/run_optuna_pipeline.py --dry-run --study all
+> python -B analysis/run_optuna_pipeline.py --stage presweep --study all --fast
+> python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 3
+> python -B analysis/run_all_webots_optuna.py --workers 3
+> ```
+>
+> Tekil hedefler için `analysis/controllers/optimize_controllers.py` doğrudan `--backend python` veya `--backend webots --presweep-json <dosya>` bayraklarıyla çalıştırılabilir. Tüm çıktılar `logs/optuna/` altına yazılır ve `self_balancing_robot/config.py` otomatik değiştirilmez.
 
 ## Kullanım
 
 ```text
 python -m pip install -e ".[test]"
-python analysis/controllers/pid/optimize_pid_controller.py --trials 100
+python -B analysis/run_optuna_pipeline.py --stage all --study pid --workers 3
+python -B analysis/controllers/optimize_controllers.py --target pid --backend webots --workers 3
 ```
 
 Webots kurulu olmalıdır; otomatik bulunamazsa `WEBOTS_EXECUTABLE` ile yolunu belirtin.
-İstenirse `--output YENI_DENEY_KLASORU` ve `--port 1291` kullanılabilir.
+Tekil çalışmalarda `--out-dir` ve `--port` belirtilebilir (`analysis/controllers/optimize_controllers.py`).
 
-Her aday, `analysis/controllers/pid/simulation_runner.py` üzerinden gerçek Webots fizik motorunda
-30 saniye denge, iki yönlü 1.5 N / 80 ms itme ve ileri/geri sürüş-frenleme
-senaryolarında ölçülür. Optuna yalnız altı kazancı önerir; puanı tahmin eden ek model yoktur.
-Varsayılan bütçe, mevcut kazançlar dahil 100 adaydır; her aday iki tohumda üç senaryo çalıştırır.
-Bu bütçe kesin yeterlilik veya optimum garantisi değildir; çalışma süresi Webots hızına bağlıdır.
+Her aday, `analysis/controllers/pid/simulation_runner.py` ve `analysis/controllers/optimize_controllers.py`
+üzerinden gerçek Webots fizik motorunda denge, iki yönlü 1.5 N / 80 ms itme, ileri/geri sürüş-frenleme,
+dönüş ve sağlamlık senaryolarında ölçülür. Boyuta ölçekli deneme bütçesi (`20 * d`) ve çok değişkenli
+Optuna TPE örneklemesi kullanılır; çalışma süresi Webots hızına bağlıdır.
 
-En iyi üç farklı geçerli aday ve mevcut kazançlar 501–505 tohumlarında karşılaştırılır.
-Seçim sabitlendikten sonra kazanan ve mevcut kazançlar 901–905 tohumlarında ölçülür.
-Kutu/eğim, tam örnekleme ve kayma denetimleri korunur. Puan, senaryo maliyetlerinin
-ortalaması + 0.25 * en kötü maliyettir; açı, hız hatası, gerilim, gerilim değişimi ve son üç saniyedeki hızı içerir.
+Kutu/eğim, tam örnekleme ve kayma denetimleri korunur. Puan, ağırlıklı senaryo maliyetlerini
+(eğim RMS, hız hatası, duruş sonu hızı, gerilim, gerilim değişimi ve tahmini pil akımı) içerir.
 Gerilim terimi enerji ölçümü değildir. Bu karşılaştırma istatistiksel üstünlük garantisi vermez.
 
-Sonuçlar `logs/pid_tuning/optimization/<tarih-saat>/` altında `trials.json`, `selection.json`, `report.json`,
-parametreler, konsol çıktıları ve ham telemetriyle saklanır; izole kaynak kopyası `project/` altındadır.
+Sonuçlar `logs/optuna/` altında (`canonical/` veya tarihli klasörlerde) `trials.json`, `best_params.json`,
+`report.json`, `study.db` ve ham doğrulama çıktılarıyla saklanır.
 Sürüş ve dönüş regresyonları sırasıyla `logs/pid_tuning/validation/driving/` ve
 `logs/pid_tuning/validation/turning/` altında kendi tarihli koşu klasörlerine yazılır.
-Mevcut ve seçilen ayar son testleri geçer ve seçilen ayar daha düşük puan alırsa
-`candidate_params.json` yazılır. Aktif kazançlar otomatik değiştirilmez.
+Aktif kazançlar `self_balancing_robot/config.py` içinde otomatik değiştirilmez.
 Adayı uygulamadan önce denge, fiziksel mesafe ve dönüş testleri ayrıca çalıştırılmalıdır.
-Arama sırasında deney klasörüne `STOP` dosyası koymak mevcut aday tamamlandıktan sonra aramayı durdurur.
-Bu basit araçta eski aramayı sürdürme komutu yoktur; tamamlanan adaylar diskte korunur.
+Arama sırasında çıktı klasörüne `STOP` dosyası koymak mevcut aday tamamlandıktan sonra aramayı durdurur.
 
 ## Korunan geçmiş sonuçlar
 

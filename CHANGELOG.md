@@ -5,6 +5,26 @@ All notable changes to the YTU ÇDTP Two-Wheeled Self-Balancing Patient Support 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-11-29
+
+### Added
+- **Dekota 150 x 100 mm Chassis CAD Templates & Bench Motor Characterization ([docs/cad/](docs/cad/), [docs/hardware_measurements.md](docs/hardware_measurements.md), [tests/platform/test_chassis_geometry.py](tests/platform/test_chassis_geometry.py)):** Replaced fragile acrylic layouts with 5 mm white Dekota 150 x 100 mm 4-deck templates (`dekota_*.svg`, `dekota_*.dxf`, 1:1 A4 printable PDFs, and layer renders) including Pertinaks carrier footprints (TB6612 85 x 48 mm, ESP32 70 x 35 mm with integrated 3.3V/GND headers), WAGO 221-415 slots, 36 x 12 mm vertical conduit riser, and measured JGB37-520 bench parameters (`KE_MOTOR = KT_MOTOR = 0.01135`, `DEADBAND_VOLTS = 0.628 V`, `1320 PPR` 4x quadrature).
+- **Canonical 2-Stage Optuna Pipeline & Registry (`analysis/optuna_registry.py`, `analysis/run_optuna_pipeline.py`, `analysis/controllers/python_plant_sim.py`, `tests/optimization/test_two_stage_pipeline.py`):** Added unified SSOT registry (`STUDY_ORDER = ("pid", "lqi", "dob", "fusion", "turning", "homing")`), fast Stage-1 nonlinear RK4 Python twin presweep (`schema_version: "2.0"` JSON handoff), parallel Stage-2 Webots `<extern>` refinement, acceptance-aligned PID scenarios (`push_4n` 4.0 N impulse + `driving_pid` 0.8-1.2 m gate), and 6-subsystem validation figures ([webots_optuna_before_after_all6.png](analysis/figures/python/webots_optuna_before_after_all6.png), [webots_optuna_convergence_all6.png](analysis/figures/python/webots_optuna_convergence_all6.png)).
+
+### Changed
+- **Unified Always-Realistic Hardware-Fidelity Plant (`self_balancing_robot/`, `esp32/robot/include/robot_config.h`, `tests/`):** Removed legacy zero-delay split (`ROBOT_HARDWARE_FIDELITY`, `--hardware-fidelity`, and `HARDWARE_BRINGUP_SAFE_GAINS`) and unified the digital twin, Python plant, and C++ firmware onto a single realistic hardware-fidelity plant (`5 ms` IMU DLPF/I2C delay, `3 ms` actuator lag, `1.5 deg` 30:1 gearbox backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery internal resistance sag) plus bench-measured motor constants and removed stale `esp32/robot/robot.ino`.
+- **Webots-Retuned v2.0 Parameters Across All 6 Subsystems (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`, `analysis/controllers/lqi/lqi_gains.json`):**
+  - **Cascade PID (`T#74` neighborhood, cross-verified):** `KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`, `KV_VEL = 0.7800`, `KP_POS = 0.4800`, `KP_VEL_DRIVE = 0.4000`, `KI_VEL_TRIM = 0.0320` (`final_verify cost = 5.1805`, `0.8-1.2 m` driving + `4.0 N` push recovery verified).
+  - **5-State LQI (`Direct Trial #119`):** `k_x = 13.4710`, `k_v = 32.1877`, `k_theta = 40.1360`, `k_theta_dot = 1.1632`, `k_i = 0.9176` (`final_verify cost = 1.6741`, `-85.4%` vs archive).
+  - **Shared Momentum DOB (`Round-2 Trial #63`, default OFF):** `dob_omega = 0.2549`, `dob_q_omega = 4.7053`, `dob_max_slew_rad_s = 0.0398`, `dob_max_angle_rad = 0.0181` (`final_verify cost = 1.7296` on LQI, `-29.8%` vs archive).
+  - **Sensor Fusion (`Round-2 Trial #64`):** `kf_q_angle = 1.938e-7`, `kf_q_bias = 5.532e-8`, `kf_r_accel = 0.0031`, `rate_ema_alpha = 0.9521` (`final_verify cost = 62.4551` on PID).
+  - **Differential Turning & Yaw Hold (`Round-2 Trial #96`):** `kp_turn = 0.2718`, `ki_turn = 4.6741`, `kp_yaw_hold = 4.5478`, `turn_friction_tanh_gain = 11.9024`, `turn_damping_ke_ratio = 0.3429` (`final_verify cost = 5.1120` on PID).
+  - **38 kHz IR Homing (`v2.0` cross-verified):** `kp_ir_turn = 4.8500`, `kp_bearing_turn = 4.6500`, `cruise_speed_mps = 0.2060`, `creep_speed_mps = 0.0303`, `max_homing_turn_rate = 1.4500`, `dock_align_tolerance_rad = 0.0320` (`final_verify cost = 3.5205` on LQI; all 3 PID/Webots acceptance poses passed).
+- **Regenerated v2.0 300 DPI Validation Plots & Diagrams (`analysis/comparison/`, `analysis/figures/python/`, `docs/assets/`):** Updated `plot_advanced_analysis.py` (`python_fig9`–`python_fig11`) and `generate_diagrams.py` to reflect v2.0 parameters dynamically, and regenerated all 300 DPI Webots validation plots (`76` total tests passing: `71` unit + `5` Webots).
+
+### Fixed
+- **Webots `<extern>` Cross-Scenario State Leak (`analysis/controllers/optimize_controllers.py`):** Added `self.robot.simulationReset()` and `self.robot.step(self.timestep)` at the start of `PersistentWebotsRobotSession._run_scenario` so prior wheel/joint state from falls or heavy impulses cannot leak into subsequent scenarios.
+
 ## [1.4.0] - 2026-11-26
 
 ### Added

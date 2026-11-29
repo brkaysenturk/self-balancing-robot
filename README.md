@@ -4,11 +4,11 @@
 
 Çok Disiplinli Tasarım Projesi (ÇDTP)
 
-[![Release: v1.4](https://img.shields.io/badge/Release-v1.4-22c55e.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v1.4)
+[![Release: v2.0](https://img.shields.io/badge/Release-v2.0-22c55e.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v2.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-72%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-76%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
 [![Sensors](https://img.shields.io/badge/Sensors-MPU6050%206--DoF-00AEEF.svg)](https://invensense.tdk.com/)
@@ -17,7 +17,7 @@
 
 Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disiplinli Tasarım Projesi (ÇDTP) kapsamında geliştirilen, **ters sarkaç (Inverted Pendulum) prensibiyle iki tekerleği üzerinde aktif dengelenen, giyilebilir eldiven arayüzüyle yönlendirilen ve ev içinde standart bir ilaç kutusunu otonom olarak taşıyıp şarj istasyonuna yanaşan mobil sağlık asistanı robotudur**.
 
-> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It features active inverted pendulum stabilization selectable live between cascade dual-loop PID (Optuna TPE Trial #100) and discrete-time 5-state LQI (DARE Trial #71) with an optional shared angular-momentum Disturbance Observer (Trial #39, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion, ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, optional `HardwarePlantModel` lag/backlash/sag simulation (`--hardware-fidelity`), and Webots R2025a digital twin verification across 72 tests.
+> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.0 cascade dual-loop PID (`KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #119`), an optional shared angular-momentum Disturbance Observer (`Round-2 Trial #63`, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Round-2 Trial #64`), differential yaw hold/turning (`Round-2 Trial #96`), ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a digital twin verification across 76 tests (71 unit + 5 Webots).
 
 ---
 
@@ -74,7 +74,7 @@ Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı ol
 | :--- | :--- | :--- |
 | **Gövde & Şasi** | 150 × 100 mm 4 katmanlı 5 mm Beyaz Dekota, 4x M4 tij | Darbe emici, rijit kutu kafes ve 36×12 mm dikey kablo bacası (Katman 1–3) |
 | **Sensör Füzyonu** | GY-521 MPU-6050 (X=0, Y=0 merkezinde), 2-Durumlu Kalman Filtresi | `[pitch, gyro_bias]` durum kestirimi + tekerlek kol ivmesi telafisi |
-| **Kontrol Mimarisi** | Kaskad PID (#100) <-> 5-Durumlu LQI (DARE #71) + Opsiyonel DOB (#39) | Canlı `[M]`/`[O]` darbesiz geçişli 100 Hz denge, konum tutma ve enkoderli PI dönüş |
+| **Kontrol Mimarisi** | v2.0 Kaskad PID <-> 5-Durumlu LQI (#119) + Opsiyonel DOB (#63) | Canlı `[M]`/`[O]` darbesiz geçişli 100 Hz denge, konum tutma ve enkoderli PI dönüş |
 | **Tahrik Sistemi** | 2x JGB37-520 12V DC Redüktörlü Motor, 4x Enkoder (1320 PPR), 85 mm Tekerlek | Yüksek torklu diferansiyel sürüş ve düşük hız M/T odometrisi |
 | **Sürücü & Güç** | TB6612FNG Pertinaks (85 × 48 mm, Katman 1 merkezde 3 cm hatla EMI izolasyonu) + ESP32 Pertinaks (70 × 35 mm) dahili 3.3V/GND baraları + XL4016 8A | 12V motor ve 5V lojik besleme hatları, Katman 2'de 2x WAGO 221-415 (`+12 V` / `Ana GND`) |
 | **Batarya Paketi** | 3S1P 18650 Li-ion (11.1V, 2000 mAh) + 3S 10A BMS + 3A Cam Sigorta | Gerçek donanım yükünde (~1.0 A) ~1.5–2 saat; düz zemin ideal modelinde (~0.18–0.23 A) 8.6–11.4 saat |
@@ -158,10 +158,10 @@ Motor sürücü (TB6612FNG) Katman 1 tabanına yerleştirilmiştir. Bu sayede mo
 Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek paket Webots'tan bağımsızdır:
 
 - [config.py](self_balancing_robot/config.py): SSOT merkezi konfigürasyon (`CONFIG` / `RobotConfig`); mekanik, PID/DOB, motor, sensör füzyonu ve IR yanaşma parametreleri.
-- [pid_controller.py](self_balancing_robot/pid_controller.py): Optuna TPE Trial #100 kazançlı kaskad denge/sürüş kontrolü ve enkoder geri beslemeli PI dönüş kontrolü.
-- [lqi_controller.py](self_balancing_robot/lqi_controller.py): DARE Trial #71 kazançlı 5-durumlu ayrık zamanlı LQI tam durum geri beslemeli kontrolcü ve canlı darbesiz (`sync_from`) geçiş katmanı.
-- [disturbance_observer.py](self_balancing_robot/disturbance_observer.py): Temas noktası açısal momentumu tabanlı paylaşılan Q-filtreli bozucu gözlemleyicisi (Trial #39, `enable_dob = False` varsayılan).
-- [hardware_plant.py](self_balancing_robot/hardware_plant.py): Donanım faz gecikmesi (`imu_delay_s`, `actuator_tau_s`), 30:1 dişli boşluğu (`gearbox_backlash_deg`), 1320 PPR nicemleme ve 3S pil iç direnci çökmesi modeli (`ROBOT_HARDWARE_FIDELITY=1` / `--hardware-fidelity`).
+- [pid_controller.py](self_balancing_robot/pid_controller.py): v2.0 2 aşamalı Webots Optuna kazançlı kaskad denge/sürüş kontrolü ve enkoder geri beslemeli PI dönüş kontrolü.
+- [lqi_controller.py](self_balancing_robot/lqi_controller.py): Webots Optuna Direct Trial #119 kazançlı 5-durumlu ayrık zamanlı LQI tam durum geri beslemeli kontrolcü ve canlı darbesiz (`sync_from`) geçiş katmanı.
+- [disturbance_observer.py](self_balancing_robot/disturbance_observer.py): Temas noktası açısal momentumu tabanlı paylaşılan Q-filtreli bozucu gözlemleyicisi (Round-2 Trial #63, `enable_dob = False` varsayılan).
+- [hardware_plant.py](self_balancing_robot/hardware_plant.py): Birleşik donanım faz gecikmesi (`5 ms` IMU DLPF+I2C, `3 ms` eyleyici tau), 30:1 dişli boşluğu (`1.5 derece`), `1320 PPR` enkoder nicemleme ve `0.20 Ohm` 3S pil iç direnci çökmesi modeli (varsayılan her zaman aktif).
 - [dc_motor_model.py](self_balancing_robot/dc_motor_model.py): JGB37 motor direnci, ters EMK, redüktör ve sürtünme modeli.
 - [ir_homing.py](self_balancing_robot/ir_homing.py): Salt donanım paketi/yoğunluğu tabanlı diferansiyel IR nirengisi, olduğu yerde radar tarama (scan) ve 5-bölge S-eğrisi + TCRT5000 (2.5 cm) yanaşma kontrolcüsü.
 - [sensor_fusion.py](self_balancing_robot/sensor_fusion.py): 2-durumlu `[pitch, gyro_bias]` Kalman filtresi + kol ivmesi telafisi.
@@ -173,9 +173,9 @@ Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek pak
 
 ![İki Tekerlekli Denge Robotu Durum Akışı ve Kontrol Döngüsü](docs/assets/self_balancing_robot_flowchart.svg)
 
-İç döngü 100 Hz hızında seçili kontrolcüyle (Kaskad PID Trial #100: `KP_VOLT = 93.1481`, `KD_VOLT = 2.8327` veya 5-Durumlu LQI Trial #71: `k_x = 30.6264`, `k_v = 38.8549`, `k_theta = 109.4850`, `k_theta_dot = 4.2746`, `k_i = 6.4302`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (Trial #39, `[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve 10-bit PWM (`max_pwm = 1023`) nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir; gerilim doyumunda dengeye öncelik verilir.
+İç döngü 100 Hz hızında seçili kontrolcüyle (v2.0 Kaskad PID: `KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`, `KV_VEL = 0.7800`, `KP_POS = 0.4800`, `KP_VEL_DRIVE = 0.4000`, `KI_VEL_TRIM = 0.0320` veya 5-Durumlu LQI Trial #119: `k_x = 13.4710`, `k_v = 32.1877`, `k_theta = 40.1360`, `k_theta_dot = 1.1632`, `k_i = 0.9176`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (Round-2 Trial #63, `[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve 10-bit PWM (`max_pwm = 1023`) nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir; gerilim doyumunda dengeye öncelik verilir.
 
-Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([optimize_controllers.py](analysis/controllers/optimize_controllers.py) ve [optimize_pid_controller.py](analysis/controllers/pid/optimize_pid_controller.py)) yapılır. Katsayılar ve optimizasyonun kapsamı [optimizasyon kılavuzunda](docs/pid_optimization.md), motor modelinin varsayımları [gerilim modeli belgesinde](docs/voltage_model.md) açıklanır.
+Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([run_optuna_pipeline.py](analysis/run_optuna_pipeline.py) ve [optimize_controllers.py](analysis/controllers/optimize_controllers.py)) yapılır. Katsayılar ve optimizasyonun kapsamı [optimizasyon kılavuzunda](docs/pid_optimization.md), motor modelinin varsayımları [gerilim modeli belgesinde](docs/voltage_model.md) açıklanır.
 
 ---
 
@@ -193,8 +193,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([op
 ### 8.1 Otomatik Test Paketi ve Şartname Doğrulaması
 
 ```bash
-pytest                                       # Tüm 72 testi (67 birim + 5 Webots simülasyon) koşar
-pytest -m "not simulation"                   # Yalnızca 67 birim testini hızlıca (< 4 sn) koşar
+pytest                                       # Tüm 76 testi (71 birim + 5 Webots simülasyon) koşar
+pytest -m "not simulation"                   # Yalnızca 71 birim testini hızlıca (< 4 sn) koşar
 python tests/webots/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları
 python tests/webots/test_simulation_pid_driving.py
 python tests/webots/test_simulation_pid_turning.py
@@ -216,11 +216,11 @@ python tests/webots/test_simulation_lqi.py
 
 ![Kaskad PID vs 5-Durumlu LQI Karşılaştırması](analysis/figures/python/pid_vs_lqi_comparison.png)
 
-![320 Denemelik Paralel Webots Optuna Öncesi ve Sonrası](analysis/figures/python/webots_optuna_before_after_comparison.png)
+![6 Alt Sistem İçin 2 Aşamalı Webots Optuna Öncesi ve Sonrası](analysis/figures/python/webots_optuna_before_after_all6.png)
 
-![PID, LQI ve DOB Optuna TPE Yakınsama Eğrileri](analysis/figures/python/webots_optuna_convergence_all3.png)
+![6 Alt Sistem Webots Optuna TPE Yakınsama Eğrileri](analysis/figures/python/webots_optuna_convergence_all6.png)
 
-Çok senaryolu 320 denemelik paralel Webots TPE optimizasyonu (`pid`, `lqi`, `dob`, `lqi_dob`, `pid_dob`) sonucunda **Optuna PID Trial #100** (Seed 73 + IR Homing: `1.0139 -> 0.9117`), **5-Durumlu LQI (DARE Trial #71)** (Seed 73 + Homing: `1.1744 -> 1.0709`) ile canlı `[M]` geçişi ve opsiyonel **DOB (Trial #39)** ile `LQI + DOB` üzerinde `1.0525` maliyetine ulaşan bozucu bastırma desteği sağlanmıştır.
+2 aşamalı kanonik Webots TPE optimizasyonu (`pid`, `lqi`, `dob`, `fusion`, `turning`, `homing`) sonucunda birleşik gerçekçi donanım modeli üzerinde **v2.0 Kaskad PID** (`final_verify = 5.1805`, `4.0 N` darbe ve `0.8-1.2 m` sürüş doğrulamalı), **5-Durumlu LQI (Trial #119)** (`11.4925 -> 1.6741`, `-85.4%`) ile canlı `[M]` geçişi ve opsiyonel **DOB (Trial #63)** (`2.4651 -> 1.7296`, `-29.8%`) desteği sağlanmış; `fusion` (`62.4551`), `turning` (`5.1120`) ve `homing` (`3.5205`) modüllerinin tamamı çapraz doğrulanmıştır.
 
 ### 8.3 Doğrulama ve Performans Figürleri (`analysis/figures/python/`)
 
@@ -239,9 +239,9 @@ Tüm grafikler IEEE/tez standardında (`Times New Roman` / `DejaVu Serif`, 300 D
 | `python_fig9_hardware_fidelity_sim_to_real.png` | İdeal (0 ms) vs. Donanım-Sadakatli (5 ms IMU + 3 ms eyleyici + 1.5 deg boşluk) Sim-to-Real kıyası |
 | `python_fig10_frequency_stability_margins.png` | Ayrık z-düzlemi kapalı çevrim kutupları ve donanım gecikmesi altında Bode faz/kazanç marjları |
 | `python_fig11_integrated_mission_module_e.png` | Modül A -> B -> C -> D -> E kesintisiz bütünleşik ilaç taşıma ve otonom şarj yanaşma görevi |
-| `pid_vs_lqi_comparison.png` | Kaskad PID (#100) ve 5-Durumlu LQI (#71) Webots senaryo karşılaştırması |
-| `webots_optuna_before_after_comparison.png` | 320 denemelik paralel Webots Optuna Öncesi/Sonrası kıyaslaması |
-| `webots_optuna_convergence_all3.png` | PID (#100), LQI (#71) ve DOB (#39) yakınsama ve doğrulama panosu |
+| `pid_vs_lqi_comparison.png` | v2.0 Kaskad PID ve 5-Durumlu LQI (#119) Webots senaryo karşılaştırması |
+| `webots_optuna_before_after_all6.png` | 6 alt sistem için 2 aşamalı Webots Optuna Öncesi/Sonrası kıyaslaması |
+| `webots_optuna_convergence_all6.png` | 6 alt sistem (PID, LQI, DOB, Fusion, Turning, Homing) Optuna TPE yakınsama panosu |
 | `before_after_comparison.png` | Önceki temel dengeleme vs. güncel ayarlanmış kontrolcü kıyaslaması |
 
 ![Statik Denge ve İtme Darbesi Toparlanması](analysis/figures/python/python_fig1_static_balance_and_push_recovery.png)
@@ -323,23 +323,24 @@ self-balancing-robot/
 ├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI hattı
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
+│   ├── optuna_registry.py                # 2 aşamalı Optuna SSOT kayıt defteri ve kanonik yol yöneticisi
+│   ├── run_optuna_pipeline.py            # Ana 2 aşamalı Optuna orkestratörü (presweep -> webots)
 │   ├── thesis_style.py                   # Birleşik IEEE/tez 300 DPI grafik stili
 │   ├── comparison/                       # Sistem dinamiği, SVG diyagram ve Webots grafik motoru
 │   │   ├── generate_diagrams.py          # Tez-tipi İngilizce SVG diyagram üreteci
+│   │   ├── plot_advanced_analysis.py     # Sim-to-Real (Fig 9), Bode/Kutup (Fig 10) ve Modül E (Fig 11) üreticisi
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
 │   │   ├── plot_before_after.py          # İyileştirme öncesi/sonrası karşılaştırma grafiği üreticisi
-│   │   ├── plot_controller_upgrade_before_after.py # Kontrolcü mimarisi ve retune Before/After grafiği
-│   │   ├── plot_webots_optuna_before_after.py # 320 denemelik paralel Webots Optuna Before/After + yakınsama panosu
-│   │   ├── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği üreticisi
-│   │   └── plot_optuna_sweep.py          # Birleşik Optuna 5-hedef yakınsama ve karşılaştırma panosu üreticisi
+│   │   ├── plot_webots_optuna_before_after.py # Webots paralel Optuna Before/After + yakınsama panosu
+│   │   └── plot_pid_vs_lqi.py            # Kaskad PID vs. 5-Durumlu LQI Webots kıyaslama grafiği üreticisi
 │   ├── controllers/                      # PID, LQI ve DOB tasarım/optimizasyon araçları
-│   │   ├── optimize_controllers.py       # Birleşik Webots Optuna TPE (pid, lqi, dob, lqi_dob, pid_dob)
+│   │   ├── optimize_controllers.py       # Birleşik Webots/Python Optuna TPE (pid, lqi, dob, fusion, turning, homing)
 │   │   ├── optuna_utils.py               # Boyuta ölçekli deneme bütçesi (20*d) ve startup deneme hesabı
-│   │   ├── run_all_webots_optuna.py      # Sıralı 3-hedef paralel Optuna orkestratörü
+│   │   ├── python_plant_sim.py           # Aşama 1 hızlı doğrusal-olmayan RK4 Python ikizi
 │   │   ├── webots_optuna_runtime.py      # Kalıcı Webots <extern> oturum, SQLite WAL ve lock havuzu
 │   │   ├── lqi/                          # DARE tabanlı 5-durumlu LQI sentezi (design_lqi.py, lqi_gains.json)
-│   │   └── pid/                          # Gerilim tabanlı kaskad PID Optuna TPE araması ve sonuçları
-│   └── figures/python/                   # 300 DPI figürler (python_fig1-8, pid_vs_lqi, optuna_controller_sweep, before_after)
+│   │   └── pid/                          # Webots simülasyon koşucusu (`simulation_runner.py`) ve referans PID JSON'ları
+│   └── figures/python/                   # 300 DPI figürler (python_fig1-11, pid_vs_lqi, before_after, webots_optuna_*)
 ├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Dokümantasyon ve şartnameler
 │   ├── specs/                            # Şartname, akademik takvim ve tanıtım PDF'leri
@@ -396,7 +397,7 @@ self-balancing-robot/
 - **Analiz ve Doğrulama Araçları:** [analysis/README.md](analysis/README.md)
 - **Sürüm Değişiklik Geçmişi:** [CHANGELOG.md](CHANGELOG.md)
 - **Resmi Şartname Belgesi:** [YTU_EEF_CDTP_Ev_Ici_Ilac_Tasima_Denge_Robotu_TR_v14.pdf](docs/specs/YTU_EEF_CDTP_Ev_Ici_Ilac_Tasima_Denge_Robotu_TR_v14.pdf)
-- **5 mm Dekota Kesim Şablonu (1:1 A4 PDF / DXF / SVG):** [dekota_kesim_sablonu_1e1_A4.pdf](docs/cad/dekota_kesim_sablonu_1e1_A4.pdf), [dekota_katman2_tek_1e1_A4.pdf](docs/cad/dekota_katman2_tek_1e1_A4.pdf), [pleksi_katmanlari.dxf](docs/cad/pleksi_katmanlari.dxf) ve [pleksi_kesim_sablonu.svg](docs/cad/pleksi_kesim_sablonu.svg)
+- **5 mm Dekota Kesim Şablonu (1:1 A4 PDF / DXF / SVG):** [dekota_kesim_sablonu_1e1_A4.pdf](docs/cad/dekota_kesim_sablonu_1e1_A4.pdf), [dekota_katman2_tek_1e1_A4.pdf](docs/cad/dekota_katman2_tek_1e1_A4.pdf), [dekota_katmanlari.dxf](docs/cad/dekota_katmanlari.dxf) ve [dekota_kesim_sablonu.svg](docs/cad/dekota_kesim_sablonu.svg)
 
 ---
 
