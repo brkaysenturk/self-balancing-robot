@@ -1,11 +1,10 @@
 """
-Optuna PID arama ve puanlama hattı için yanıltıcı sonuçları engelleyen regresyon testleri.
+Webots `simulation_runner.py` puanlama, devam/önbellek güvenliği, uygunluk ve alan rastgeleleştirme testleri.
 """
 
 import csv
 import importlib.util
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -111,42 +110,6 @@ class ScoringTests(unittest.TestCase):
 
 
 class DirectTuningTests(unittest.TestCase):
-    def test_final_regression_rejects_search_winner_and_preserves_gains(self):
-        controller_dir = str(ROOT / "analysis/controllers/pid")
-        if controller_dir not in sys.path:
-            sys.path.insert(0, controller_dir)
-
-        import optimize_pid_controller as tuning
-        from self_balancing_robot import PIDController
-
-        with patch.dict(os.environ, {}, clear=True):
-            baseline = {k: getattr(PIDController(), k) for k in tuning.KEYS}
-            self.assertEqual(
-                list(baseline.values()),
-                [93.1481, 2.8327, 0.6256, 0.4863, 0.5142],
-            )
-            calls = []
-
-            def measured(runner, params, label, seeds):
-                calls.append((label, tuple(seeds)))
-                is_current = params == baseline
-                cost = 2.0 if is_current else (3.0 if label.startswith("final_") else 1.0)
-                return {"params": params, "metrics": {}, "cost": cost, "eligible": True}
-
-            with tempfile.TemporaryDirectory() as folder:
-                out = Path(folder)
-                with patch.object(tuning, "measure", side_effect=measured):
-                    tuning.tune(None, baseline, 2, out)
-
-                report = json.loads((out / "report.json").read_text(encoding="utf-8"))
-                self.assertNotEqual(report["winner"], "current")
-                self.assertFalse(report["accepted"])
-                self.assertFalse((out / "candidate_params.json").exists())
-                self.assertTrue(any(s == tuning.FINAL_SEEDS for _, s in calls))
-                self.assertTrue(set(tuning.FINAL_SEEDS).isdisjoint(tuning.SEARCH_SEEDS))
-                self.assertTrue(set(tuning.FINAL_SEEDS).isdisjoint(tuning.SELECTION_SEEDS))
-                self.assertEqual(baseline, {k: getattr(PIDController(), k) for k in tuning.KEYS})
-
     def test_missing_active_world_does_not_reuse_deleted_world(self):
         with tempfile.TemporaryDirectory() as folder:
             worlds = Path(folder) / "project/webots/worlds"

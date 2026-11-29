@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -186,7 +187,25 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         self.assertEqual(env_lqi["ROBOT_ENABLE_DOB"], "0")
         self.assertIn("LQI_GAINS_FILE", env_lqi)
         self.assertNotIn("DOB_PARAMS_FILE", env_lqi)
-        self.assertLess(meta_lqi["lqi_design"]["spectral_radius"], 1.0)
+        self.assertEqual(meta_lqi["lqi_design"]["mode"], "direct_gains")
+        self.assertTrue(math.isfinite(meta_lqi["lqi_design"]["spectral_radius"]))
+
+        dare_params = {
+            "q_x": 1785.0591,
+            "q_v": 191.6501,
+            "q_theta": 40264.7278,
+            "q_theta_dot": 0.2487,
+            "q_i": 158.9742,
+            "r_weight": 0.0635,
+        }
+        _, meta_dare = opt.materialize_controller_files(
+            target="lqi",
+            base_controller="lqi",
+            params=dare_params,
+            run_dir=tmp / "mat_lqi_dare",
+        )
+        self.assertEqual(meta_dare["lqi_design"]["mode"], "dare")
+        self.assertLess(meta_dare["lqi_design"]["spectral_radius"], 1.0)
 
         lqi_dob_params = opt.baseline_trial_params("lqi_dob")
         lqi_dob_params["dob_omega"] = 2.4
@@ -227,7 +246,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
                 opt.materialize_controller_files(
                     target="lqi",
                     base_controller="lqi",
-                    params=lqi_params,
+                    params=dare_params,
                     run_dir=tmp / "mat_lqi_nonconv",
                 )
 
