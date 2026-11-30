@@ -55,7 +55,7 @@ python -B analysis/controllers/optimize_controllers.py --target dob --base-contr
 # Analiz & Optuna Panolarını Güncelle (v2.2 Kanonik)
 python -B analysis/comparison/plot_webots_optuna_before_after.py --canonical-all6
 python -B analysis/comparison/plot_advanced_analysis.py
-python -B analysis/comparison/generate_diagrams.py
+python -B analysis/generate_diagrams.py
 
 # Ana sistematik 2 aşamalı Optuna boru hattı (kanonik yollar: logs/optuna/canonical/, portlar 1420..1455)
 python -B analysis/run_optuna_pipeline.py --dry-run --study all

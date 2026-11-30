@@ -4,11 +4,11 @@
 
 Çok Disiplinli Tasarım Projesi (ÇDTP)
 
-[![Release: v2.2](https://img.shields.io/badge/Release-v2.2-22c55e.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v2.2)
+[![Release: v2.2](https://img.shields.io/badge/Release-v2.2%20Pre--release-f59e0b.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v2.2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-79%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-80%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
 [![MATLAB](https://img.shields.io/badge/MATLAB%20%26%20Simulink-R2025b-0076A8.svg)](analysis/matlab/)
@@ -18,7 +18,7 @@
 
 Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disiplinli Tasarım Projesi (ÇDTP) kapsamında geliştirilen, **ters sarkaç (Inverted Pendulum) prensibiyle iki tekerleği üzerinde aktif dengelenen, giyilebilir eldiven arayüzüyle yönlendirilen ve ev içinde standart bir ilaç kutusunu otonom olarak taşıyıp şarj istasyonuna yanaşan mobil sağlık asistanı robotudur**.
 
-> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.2 low-chatter cascade dual-loop PID (`Trial #118`: `KP_VOLT = 38.1611`, `KD_VOLT = 0.9242`, `wb_pid = 2.0560`, 3.1x smoother than `v2.0`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #120`, `wb_lqi = 2.5088`), an optional shared angular-momentum Disturbance Observer (`Trial #63`, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Trial #71` validated via fixed joint `PID+LQI` optimization, winning 5 of 6 downstream suites), differential yaw hold/turning (`Trial #95`, ~84.7 deg L/R turns in `< 2 s`), ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing (`Trial #77` on active `dock_align_tolerance_rad = 0.0435 rad`, `wb_hom = 7.9660`) with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a official specification verification across 79 tests (73 unit + 6 Webots including passive instability pre-test and `+10/-10 deg` recovery).
+> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.2 low-chatter cascade dual-loop PID (`Trial #118`: `KP_VOLT = 38.1611`, `KD_VOLT = 0.9242`, `wb_pid = 2.0560`, 3.1x smoother than `v2.0`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #120`, `wb_lqi = 2.5088`), an optional shared angular-momentum Disturbance Observer (`Trial #63`, disabled by default), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Trial #71` validated via fixed joint `PID+LQI` optimization, winning 5 of 6 downstream suites), differential yaw hold/turning (`Trial #95`, ~84.7 deg L/R turns in `< 2 s`), ESP-NOW gesture teleoperation, sensor-only 38 kHz dual-beam infrared homing (`Trial #77` on active `dock_align_tolerance_rad = 0.0435 rad`, `wb_hom = 7.9660`) with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a official specification verification across 80 tests (74 unit + 6 Webots including passive instability pre-test and `+10/-10 deg` recovery).
 
 ---
 
@@ -194,8 +194,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([ru
 ### 8.1 Otomatik Test Paketi ve Şartname Doğrulaması
 
 ```bash
-pytest                                       # Tüm 79 testi (73 birim + 6 Webots simülasyon) koşar
-pytest -m "not simulation"                   # Yalnızca 73 birim testini hızlıca (< 6 sn) koşar
+pytest                                       # Tüm 80 testi (74 birim + 6 Webots simülasyon) koşar
+pytest -m "not simulation"                   # Yalnızca 74 birim testini hızlıca (< 6 sn) koşar
 python tests/webots/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları (pasif ön-test + denge)
 python tests/webots/test_simulation_pid_driving.py
 python tests/webots/test_simulation_pid_turning.py
@@ -364,8 +364,8 @@ self-balancing-robot/
 │   ├── optuna_registry.py                # 2 aşamalı Optuna SSOT kayıt defteri ve kanonik yol yöneticisi
 │   ├── run_optuna_pipeline.py            # Ana 2 aşamalı Optuna orkestratörü (presweep -> webots)
 │   ├── thesis_style.py                   # Birleşik IEEE/tez 300 DPI grafik stili
-│   ├── comparison/                       # Sistem dinamiği, SVG diyagram ve Webots grafik motoru
-│   │   ├── generate_diagrams.py          # Tez-tipi İngilizce SVG diyagram üreteci
+│   ├── generate_diagrams.py              # Tez-tipi İngilizce SVG diyagram üreteci
+│   ├── comparison/                       # Sistem dinamiği ve Webots grafik motoru
 │   │   ├── plot_advanced_analysis.py     # Sim-to-Real (Fig 9), Bode/Kutup (Fig 10) ve Modül E (Fig 11) üreticisi
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
 │   │   ├── plot_before_after.py          # İyileştirme öncesi/sonrası karşılaştırma grafiği üreticisi

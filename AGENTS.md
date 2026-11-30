@@ -144,14 +144,14 @@
 
 ```text
 self-balancing-robot/
-├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI matrisi
+├── .github/workflows/ci.yml              # Python 3.10-3.12 + Windows test, ruff ve PlatformIO CI matrisi
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
 │   ├── optuna_registry.py                # 2 aşamalı Optuna SSOT kayıt defteri ve kanonik yol yöneticisi
 │   ├── run_optuna_pipeline.py            # Ana 2 aşamalı Optuna orkestratörü (presweep -> webots)
 │   ├── thesis_style.py                   # Birleşik IEEE/tez 300 DPI grafik stili
+│   ├── generate_diagrams.py              # Tez-tipi İngilizce SVG diyagram üreteci
 │   ├── comparison/                       # Sistem dinamiği ve Webots doğrulama grafik motoru
-│   │   ├── generate_diagrams.py          # Tez-tipi İngilizce SVG diyagram üreteci
 │   │   ├── plot_tuned_system.py          # 300 DPI akademik Webots doğrulama grafikleri üreticisi
 │   │   ├── plot_advanced_analysis.py       # Sim-to-Real (Fig 9), Bode/Kutup (Fig 10) ve Modül E (Fig 11) üreticisi
 │   │   ├── plot_before_after.py          # Öncesi / sonrası karşılaştırma grafiği üreticisi
@@ -256,7 +256,7 @@ self-balancing-robot/
 
 ### 7.3. Doğrulama Testleri ve Pytest Entegrasyonu
 
-- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **79 testin tamamı (73 birim + 6 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 73 birim testi birkaç saniyede tamamlanır. Donanım faz gecikmesi (`5 ms` IMU DLPF+I2C), eyleyici gecikmesi (`3 ms`), `1.5 derece` dişli boşluğu, `1320 PPR` enkoder nicemlemesi ve `0.20 Ohm` 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile tüm simülasyon, Optuna ve doğrulama yollarında varsayılan ve birleşik olarak aktiftir (ESP32 tarafında paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) ve `robot_config.h` SSOT kazançları birebir eşzamanlıdır).
+- **Pytest Entegrasyonu:** Tüm simülasyon testleri pytest ortamına (`@pytest.mark.simulation` ve `has_webots()` kontrolü ile) bağlanmıştır. Webots kurulu sistemde `pytest -v` komutuyla **80 testin tamamı (74 birim + 6 Webots simülasyon)** koşulabilir; CI ortamında veya hızlı çalıştırmada `pytest -m "not simulation"` ile 74 birim testi birkaç saniyede tamamlanır. Donanım faz gecikmesi (`5 ms` IMU DLPF+I2C), eyleyici gecikmesi (`3 ms`), `1.5 derece` dişli boşluğu, `1320 PPR` enkoder nicemlemesi ve `0.20 Ohm` 3S pil iç direnci çökmesi `HardwarePlantModel` ([hardware_plant.py](file:///c:/YTU/self-balancing-robot/self_balancing_robot/hardware_plant.py)) ile tüm simülasyon, Optuna ve doğrulama yollarında varsayılan ve birleşik olarak aktiftir (ESP32 tarafında paylaşılan [drive_base_helper.h](file:///c:/YTU/self-balancing-robot/esp32/robot/include/drive_base_helper.h) ve `robot_config.h` SSOT kazançları birebir eşzamanlıdır).
 - **Pasif Kararsızlık & Statik Denge Testi ([test_simulation_pid.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid.py)):** Şartname Madde 4.1 pasif kararsızlık ön-testi (0 V torkla devrilme < 5 s), 30 saniye statik denge, `+10/-10 derece` başlangıç eğiminden 10 s içinde toparlanma, 1.5 N / 80 ms itme ve ilaç kutusu güvenliği; devrilme veya emniyet ihlalinde erken çıkış yapılır.
 - **Sürüş ve Duruş Testi ([test_simulation_pid_driving.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_driving.py)):** Simetrik ileri ve geri 0.8–1.2 m fiziksel mesafe, her duruş sonrasında 3 saniye sabit kalma ve ilaç kutusu güvenliği.
 - **Dönüş Testi ([test_simulation_pid_turning.py](file:///c:/YTU/self-balancing-robot/tests/webots/test_simulation_pid_turning.py)):** İki gürültü tohumunda (42, 142) `< 2 s` tepki ile yerinde ~90 derece (`70-115 derece`) iki yönlü dönüş, duruş, kutu güvenliği ve tekerlek kayması.
@@ -265,3 +265,17 @@ self-balancing-robot/
 - **Birim Testleri:** [test_config_consistency.py](file:///c:/YTU/self-balancing-robot/tests/platform/test_config_consistency.py), [test_chassis_geometry.py](file:///c:/YTU/self-balancing-robot/tests/platform/test_chassis_geometry.py), [test_dc_motor_model.py](file:///c:/YTU/self-balancing-robot/tests/control/test_dc_motor_model.py), [test_sensor_fusion.py](file:///c:/YTU/self-balancing-robot/tests/control/test_sensor_fusion.py), [test_pid_controller.py](file:///c:/YTU/self-balancing-robot/tests/control/test_pid_controller.py), [test_lqi_controller.py](file:///c:/YTU/self-balancing-robot/tests/control/test_lqi_controller.py), [test_disturbance_observer.py](file:///c:/YTU/self-balancing-robot/tests/control/test_disturbance_observer.py), [test_hardware_plant.py](file:///c:/YTU/self-balancing-robot/tests/control/test_hardware_plant.py), [test_cpp_python_parity.py](file:///c:/YTU/self-balancing-robot/tests/control/test_cpp_python_parity.py), [test_ir_homing.py](file:///c:/YTU/self-balancing-robot/tests/control/test_ir_homing.py), [test_pid_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/optimization/test_pid_optimizer.py), [test_two_stage_pipeline.py](file:///c:/YTU/self-balancing-robot/tests/optimization/test_two_stage_pipeline.py) ve [test_unified_optimizer.py](file:///c:/YTU/self-balancing-robot/tests/optimization/test_unified_optimizer.py).
 - **SSOT MATLAB R2025b & Simulink/Stateflow/MPC/Simscape Doğrulama Paketi ([analysis/matlab/](file:///c:/YTU/self-balancing-robot/analysis/matlab/README.md)):** [export_ssot_params.py](file:///c:/YTU/self-balancing-robot/analysis/matlab/export_ssot_params.py) tüm `CONFIG` ve `PlantParameters` sabitlerini `ssot_params.json` dosyasına aktarır; [load_ssot_params.m](file:///c:/YTU/self-balancing-robot/analysis/matlab/load_ssot_params.m) `odometry_vel_alpha = 0.10` dış hız filtresi dahil `A_c/B_c/A_d/B_d` matrislerini `2.842e-14` eşleşme hassasiyetiyle doğrular. [run_all_matlab_analysis.m](file:///c:/YTU/self-balancing-robot/analysis/matlab/run_all_matlab_analysis.m) 9 adet 300 DPI figür (`matlab_fig1..9`), `robot_mil_stateflow.slx` (`4/4` Stateflow MIL güvenlik testi geçti), `robot_simscape_multibody.slx` (Euler-Lagrange farkı `0.1106 N` / `0.0054 N*m`, `12 V` durma torku `9.5x`, `3 A` sigorta `5.6x`), 27-köşeli gürbüzlük (`0/27` kararsız köşe; `PID PM = 31.50 deg`, `Disk PM = 16.14 deg`, `robstab mu = 1.534`; `LQI PM = 47.23 deg`, `Disk PM = 27.80 deg`, `robstab mu = 3.180`; `+/- 36 deg` RoA `%98.3`) ve kısıtlı MPC (`0.228 ms/adım` vs. `LQI 0.006 ms/adım`) kıyaslamasını [matlab_verification_summary.json](file:///c:/YTU/self-balancing-robot/analysis/matlab/matlab_verification_summary.json) içine kaydeder.
 - **Telemetri ve Kutu Denetimi:** Eğim telemetrisinde `pitch_deg` gerçek fizik açısı, `pitch_est_deg` 2-durumlu Kalman filtresi kestirimidir. Gerilim komut sütunları volt birimindedir (`cmd_left_volts`, `cmd_right_volts`). Kutu güvenliği robotun yerel ekseninde denetlenir. Eşzamanlı sürüş/dönüş ve gerçek donanım bu testlerle doğrulanmış sayılmaz.
+
+---
+
+## Release ve Repo Standartları (YTÜ Repo Serisi)
+
+- **Sürüm Formatı:** Tüm projelerde sürüm numarası 2 haneli `X.Y` olarak tutulur (etiket: `vX.Y`); 3 haneli `X.Y.Z` kullanılmaz.
+- **Git Etiket ve Release Commit Kuralı:**
+  - Etiketler daima annotated olarak oluşturulur: `git tag -a vX.Y -m "Release vX.Y: ..."`.
+  - Release commit mesajı standardı: `chore(release): bump vX.Y and sync release metadata`.
+- **Eşzamanlı Güncellenecek Dosyalar:** Her sürümde `pyproject.toml` (`version = "X.Y"`), `CITATION.cff` (`version: X.Y` ve `date-released`), `CHANGELOG.md` (`## [X.Y] - YYYY-MM-DD`) ve `README.md` release rozeti (`Pre-release` için turuncu `#f59e0b`, `Production` için yeşil) birlikte senkronize edilir.
+- **Ortak Grafik ve Diyagram Yolları:**
+  - Python 300 DPI tez stili: `analysis/thesis_style.py`
+  - İngilizce SVG mimari/akış diyagram üreteci: `analysis/generate_diagrams.py`
+  - MATLAB R2025b ortak grafik yardımcıları: `apply_thesis_theme.m` / `create_thesis_figure.m` / `save_thesis_figure.m` ve toplu yürütücü `run_all_matlab_analysis.m`.

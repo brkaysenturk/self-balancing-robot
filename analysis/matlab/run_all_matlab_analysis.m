@@ -1,7 +1,11 @@
 function summary = run_all_matlab_analysis()
-% RUN_ALL_MATLAB_ANALYSIS Executes all 6 SSOT MATLAB R2025b verification modules,
-% generates all 9 300 DPI figures under analysis/figures/matlab/, builds both
-% Simulink (.slx) models, and saves analysis/matlab/matlab_verification_summary.json.
+% RUN_ALL_MATLAB_ANALYSIS Executes all 6 offline SSOT MATLAB R2025b verification
+% modules, generates all 9 300 DPI figures under analysis/figures/matlab/,
+% builds both Simulink (.slx) models, and saves
+% analysis/matlab/matlab_verification_summary.json.
+% (Telemetry/bench log system identification `system_id_robot.m` reads live
+% ESP32 or Webots CSV logs on demand and is intentionally excluded from the
+% offline batch.)
 
     ssot = load_ssot_params();
     summary = struct();

@@ -40,6 +40,44 @@ jobs:
       run: |
         python -m pytest tests/ -v
 
+  windows-setup:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: pip
+        cache-dependency-path: pyproject.toml
+
+    - name: Install dependencies
+      shell: cmd
+      env:
+        CI: "true"
+        MPLBACKEND: Agg
+      run: |
+        python -m venv venv
+        venv\Scripts\python.exe -m pip install --upgrade pip
+        venv\Scripts\python.exe -m pip install -e ".[test]"
+
+    - name: Lint (ruff)
+      shell: cmd
+      run: venv\Scripts\python.exe -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad
+
+    - name: Verify package imports
+      shell: cmd
+      run: venv\Scripts\python.exe -c "import robot_launcher, self_balancing_robot; print('package imports OK')"
+
+    - name: Run Test Suite
+      shell: cmd
+      env:
+        PYTHONPATH: .
+        MPLBACKEND: Agg
+      run: venv\Scripts\python.exe -m pytest tests/ -q
+
   firmware:
     runs-on: ubuntu-latest
 

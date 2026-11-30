@@ -23,7 +23,8 @@ Bu dizin, iki tekerlekli denge robotunun tek kaynak (SSOT) mimarisiyle (`self_ba
 | `mpc_vs_controllers_benchmark.m` | `MPC Toolbox` kısıtlı doğrusal MPC (`Hp=25`, `Hc=5`, `+/- 12 V`, `+/- 36 derece`) ile Kaskad PID (`T#118`), 5-Durumlu LQI (`T#120`) ve LQI+DOB (`T#63`) kıyaslaması | `matlab_fig7_*.png` |
 | `simscape_robot_dynamics.m` | SSOT kütle/atalet geometrisiyle programatik Simscape Multibody modeli kurup Euler-Lagrange çapraz kontrolü ve JGB37-520 / 3A sigorta emniyet katsayılarını hesaplar | `robot_simscape_multibody.slx`, `matlab_fig8_*.png` |
 | `kalman_dob_fusion_analysis.m` | `idare()` Riccati analiziyle SSOT `Trial #71` vs. `v2.1` Kalman gürültü-gecikme Pareto'su, gyro bias yakınsaması ve `DOB Trial #63` Q-filtre zayıflatması | `matlab_fig9_*.png` |
-| `run_all_matlab_analysis.m` | Tüm 6 modülü sırayla çalıştırır, 9 adet 300 DPI PNG figürünü doğrular ve sayısal özeti kaydeder | `matlab_verification_summary.json` |
+| `system_id_robot.m` | ESP32 donanım veya Webots telemetri CSV loglarından birleşik 2-DOF gri-kutu sistem tanılama, ölü bölge/gecikme/boşluk kestirimi ve FOPDT/SOPDT motor modeli doğrulaması | `identified_model.mat`, `matlab_fig10_system_id_result.png` |
+| `run_all_matlab_analysis.m` | Çevrimdışı 6 doğrulama modülünü sırayla çalıştırır, 9 adet 300 DPI PNG figürünü doğrular ve sayısal özeti kaydeder (`system_id_robot.m` isteğe bağlı loglarla ayrıca çalıştırılır) | `matlab_verification_summary.json` |
 
 ---
 
@@ -53,3 +54,24 @@ Bu dizin, iki tekerlekli denge robotunun tek kaynak (SSOT) mimarisiyle (`self_ba
   - Motor başına tepe tork: `0.0777 N*m` (`12 V` durma torku `0.739 N*m` ile `9.5x`, `3 A` sigorta sınırı ile `5.6x` emniyet katsayısı).
 - **Kalman DARE & DOB (`kalman_dob_fusion_analysis.m`):**
   - `Trial #71` DARE kararlı durum açı standart sapması `0.3097 derece` (`v2.1`: `0.3523 derece`); `Trial #63` DOB Q-filtre kesim frekansı `0.61 Hz` (`3.8065 rad/s`).
+
+---
+
+## 3. Sistem Tanılama (`system_id_robot.m`)
+
+`system_id_robot.m` betiği, çevrimdışı SSOT paketinden bağımsız olarak gerçek donanım (`logs/hardware/**/*.csv`, `logs/telemetry/hardware/**/*.csv`) veya Webots dijital ikiz (`logs/pid_tuning/validation/driving/**/telemetry.csv`, `logs/validation/**/telemetry.csv`, `logs/telemetry/**/*.csv`) telemetri kayıtlarından birleşik iki tekerlekli ters sarkaç sistem tanılaması yapar.
+
+- **Desteklenen Formatlar & İşaret Kuralı:**
+  - **Webots `TelemetryLogger` CSV:** `time_s`, `pitch_deg`, `pitch_rate_dps`, `vel_meas_mps`, `cmd_left_volts`, `cmd_right_volts` sütunlarını kanonik ileri duruma (`theta_fwd = -deg2rad(pitch_deg)`, `u_total_fwd = -0.5 * (cmd_left_volts + cmd_right_volts)`) dönüştürür.
+  - **ESP32 Serial Plotter (`[T]` modu) CSV / `Key:Value` Logu:** `Pitch_Deg`, `Vel_mps`, `PWM_L`, `PWM_R` alanlarını okuyup doğrudan ESP32 işaret kuralıyla (`theta_fwd = +deg2rad(Pitch_Deg)`, `u_total_fwd = +0.5 * (PWM_L + PWM_R) * (V_battery / max_pwm)`) işler.
+- **Gri-Kutu Fiziksel Tanılama & Doğrusal Olmayan Teşhisler:**
+  - `fminsearch` ve kayan ufuk (rolling-horizon) öngörüsü ile `[L_com, I_body, kt_scale, b_visc, tau_lag_s]` parametrelerini kestirir ve SSOT açık çevrim kararsız kutbuyla karşılaştırır.
+  - Yön değişimlerinden taşıyıcı gecikme (`delay_ms`) ve dişli boşluğu (`backlash_deg`), sıfır hız kalkışlarından kırılma ölü bölgesi (`deadband_v`) kestirir; yeterli uyarım yoksa `docs/hardware_measurements.md` masaüstü referanslarına geri düşer ve veri kaynağını (`ESP32 Hardware Telemetry` vs. `Webots Digital Twin Telemetry`) + gözlenebilirlik uyarısını açıkça raporlar.
+  - `Control System Toolbox` ile tekerlek hızı FOPDT/SOPDT ve birleşik `G_u_to_v`, `G_u_to_theta` modellerini kurar; `System Identification Toolbox` yüklüyse `iddata` + `n4sid` çapraz kontrolü yapar.
+- **Çalıştırma (İsteğe Bağlı / Donanım veya Simülasyon Loguyla):**
+  ```powershell
+  & 'C:\Program Files\MATLAB\R2025b\bin\matlab.exe' -batch "addpath('analysis/matlab'); system_id_robot"
+  # veya belirli bir ESP32 donanım loguyla:
+  & 'C:\Program Files\MATLAB\R2025b\bin\matlab.exe' -batch "addpath('analysis/matlab'); system_id_robot('logs/hardware/esp32_run.csv')"
+  ```
+- **Çıktılar:** `analysis/figures/matlab/matlab_fig10_system_id_result.png` ve `analysis/matlab/identified_model.mat`. (`run_all_matlab_analysis.m` içine dahil edilmemiştir.)

@@ -5,4 +5,3 @@ BreakBeforeBraces: Allman
 AllowShortFunctionsOnASingleLine: None
 AllowShortIfStatementsOnASingleLine: true
 PointerAlignment: Right
-
