@@ -116,11 +116,11 @@ class MotorConfig:
 class FusionConfig:
     """MPU-6050 2-durumlu Kalman filtresi ve sensor gurultu parametreleri."""
 
-    rate_ema_alpha: float = 0.9521     # Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
+    rate_ema_alpha: float = 0.9839     # Jiroskop acisal hiz EMA alcak geciren filtre katsayisi (Optuna Trial #71)
     min_accel_z_g: float = 0.01        # atan2 tekillik koruma esigi (m/s^2)
-    kf_q_angle: float = 1.938e-7       # Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
-    kf_q_bias: float = 5.532e-8        # Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
-    kf_r_accel: float = 0.0031         # Kalman ivmeolcer olcum varyansi (rad^2)
+    kf_q_angle: float = 1.303e-7       # Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
+    kf_q_bias: float = 1.328e-8        # Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
+    kf_r_accel: float = 0.003237       # Kalman ivmeolcer olcum varyansi (rad^2)
     imu_height_m: float = 0.083        # MPU-6050 mil ekseninden yuksekligi (m)
     gyro_noise_std: float = 0.002      # 100 Hz jiroskop beyaz gurultu standart sapmasi (rad/s)
     accel_noise_std: float = 0.012     # 100 Hz ivmeolcer beyaz gurultu standart sapmasi (m/s^2)
@@ -138,13 +138,13 @@ class HomingConfig:
     receiver_fov_half_deg: float = 60.0        # Optik simulasyon kesim yarim acisi; TSOP2238 veri sayfasi garantisi degil
     max_detection_range_m: float = 0.85        # Siperlikli 38 kHz IR verici efektif algilama menzili (m)
     dock_stop_distance_m: float = 0.065        # Frenleme baslangic mesafesi (tampon temas bolgesi Y~1.43m)
-    dock_align_tolerance_rad: float = 0.0304   # Hizalanma tamamlanma aci toleransi (~1.74 derece, Optuna Trial #79)
-    cruise_speed_mps: float = 0.1185           # Uzak mesafe (> 30 cm) IR yaklasma hizi (m/s)
-    creep_speed_mps: float = 0.1074            # Yakin mesafe (<= 30 cm yaklasma bolgesi) hassas yanasma hizi (m/s)
+    dock_align_tolerance_rad: float = 0.0435   # Hizalanma tamamlanma aci toleransi (~2.49 derece, Optuna Trial #77)
+    cruise_speed_mps: float = 0.0830           # Uzak mesafe (> 30 cm) IR yaklasma hizi (m/s)
+    creep_speed_mps: float = 0.1155            # Yakin mesafe (<= 30 cm yaklasma bolgesi) hassas yanasma hizi (m/s)
     slowdown_distance_m: float = 0.30          # Sartname 30 cm yaricapli hassas yaklasma bolgesi siniri (m)
-    kp_ir_turn: float = 2.3966                 # Diferansiyel IR sinyali donus kazanci (rad/s)
-    kp_bearing_turn: float = 3.8246            # Yonelim acisi (bearing) donus kazanci (rad/s / rad)
-    max_homing_turn_rate: float = 1.5051       # IR yanasma sirasinda azami donus komutu (rad/s)
+    kp_ir_turn: float = 2.9647                 # Diferansiyel IR sinyali donus kazanci (rad/s)
+    kp_bearing_turn: float = 4.1326            # Yonelim acisi (bearing) donus kazanci (rad/s / rad)
+    max_homing_turn_rate: float = 1.5882       # IR yanasma sirasinda azami donus komutu (rad/s)
     search_turn_rate: float = 1.10             # IR isigi gorulmediginde oldugu yerde tarama (scan) donus hizi (rad/s)
 
 

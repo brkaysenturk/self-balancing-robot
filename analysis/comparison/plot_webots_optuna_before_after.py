@@ -478,14 +478,14 @@ def plot_canonical_all6_figures(
         "homing": PALETTE["emerald"],
         "fusion": PALETTE["crimson"],
     }
-    # Final v2.1 Webots verification costs measured in persistent Webots sessions (fail costs clipped for readability)
+    # Final v2.2 Webots verification costs measured in persistent Webots sessions (fail costs clipped for readability)
     applied_costs = {
-        "pid": 2.0868,
-        "lqi": 2.6105,
-        "dob": 2.5666,
-        "turning": 3.2700,
-        "homing": 9.9771,
-        "fusion": 15.5503,  # Retained v2_fus (won all 5 downstream suites over T53)
+        "pid": 2.0560,
+        "lqi": 2.5088,
+        "dob": 2.3685,
+        "turning": 3.3877,
+        "homing": 7.9660,
+        "fusion": 3.3873,  # Applied T#71 (beat v2_fus on 5/6 suites + co-tuned Homing T#77)
     }
 
     # --- Figure A: All-6 Before vs After + Summary Table ---
@@ -520,7 +520,7 @@ def plot_canonical_all6_figures(
         alpha=0.92,
         edgecolor="#0F172A",
         linewidth=0.7,
-        label="v2.1 Spec-Aligned Final (All 6/6 Modules PASS)",
+        label="v2.2 Spec-Aligned Final (All 6/6 Modules PASS)",
     )
     for bb, ba, braw, k in zip(bars_b, bars_a, before_raw, order, strict=True):
         blbl = "FAIL\n(>1e6)" if braw >= 1e5 else f"{braw:.2f}"
@@ -534,7 +534,7 @@ def plot_canonical_all6_figures(
             fontweight="bold",
             color=PALETTE["crimson"],
         )
-        albl = f"{applied_costs[k]:.2f}" + ("\n(v2_fus kept)" if k == "fusion" else "")
+        albl = f"{applied_costs[k]:.2f}" + ("\n(T#71)" if k == "fusion" else ("\n(T#77)" if k == "homing" else ""))
         ax_bar.text(
             ba.get_x() + ba.get_width() / 2,
             ba.get_height() + 0.6,
@@ -551,8 +551,8 @@ def plot_canonical_all6_figures(
     ax_bar.set_ylim(0, 42.5)
     ax_bar.set_ylabel("Multi-Scenario Webots Cost (Lower = Better)", fontweight="bold")
     ax_bar.set_title(
-        "v2.1 Spec-Aligned Webots Optuna Suite: v2.0 Baseline vs. Applied v2.1 (PID Chatter: 47.35 -> 14.88 V/s)",
-        fontsize=11.5,
+        "v2.2 Spec-Aligned Webots Optuna Suite: Pre-Sweep Baseline vs. Applied v2.2 (Homing 9.98->7.97, Fusion 3.81->3.39)",
+        fontsize=11.0,
         fontweight="bold",
     )
     ax_bar.legend(loc="upper right", fontsize=8.8)
@@ -562,18 +562,18 @@ def plot_canonical_all6_figures(
     col_labels = [
         "Subsystem",
         "Trials (Elig.)",
-        "v2.0 Baseline Cost",
+        "Baseline Cost",
         "Optuna Best Cost",
-        "Applied v2.1 Cost",
+        "Applied v2.2 Cost",
         "Key Spec / Selection Note",
     ]
     notes = {
-        "pid": "T#118 + max_pitch=0.040; push slew 47.4->14.9 V/s, Fwd/Rev 0.99/1.00 m",
-        "lqi": "T#120; fixes v2.0 driving overshoot (1.40/1.74->1.01/0.94 m), +10/-10 deg OK",
-        "dob": "T#63; beats v2.0 on both LQI+DOB (2.57) and PID+DOB (2.32), default OFF [O]",
-        "turning": "T#95; ~84.7 deg L/R turns, <2 s reaction, lowest turn tracking error",
-        "homing": "T#79; 3/3 poses incl. +55 deg margin (max|X|<=1.38 cm, yaw<=5.8 deg)",
-        "fusion": "Joint PID+LQI search T#53=13.24; v2_fus retained (wins all 5 downstream suites)",
+        "pid": "T#118 + T#71 fusion; push slew 47.4->15.5 V/s, Fwd/Rev 0.99/1.00 m",
+        "lqi": "T#120 + T#71 fusion; LQI slew 16.7->15.7 V/s, Fwd/Rev 1.01/0.91 m",
+        "dob": "T#63 + T#71 fusion; LQI+DOB 2.57->2.37, PID+DOB 2.32->2.17, OFF [O]",
+        "turning": "T#95 + T#71 fusion; ~85 deg L/R turns, <2 s reaction, yaw_hold 0.007 deg",
+        "homing": "T#77 on active align tol; 3/3 poses (max|X|<=1.24 cm, yaw<=4.92 deg)",
+        "fusion": "T#71 (fixed est_err); wins 5/6 suites (sum6 16.67->15.88) + co-tuned homing",
     }
     rows_tbl = []
     for k in order:
@@ -599,7 +599,7 @@ def plot_canonical_all6_figures(
     )
     style_table(tbl, font_size=8.0)
     fig.suptitle(
-        "Comprehensive 6-Module Parallel Webots <extern> Optuna Verification (v2.1 Spec-Aligned)",
+        "Comprehensive 6-Module Parallel Webots <extern> Optuna Verification (v2.2 Spec-Aligned)",
         y=0.97,
         fontsize=13.2,
         fontweight="bold",

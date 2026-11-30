@@ -126,12 +126,12 @@
 // ================================================================================
 // 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
 // ================================================================================
-// Webots Optuna Trial #64 (5 ms DLPF + titreşim süzgeci)
-#define RATE_EMA_ALPHA          0.9521f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
+// Joint PID+LQI Webots Optuna Trial #71 (5 ms DLPF + titreşim süzgeci)
+#define RATE_EMA_ALPHA          0.9839f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
 #define MIN_ACCEL_Z_G           0.0100f     // atan2 tekillik emniyet esigi
-#define KF_Q_ANGLE              1.938e-7f   // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
-#define KF_Q_BIAS               5.532e-8f   // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
-#define KF_R_ACCEL              0.0031f     // Kalman ivmeolcer olcum varyansi (rad^2)
+#define KF_Q_ANGLE              1.303e-7f   // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
+#define KF_Q_BIAS               1.328e-8f   // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
+#define KF_R_ACCEL              0.003237f   // Kalman ivmeolcer olcum varyansi (rad^2)
 #define IMU_HEIGHT_M            0.0830f     // MPU-6050 mil ekseninden yuksekligi (teget ivme kolu, m)
 #define PITCH_TRIM_STATIC_DEG   0.0f        // Gercek donanim statik denge acisi ofseti (derece)
 #define PITCH_TRIM_STEP_DEG     0.2f        // Seri '+' / '-' canli kalibrasyon adimi (derece)
@@ -140,16 +140,17 @@
 #define I2C_TIMEOUT_MS          5           // 400 kHz I2C kilitlenme zaman asimi (ms)
 
 // ================================================================================
-// 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING - Optuna Trial #79) PARAMETRELERI
+// 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING - Optuna Trial #77) PARAMETRELERI
 // ================================================================================
-#define HOMING_CRUISE_SPEED_MPS 0.1185f     // Uzak mesafe yaklasma hizi (m/s)
-#define HOMING_CREEP_SPEED_MPS  0.1074f     // Yakin mesafe (<30 cm) hassas yanasma hizi (m/s)
+#define HOMING_CRUISE_SPEED_MPS 0.0830f     // Uzak mesafe yaklasma hizi (m/s)
+#define HOMING_CREEP_SPEED_MPS  0.1155f     // Yakin mesafe (<30 cm) hassas yanasma hizi (m/s)
 #define HOMING_FINAL_CREEP_MPS  0.013f      // Son 5.5 cm bolme golgesi sirasinda hold esigi ustu son surunme (m/s)
 #define HOMING_CREEP_BLIND_MS   3500U       // Son 5.5 cm yakin alan kor nokta duz surunme koruma penceresi (ms)
 #define HOMING_SEARCH_TURN_RATE 1.10f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
-#define HOMING_KP_IR_TURN       2.3966f     // Diferansiyel IR sinyali donus kazanci (rad/s)
-#define HOMING_KP_BEARING_TURN  3.8246f     // Yonelim acisi (bearing) donus kazanci (rad/s / rad)
-#define HOMING_MAX_TURN_RATE    1.5051f     // Yanasma sirasinda azami donus siniri (rad/s)
+#define HOMING_KP_IR_TURN       2.9647f     // Diferansiyel IR sinyali donus kazanci (rad/s)
+#define HOMING_KP_BEARING_TURN  4.1326f     // Yonelim acisi (bearing) donus kazanci (rad/s / rad)
+#define HOMING_MAX_TURN_RATE    1.5882f     // Yanasma sirasinda azami donus siniri (rad/s)
+#define HOMING_DOCK_ALIGN_TOL_RAD 0.0435f   // Hizalanma tamamlanma aci toleransi (~2.49 derece)
 #define HOMING_DOCK_TIMEOUT_MS  12000       // Otonom yanasma azami guvenlik zaman asimi (ms)
 #define IR_LEFT_MIN_US          400U        // Sol LED kisa burst alt suresi (us) - nominal 600 us
 #define IR_LEFT_MAX_US          900U        // Sol LED kisa burst ust suresi (us)
