@@ -19,12 +19,12 @@ Bu klasör; iki tekerlekli denge robotunun Webots R2025a fizik motoru üzerindek
   - `python_fig11_integrated_mission_module_e.png` (Modül A -> B -> C -> D -> E kesintisiz bütünleşik görev zaman çizelgesi)
 - **`comparison/plot_before_after.py`:** Önceki temel Webots CSV izlerini (`--before-dir` veya `BEFORE_TRACES_DIR`) iyileştirilmiş sistemin Webots çıktılarıyla kıyaslayarak `figures/python/before_after_comparison.png` grafiğini üretir.
 - **`comparison/plot_pid_vs_lqi.py`:** Kaskad PID ile 5 durumlu ayrık zamanlı LQI kontrolcüsünü aynı Webots senaryolarında kıyaslayarak `figures/python/pid_vs_lqi_comparison.png` grafiğini üretir.
-- **`comparison/plot_webots_optuna_before_after.py`:** Paralel Webots Optuna taramalarından (`webots_optuna_before_after_comparison.png`, `webots_optuna_convergence_all3.png`) ve 6-modüllü v2.0 boru hattından (`webots_optuna_before_after_all6.png`, `webots_optuna_convergence_all6.png`) Öncesi/Sonrası ile TPE yakınsama panolarını üretir.
+- **`comparison/plot_webots_optuna_before_after.py`:** Paralel Webots Optuna taramalarından (`webots_optuna_before_after_comparison.png`, `webots_optuna_convergence_all3.png`) ve 6-modüllü v2.1 kanonik boru hattından (`--canonical-all6` ile `webots_optuna_before_after_all6.png`, `webots_optuna_convergence_all6.png`) Öncesi/Sonrası ile TPE yakınsama panolarını üretir.
 - **`controllers/lqi/design_lqi.py`:** Robot kütlesi, ağırlık merkezi, eylemsizlik momenti ve JGB37 motor sabitlerinden DARE çözücüsüyle 5 durumlu LQI kazançlarını (`lqi_gains.json`) hesaplar.
-- **`optuna_registry.py`:** Tüm 2 aşamalı Optuna çalışmalarının (`pid`, `lqi`, `dob`, `fusion`, `turning`, `homing`, `lqi_dob`, `pid_dob`) SSOT kayıt defteri, kanonik yol yöneticisi (`logs/optuna/canonical/`) ve `schema_version: "2.0"` `*_python_presweep.json` / `*_webots_optuna_results.json` aktarım yardımcıları.
-- **`run_optuna_pipeline.py`:** Ana 2 aşamalı Optuna orkestratörü (`--stage {presweep,webots,all}`, `--study`, `--presweep-trials`, `--webots-trials`, `--workers`, `--fresh`, `--dry-run`, `--local-refine`). Aşama 1 ve Aşama 2 ayrı zamanlarda çalıştırılsa bile kanonik yoldan birbirini otomatik bulur; özetleri `pipeline_summary.json` ve `pipeline_summary.md` olarak kaydeder.
+- **`optuna_registry.py`:** Alttan yukarı 2 aşamalı Optuna çalışmalarının (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`) SSOT kayıt defteri, kanonik yol yöneticisi (`logs/optuna/canonical/`) ve `schema_version: "2.0"` `*_python_presweep.json` / `*_webots_optuna_results.json` aktarım yardımcıları (`fusion` varsayılan olarak `--base-controller both` yani ortak `PID+LQI` ile çalışır).
+- **`run_optuna_pipeline.py`:** Ana 2 aşamalı Optuna orkestratörü (`--stage {presweep,webots,all}`, `--study`, `--presweep-trials`, `--webots-trials`, `--workers`, `--fresh`, `--dry-run`, `--local-refine`). Aşama 1 ve Aşama 2 ayrı zamanlarda çalıştırılsa bile kanonik yoldan birbirini otomatik bulur; `--no-rendering` + 30 denemelik temiz Webots parti yenileme ve `90 s` stall watchdog ile kararlı çalışır.
 - **`run_all_webots_optuna.py`:** Tüm çalışmaları kanonik ayarlarla çalıştıran kısa Webots Optuna sarmalayıcısı (`run_optuna_pipeline.py --stage webots --study all`).
-- **`controllers/optimize_controllers.py` ve `controllers/optuna_suite/`:** Modüler Optuna TPE optimizasyon paketi (`scenarios.py`, `runtime_builders.py`, `scoring.py`, `webots_evaluator.py`, `runner.py`) ve `optimize_controllers.py` CLI giriş noktası. `--target {pid, lqi, dob, lqi_dob, pid_dob, fusion, turning, homing}` kipleriyle Kaskad PID, Auto-LQI (`DARE` `Q/R` ağırlık araması), paylaşılan açısal-momentum `DOB`, 2-durumlu Kalman sensör füzyonu (`fusion`), diferansiyel PI dönüş (`turning`), 38 kHz IR yanaşma (`homing`) ve birleşik yapıları hem `--backend python` (hızlı Aşama 1 ön-tarama) hem de `--backend webots` (gerçek fizik motoru Aşama 2) üzerinde optimize eder; `--presweep-json` / `--seed-from` ve `--local-refine` ile Aşama 1 sonuçlarını Aşama 2'ye aktarır. Onaylı kaynak kazançlarını otomatik olarak değiştirmez.
+- **`controllers/optimize_controllers.py` ve `controllers/optuna_suite/`:** Modüler Optuna TPE optimizasyon paketi (`scenarios.py`, `runtime_builders.py`, `scoring.py`, `webots_evaluator.py`, `runner.py`) ve `optimize_controllers.py` CLI giriş noktası. `--target {pid, lqi, dob, lqi_dob, pid_dob, fusion, turning, homing}` kipleriyle ve `--base-controller {pid, lqi, both}` seçeneğiyle Kaskad PID, Auto-LQI, paylaşılan `DOB`, ortak `PID+LQI` Kalman füzyonu (`fusion`), diferansiyel PI dönüş (`turning`), 38 kHz IR yanaşma (`homing`) ve birleşik yapıları optimize eder. Onaylı kaynak kazançlarını otomatik olarak değiştirmez.
 - **`controllers/python_plant_sim.py`:** Aşama 1 hızlı Python Optuna ön-taraması için aynı üretim kontrolcülerini, `DCMotorModel`, `HardwarePlantModel`, `SensorFusion`, `IRHomingController` ve `score_run_bundle` maliyet fonksiyonunu kullanan doğrusal-olmayan RK4 dinamik simülatör (`FastPythonPlantEvaluator`).
 - **`controllers/pid/simulation_runner.py`:** İzole geçici proje kopyası oluşturarak Webots'u koşturan, tam örnekleme/kutu/eğim/kayma denetimlerini yapan ve maliyet puanı hesaplayan modül.
 - **`controllers/pid/pid_candidate_params.json`:** Aktif 830 g / M4 şasi için tam hassasiyetli referans PID kazançları.
@@ -51,12 +51,16 @@ python -B analysis/controllers/optimize_controllers.py --target pid --include-tr
 python -B analysis/controllers/optimize_controllers.py --target pid_dob --trials 25
 python -B analysis/controllers/optimize_controllers.py --target dob --base-controller lqi --trials 20 --fast
 
+# Analiz & Optuna Panolarını Güncelle (v2.1 Kanonik)
+python -B analysis/comparison/plot_webots_optuna_before_after.py --canonical-all6
+python -B analysis/comparison/plot_advanced_analysis.py
+python -B analysis/comparison/generate_diagrams.py
+
 # Ana sistematik 2 aşamalı Optuna boru hattı (kanonik yollar: logs/optuna/canonical/, portlar 1420..1455)
 python -B analysis/run_optuna_pipeline.py --dry-run --study all
 python -B analysis/run_optuna_pipeline.py --stage presweep --study all --fast
-python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 3
-python -B analysis/run_optuna_pipeline.py --stage all --study all --workers 3
-python -B analysis/run_all_webots_optuna.py --workers 3
+python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 2
+python -B analysis/run_optuna_pipeline.py --stage all --study all --workers 2
 ```
 
 Ayrıntılı yöntem ve model varsayımları için [docs/pid_optimization.md](../docs/pid_optimization.md) ve [docs/voltage_model.md](../docs/voltage_model.md) belgelerine bakın.

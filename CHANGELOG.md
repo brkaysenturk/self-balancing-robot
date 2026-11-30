@@ -5,6 +5,26 @@ All notable changes to the YTU ÇDTP Two-Wheeled Self-Balancing Patient Support 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-29
+
+### Added
+- **Official Specification Test Alignment (`tests/webots/`, `analysis/controllers/optuna_suite/`):** Added Section 4.1 passive instability pre-test (`test_simulation_passive_instability_pretest` via `ROBOT_PASSIVE_TEST=1`), Ö1.4 `+10/-10 deg` initial pitch recovery within 10 s (`TEST_INIT_PITCH_DEG`), Ö1.3 symmetric reverse `0.8-1.2 m` + 3 s stationary stop-hold gates (`driving`), Ö2 `< 2 s` yaw reaction start + `~90 deg` (`70-115 deg`) left/right turning checks, and Ö3-aligned 3-pose IR homing with light `+55 deg` safety margin (`"-0.14,1.14,0.96"`), removing the non-spec `4.0 N` (`push_4n`) impulse test across all controllers.
+- **Joint `PID + LQI` Sensor Fusion Optimization (`analysis/controllers/optuna_suite/`, `analysis/optuna_registry.py`, `analysis/controllers/python_plant_sim.py`):** Added `base_controller="both"` evaluation support for `fusion` so Optuna candidates are scored simultaneously on both Cascade PID and 5-State LQI rather than overfitting one controller at the expense of the other; re-ordered `STUDY_ORDER` to strict bottom-up `("fusion", "pid", "lqi", "dob", "turning", "homing")`.
+- **Evaluator `SPACE` & Homing Parity + Webots `--no-rendering` Batching (`analysis/controllers/webots_optuna_runtime.py`, `analysis/comparison/*.py`, `tests/webots/`):** Added `--no-rendering` + Windows `BELOW_NORMAL_PRIORITY_CLASS` across all Webots runners and figure generators, and added `max_trials_per_worker_batch = 30` with a `90 s` stall watchdog in `run_parallel_worker_pool` to prevent Webots R2025a multi-hundred-reset worker stalls.
+
+### Changed
+- **v2.1 Spec-Aligned Low-Chatter Retuned Parameters Across Subsystems (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`, `analysis/controllers/pid/pid_candidate_params.json`, `analysis/controllers/lqi/lqi_gains.json`):**
+  - **Cascade PID (`Trial #118` + `max_pitch_target = 0.040`):** `KP_VOLT = 38.1611`, `KD_VOLT = 0.9242`, `KV_VEL = 0.9761`, `KP_POS = 0.1151`, `KP_VEL_DRIVE = 0.9801`, `KI_VEL_TRIM = 0.0075`, `MAX_PITCH_TARGET = 0.040 rad` (~2.29 deg). Reduced standing/push control chatter more than 3x (`voltage_slew_rms: 47.35 -> 14.88 V/s`, `voltage_rms: 0.615 -> 0.242 V`, `tail_v: 0.0123 -> 0.0042 m/s`, `wb_pid = 2.0868`, `fwd = 0.991 m`, `rev = 0.996 m`) and restored `max_pitch_target > max_pitch_trim` margin for `[M]` mode switching and Python `FAST` `imu_offset`.
+  - **5-State LQI (`Trial #120`):** `k_x = 7.1696`, `k_v = 32.0590`, `k_theta = 39.2067`, `k_theta_dot = 0.6542`, `k_i = 5.9046` (`wb_lqi = 2.6105`, `v_slew = 16.65 V/s`, `fwd = 1.005 m`, `rev = 0.944 m`, fixing `v2.0` driving overshoot on the unified spec).
+  - **Shared Momentum DOB (`Trial #63`, default OFF):** `dob_omega = 0.2520`, `dob_q_omega = 3.8065`, `dob_max_slew_rad_s = 0.0367`, `dob_max_angle_rad = 0.0201` (`wb_lqi_dob = 2.5666`, `wb_pid_dob = 2.3245`).
+  - **Differential Turning & Yaw Hold (`Trial #95`):** `kp_turn = 0.2025`, `ki_turn = 11.6539`, `kp_yaw_hold = 1.7261`, `turn_friction_tanh_gain = 11.4494`, `turn_damping_ke_ratio = 0.3721` (`wb_trn = 3.2700`, `84.7 / 84.8 deg` turns with `< 2 s` reaction).
+  - **38 kHz IR Homing (`Trial #79`):** `kp_ir_turn = 2.3966`, `kp_bearing_turn = 3.8246`, `cruise_speed_mps = 0.1185`, `creep_speed_mps = 0.1074`, `max_homing_turn_rate = 1.5051`, `dock_align_tolerance_rad = 0.0304` (`wb_hom = 9.9771`, all 3 spec poses including `+55 deg` margin pass within `|X| <= 1.38 cm`, `yaw <= 5.8 deg`).
+  - **Sensor Fusion (`v2_fus` retained after joint `PID+LQI` cross-check):** Joint `PID+LQI` Optuna found `T#53` (`13.800`) and `T#64` (`13.213`) vs `v2_fus` (`15.550`), proving joint scoring eliminates single-controller LQI degradation (`95-385 -> 2.65-2.76`); however `v2_fus` (`kf_q_angle = 1.938e-7`, `kf_q_bias = 5.532e-8`, `kf_r_accel = 0.0031`, `rate_ema_alpha = 0.9521`) outperformed all new candidates on all 5 downstream suites simultaneously and was retained as SSOT.
+- **Regenerated v2.1 Figures & Diagrams (`analysis/figures/python/`, `docs/assets/`, `analysis/comparison/`):** Added `--canonical-all6` generator in `plot_webots_optuna_before_after.py` and regenerated all 300 DPI thesis validation figures (`python_fig1..fig11`, `pid_vs_lqi_comparison.png`, `before_after_comparison.png`, `webots_optuna_before_after_all6.png`, `webots_optuna_convergence_all6.png`) and SVG diagrams across `78` passing tests (`72` unit + `6` Webots).
+
+### Fixed
+- **Evaluator `SPACE` & Homing `turn_alpha` Parity (`analysis/controllers/optuna_suite/webots_evaluator.py`, `analysis/controllers/python_plant_sim.py`):** Removed the artificial `target_velocity = 0.0` snap on `SPACE` (which bypassed `cmd_vel_alpha` ramping and knocked the payload loose on low-chatter PID candidates) and matched `turn_alpha = min(cmd_turn_alpha, 0.05)` during close-in homing to `webots_self_balancing_robot.py`.
+
 ## [2.0.0] - 2026-11-29
 
 ### Added

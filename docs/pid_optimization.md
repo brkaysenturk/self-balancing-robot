@@ -1,17 +1,20 @@
-# PID ayarı: doğrudan Webots
+# PID ve Çoklu Modül Ayarı: 2 Aşamalı Webots Optuna Boru Hattı
 
-Mevcut aktif v2.0 kazançları `self_balancing_robot/config.py` (SSOT) içinde korunur ve `PIDController` tarafından okunur:
-`KP_VOLT = 66.0000`, `KD_VOLT = 0.7800`, `KV_VEL = 0.7800`,
-`KP_POS = 0.4800`, `KP_VEL_DRIVE = 0.4000`, `KI_VEL_TRIM = 0.0320`.
-Dönüş ve düz gidiş yönelim kazançları `KP_TURN = 0.2718`, `KI_TURN = 4.6741`, `KP_YAW_HOLD = 4.5478`, `MAX_TURN_VOLTS = 3.00 V` değerlerindedir.
+Mevcut aktif v2.1 kazançları `self_balancing_robot/config.py` (SSOT) ve `esp32/robot/include/robot_config.h` içinde korunur ve kontrolcüler tarafından okunur:
+- **Kaskad PID (`Trial #118` + `max_pitch_target = 0.040`):** `KP_VOLT = 38.1611`, `KD_VOLT = 0.9242`, `KV_VEL = 0.9761`, `KP_POS = 0.1151`, `KP_VEL_DRIVE = 0.9801`, `KI_VEL_TRIM = 0.0075` (`push v_slew = 14.88 V/s`, `wb_pid = 2.0868`).
+- **5-Durumlu LQI (`Trial #120`):** `k_x = 7.1696`, `k_v = 32.0590`, `k_theta = 39.2067`, `k_theta_dot = 0.6542`, `k_i = 5.9046` (`wb_lqi = 2.6105`).
+- **Paylaşılan DOB (`Trial #63`, varsayılan kapalı):** `dob_omega = 0.2520`, `dob_q_omega = 3.8065`, `dob_max_slew_rad_s = 0.0367`, `dob_max_angle_rad = 0.0201`.
+- **Dönüş ve Düz Gidiş Yönelim (`Trial #95`):** `KP_TURN = 0.2025`, `KI_TURN = 11.6539`, `KP_YAW_HOLD = 1.7261`, `TURN_FRICTION_TANH_GAIN = 11.4494`, `TURN_DAMPING_KE_RATIO = 0.3721`, `MAX_TURN_VOLTS = 3.00 V`.
+- **38 kHz IR Homing (`Trial #79`):** `kp_ir_turn = 2.3966`, `kp_bearing_turn = 3.8246`, `cruise_speed_mps = 0.1185`, `creep_speed_mps = 0.1074`, `max_homing_turn_rate = 1.5051`, `dock_align_tolerance_rad = 0.0304`.
+- **Sensör Füzyonu (`v2_fus` korundu):** `kf_q_angle = 1.938e-7`, `kf_q_bias = 5.532e-8`, `kf_r_accel = 0.0031`, `rate_ema_alpha = 0.9521`.
 
-> **Not (v2.0 İki Aşamalı Sistematik Optuna Boru Hattı):** Sistemdeki tüm ayarlanabilir bloklar (`pid`, `lqi`, `dob`, `fusion`, `turning`, `homing`, `lqi_dob`, `pid_dob`) için [analysis/optuna_registry.py](../analysis/optuna_registry.py) SSOT kayıt defteri ve [analysis/run_optuna_pipeline.py](../analysis/run_optuna_pipeline.py) ana orkestratörü kullanılır. Simülasyon ve Optuna boru hattı tekil ve her zaman gerçekçi donanım modeliyle (`5 ms` IMU gecikmesi, `3 ms` eyleyici gecikmesi, `1.5 derece` dişli boşluğu, `1320 PPR` nicemleme, `0.20 Ohm` pil iç direnci) çalışır; Webots `PID` araması ek olarak `4.0 N` darbe sönümleme (`push_4n`) ve `0.8-1.2 m` sürüş mesafesi (`driving_pid`) kabul koşullarını da zorunlu tutar. Aşama 1 (`--stage presweep`), `analysis/controllers/python_plant_sim.py` ile hızlı Python Optuna ön-taraması yapıp `logs/optuna/canonical/` altına `schema_version: "2.0"` `<study>_python_presweep.json` yazar. Aşama 2 (`--stage webots`), bu dosyayı otomatik bularak mevcut SSOT tabanını (Trial #0) ve en iyi top-K adayı (Trial #1..K) paralel Webots Optuna aramasına (portlar `1420..1455`) tohumlar:
+> **Not (v2.1 İki Aşamalı Şartname Uyumlu Optuna Boru Hattı):** Sistemdeki tüm ayarlanabilir bloklar için [analysis/optuna_registry.py](../analysis/optuna_registry.py) SSOT kayıt defteri (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`) ve [analysis/run_optuna_pipeline.py](../analysis/run_optuna_pipeline.py) ana orkestratörü kullanılır. Simülasyon ve Optuna boru hattı tekil ve her zaman gerçekçi donanım modeliyle (`5 ms` IMU gecikmesi, `3 ms` eyleyici gecikmesi, `1.5 derece` dişli boşluğu, `1320 PPR` nicemleme, `0.20 Ohm` pil iç direnci) çalışır. Birleşik senaryo paketi şartname isterleriyle birebir uyumludur (`tilt_pos10`/`tilt_neg10` +/-10 derece 10 s toparlanma, `+/-1.5 N` itme, simetrik `0.8-1.2 m` ileri/geri sürüş ve `3 s` duruş, `~90 derece` dönüş, `30 cm` / `+55 derece` marjlı 3 pozlu IR homing; şartname dışı `4.0 N` testi kaldırılmıştır). `fusion` çalışması `--base-controller both` ile hem `PID` hem `LQI` üzerinde ortak puanlanır; paralel Webots işçileri `--no-rendering`, 30 denemelik temiz parti yenileme (`max_trials_per_worker_batch = 30`) ve `90 s` stall watchdog kullanır:
 >
 > ```text
 > python -B analysis/run_optuna_pipeline.py --dry-run --study all
 > python -B analysis/run_optuna_pipeline.py --stage presweep --study all --fast
-> python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 3
-> python -B analysis/run_all_webots_optuna.py --workers 3
+> python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 2
+> python -B analysis/run_all_webots_optuna.py --workers 2
 > ```
 >
 > Tekil hedefler için `analysis/controllers/optimize_controllers.py` doğrudan `--backend python` veya `--backend webots --presweep-json <dosya>` bayraklarıyla çalıştırılabilir. Tüm çıktılar `logs/optuna/` altına yazılır ve `self_balancing_robot/config.py` otomatik değiştirilmez.
