@@ -19,7 +19,7 @@ Bu klasör; iki tekerlekli denge robotunun Webots R2025a fizik motoru üzerindek
   - `python_fig11_integrated_mission_module_e.png` (Modül A -> B -> C -> D -> E kesintisiz bütünleşik görev zaman çizelgesi)
 - **`comparison/plot_before_after.py`:** Önceki temel Webots CSV izlerini (`--before-dir` veya `BEFORE_TRACES_DIR`) iyileştirilmiş sistemin Webots çıktılarıyla kıyaslayarak `figures/python/before_after_comparison.png` grafiğini üretir.
 - **`comparison/plot_pid_vs_lqi.py`:** Kaskad PID ile 5 durumlu ayrık zamanlı LQI kontrolcüsünü aynı Webots senaryolarında kıyaslayarak `figures/python/pid_vs_lqi_comparison.png` grafiğini üretir.
-- **`comparison/plot_webots_optuna_before_after.py`:** Paralel Webots Optuna taramalarından (`webots_optuna_before_after_comparison.png`, `webots_optuna_convergence_all3.png`) ve 6-modüllü v2.1 kanonik boru hattından (`--canonical-all6` ile `webots_optuna_before_after_all6.png`, `webots_optuna_convergence_all6.png`) Öncesi/Sonrası ile TPE yakınsama panolarını üretir.
+- **`comparison/plot_webots_optuna_before_after.py`:** Paralel Webots Optuna taramalarından (`webots_optuna_before_after_comparison.png`, `webots_optuna_convergence_all3.png`) ve 6-modüllü v2.2 kanonik boru hattından (`--canonical-all6` ile `webots_optuna_before_after_all6.png`, `webots_optuna_convergence_all6.png`) Öncesi/Sonrası ile TPE yakınsama panolarını üretir.
 - **`controllers/lqi/design_lqi.py`:** Robot kütlesi, ağırlık merkezi, eylemsizlik momenti ve JGB37 motor sabitlerinden DARE çözücüsüyle 5 durumlu LQI kazançlarını (`lqi_gains.json`) hesaplar.
 - **`optuna_registry.py`:** Alttan yukarı 2 aşamalı Optuna çalışmalarının (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`) SSOT kayıt defteri, kanonik yol yöneticisi (`logs/optuna/canonical/`) ve `schema_version: "2.0"` `*_python_presweep.json` / `*_webots_optuna_results.json` aktarım yardımcıları (`fusion` varsayılan olarak `--base-controller both` yani ortak `PID+LQI` ile çalışır).
 - **`run_optuna_pipeline.py`:** Ana 2 aşamalı Optuna orkestratörü (`--stage {presweep,webots,all}`, `--study`, `--presweep-trials`, `--webots-trials`, `--workers`, `--fresh`, `--dry-run`, `--local-refine`). Aşama 1 ve Aşama 2 ayrı zamanlarda çalıştırılsa bile kanonik yoldan birbirini otomatik bulur; `--no-rendering` + 30 denemelik temiz Webots parti yenileme ve `90 s` stall watchdog ile kararlı çalışır.
@@ -51,7 +51,7 @@ python -B analysis/controllers/optimize_controllers.py --target pid --include-tr
 python -B analysis/controllers/optimize_controllers.py --target pid_dob --trials 25
 python -B analysis/controllers/optimize_controllers.py --target dob --base-controller lqi --trials 20 --fast
 
-# Analiz & Optuna Panolarını Güncelle (v2.1 Kanonik)
+# Analiz & Optuna Panolarını Güncelle (v2.2 Kanonik)
 python -B analysis/comparison/plot_webots_optuna_before_after.py --canonical-all6
 python -B analysis/comparison/plot_advanced_analysis.py
 python -B analysis/comparison/generate_diagrams.py

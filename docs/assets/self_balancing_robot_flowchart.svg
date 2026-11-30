@@ -41,7 +41,7 @@
 <rect x="410" y="276" width="5" height="96" rx="2.5" ry="2.5" fill="#0369A1" stroke="none" stroke-width="0" opacity="1.0"/>
 <text x="426" y="301" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">2. Sensor Fusion &amp; Wheel Odometry (Core 1 - 100 Hz / 10 ms)</text>
 <text x="426" y="320" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.5" fill="#0369A1" font-weight="bold" text-anchor="start" opacity="1.0">2-State Kalman [pitch, gyro_bias] + Tangential Arm Compensation</text>
-<text x="426" y="340" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Q_angle=1.9e-07, Q_bias=5.5e-08, R_accel=0.003, h=0.083 m</text>
+<text x="426" y="340" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Q_angle=1.3e-07, Q_bias=1.3e-08, R_accel=0.003, h=0.083 m</text>
 <text x="426" y="357" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Adaptive Cauchy innovation gate + M/T low-speed velocity estimator (&lt; 80 ms)</text>
 <text x="1016" y="362" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">sensor_fusion.py</text>
 <polygon points="720,395.0 900.0,446 720,497.0 540.0,446" fill="#FFFBEB" stroke="#B45309" stroke-width="1.6"/>

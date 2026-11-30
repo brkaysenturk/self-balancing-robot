@@ -5,6 +5,19 @@ All notable changes to the YTU ÇDTP Two-Wheeled Self-Balancing Patient Support 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-11-30
+
+### Fixed
+- **Joint Fusion Mounting-Offset Error Metric (`analysis/controllers/optuna_suite/webots_evaluator.py`, `analysis/controllers/python_plant_sim.py`):** Subtracted `domain_pitch_offset_deg` when computing `est_err_arr` (`pitch_deg - (true_pitch_deg + domain_pitch_offset_deg)`) so static mounting-offset scenarios (`imu_offset` `+1.0 deg`, `low_batt` `-0.5 deg`) measure true Kalman/gyro-bias tracking error instead of penalizing an unobservable gravity offset (~`+16.7` spurious cost), and added `tilt_pos10` (`+10 deg` recovery) to `FUSION_SCENARIOS`.
+- **Dead IR Homing Alignment Tolerance & Premature `ALIGN` Exit (`self_balancing_robot/ir_homing.py`, `esp32/robot/src/ir_homing.cpp`, `esp32/robot/include/robot_config.h`):** Wired `dock_align_tolerance_rad` (`HOMING_DOCK_ALIGN_TOL_RAD`) to actively control both `ALIGN` exit (`align_exit_diff = clamp(4 * tol, 0.06, 0.35)`) and `CREEP` `centerline_straightening` hysteresis instead of being shadowed by a hardcoded `abs(turn_err) <= 0.42`, and stopped `slowdown_distance_m` entry from prematurely clearing `aligning_in_place`.
+- **4-Decimal Homing Constraint Reporting (`analysis/controllers/optuna_suite/scoring.py`):** Formatted `homing_funnel_x` and `homing_bumper_hit` failure messages to 4 decimals (`0.0140`) to eliminate ambiguous rounded boundary logs (`0.014>0.014`).
+
+### Changed
+- **v2.2 Joint `PID+LQI` Sensor Fusion (`Trial #71`) & Co-Tuned IR Homing (`Trial #77`) (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`):**
+  - **Sensor Fusion (`Trial #71`):** `kf_q_angle = 1.303e-7`, `kf_q_bias = 1.328e-8`, `kf_r_accel = 0.003237`, `rate_ema_alpha = 0.9839`. After fixing the mounting-offset metric, joint `PID+LQI` Optuna improved `fusion` cost `3.8128 -> 3.0329` (`62/80` eligible), and `T#71` (`3.3873`, `-11.2%`) simultaneously outperformed `v2.1`'s `v2_fus` across 5 of 6 non-homing suites (`pid: 2.0868 -> 2.0560`, `lqi: 2.6105 -> 2.5088`, `dob_lqi: 2.5666 -> 2.3685`, `dob_pid: 2.3245 -> 2.1740`, `turning: 3.2700 -> 3.3877`; 6-suite sum `16.6713 -> 15.8822`, LQI `push` slew `16.655 -> 15.735 V/s`, PID `imu_offset` estimation RMS `0.2736 -> 0.2312 deg`).
+  - **38 kHz IR Homing (`Trial #77` on active align tolerance + `T#71`):** `kp_ir_turn = 2.9647`, `kp_bearing_turn = 4.1326`, `cruise_speed_mps = 0.0830`, `creep_speed_mps = 0.1155`, `max_homing_turn_rate = 1.5882`, `dock_align_tolerance_rad = 0.0435`. Feasibility jumped from `2/80` to `50/80` (`62.5%`), cutting 3-pose homing cost `-20.2%` (`9.9771 -> 7.9660`) with `+/- 0.5%` perturbation robustness (`9.3036` / `8.5229` passing) and cleaner margins on all 3 poses (`homing_left`: `14.89 s`, `0.49 cm`, `2.19 deg`; `homing_right`: `14.67 s`, `0.91 cm`, `3.18 deg`; `homing_margin_angled`: `16.74 s`, `1.24 cm <= 1.40`, `4.92 deg <= 6.00`).
+- **Regenerated v2.2 Figures & Verification (`analysis/figures/python/`, `docs/assets/`, `tests/`):** Added regression tests (`test_dock_align_tolerance_controls_align_exit`, `imu_offset` `pitch_est_err_rms_deg < 0.5`, `HOMING_DOCK_ALIGN_TOL_RAD` parity) and regenerated all 300 DPI validation plots and SVG diagrams across `79` passing tests (`73` unit + `6` Webots).
+
 ## [2.1.0] - 2026-11-29
 
 ### Added
