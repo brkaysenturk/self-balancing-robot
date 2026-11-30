@@ -231,7 +231,7 @@ def build_system_architecture() -> None:
     svg.text(
         40,
         57,
-        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#100) & 5-State LQI (#71) + Optional DOB (#39) | 2x TSOP2238 + TCRT5000",
+        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#118) & 5-State LQI (#120) + Optional DOB (#63) | 2x TSOP2238 + TCRT5000",
         size=11.8,
         color=NOTE,
     )
@@ -300,8 +300,8 @@ def build_system_architecture() -> None:
         [
             f"2-State Kalman [pitch, gyro_bias] + arm comp (h={C.fusion.imu_height_m:.3f} m)",
             f"Cascade PID (#100): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
-            f"5-State LQI (DARE #71): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
-            f"Optional Momentum DOB (#39, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
+            f"5-State LQI (#120): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
+            f"Optional Momentum DOB (#63, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
             f"85% Back-EMF FF + PI Turn (Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
         ],
         "#0e7490",
@@ -396,8 +396,8 @@ def build_system_architecture() -> None:
         "optimize_controllers.py (Parallel Webots <extern>)",
         [
             "Targets: pid, lqi, dob, fusion, turning, homing",
-            "v2.0 2-Stage Optuna PID & LQI (#119) + Fusion (#64)",
-            "Shared Momentum DOB (#63), Turning (#96) & Homing",
+            "v2.1 Optuna PID (#118) & LQI (#120) + Fusion",
+            "Shared Momentum DOB (#63), Turning (#95) & Homing (#79)",
         ],
         "#0f766e",
         tag="analysis/controllers/",
@@ -526,7 +526,7 @@ def build_state_flowchart() -> None:
     )
     svg.card(
         754, 562, 316, 94,
-        "5-State Discrete LQI (DARE #71)",
+        "5-State Discrete LQI (#120)",
         f"kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
         [
             "Conditional 5th state z_int anti-windup",
@@ -539,7 +539,7 @@ def build_state_flowchart() -> None:
     svg.rect(370, 668, 700, 48, "#FFFBEB", "#B45309", rx=8, sw=1.3, dash="6 3")
     svg.text(
         720, 687,
-        "[O] Optional Shared Angular-Momentum DOB (Round-2 Trial #63 - Default: OFF)",
+        "[O] Optional Shared Angular-Momentum DOB (Trial #63 - Default: OFF)",
         size=11.5, color="#B45309", weight="bold", anchor="middle",
     )
     svg.text(

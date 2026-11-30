@@ -87,8 +87,8 @@ def run_before_git_ref(git_ref: str, base_port: int = 1320) -> dict[str, dict[st
     )
     specs = {
         "push": (3000, {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5"}),
-        "driving": (2600, {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2100:SPACE"}),
-        "turns": (2200, {"TEST_DRIVE_COMMANDS": "200:A,700:SPACE,1000:D,1500:SPACE"}),
+        "driving": (2600, {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2050:SPACE"}),
+        "turns": (2200, {"TEST_DRIVE_COMMANDS": "200:A,530:SPACE,1000:D,1330:SPACE"}),
         "rob_imu_offset": (
             2200,
             {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_PITCH_OFFSET_DEG": "1.0"},
@@ -140,6 +140,7 @@ def run_before_git_ref(git_ref: str, base_port: int = 1320) -> dict[str, dict[st
                 [
                     webots_exe,
                     f"--port={base_port + idx}",
+                    "--no-rendering",
                     "--minimize",
                     "--mode=fast",
                     "--stdout",
@@ -154,6 +155,7 @@ def run_before_git_ref(git_ref: str, base_port: int = 1320) -> dict[str, dict[st
                 errors="replace",
                 timeout=90,
                 check=True,
+                creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if os.name == "nt" else 0,
             )
             entry: dict[str, dict[str, np.ndarray]] = {"eval": load_csv_columns(ev_path)}
             if name == "push":
@@ -313,12 +315,14 @@ def plot_before_after_comparison(
         alpha=0.9,
         label=f"Before: Kp=0.45, Ki=2.50 (RMS: {b_yaw_rms:.2f} deg/s)",
     )
+    from self_balancing_robot import CONFIG
+
     ax.plot(
         a_trn["time"],
         a_yaw_deg,
         color=COLOR_AFTER,
         lw=1.6,
-        label=f"After: Kp=0.70, Ki=4.00 (RMS: {a_yaw_rms:.2f} deg/s)",
+        label=f"After: Kp={CONFIG.control.kp_turn:.2f}, Ki={CONFIG.control.ki_turn:.2f} (RMS: {a_yaw_rms:.2f} deg/s)",
     )
     ax.set_ylabel("Yaw Rate (deg/s)", fontweight="bold")
     ax.set_xlabel("Time (s)", fontweight="bold")

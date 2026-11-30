@@ -112,6 +112,7 @@ def _run_webots(
         [
             webots_exe,
             f"--port={port}",
+            "--no-rendering",
             "--minimize",
             "--mode=fast",
             "--stdout",
@@ -126,6 +127,7 @@ def _run_webots(
         errors="replace",
         timeout=90,
         check=check,
+        creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if os.name == "nt" else 0,
     )
     data = _load_csv_columns(ev_path) if ev_path.exists() else {}
     return data, proc.returncode
@@ -163,7 +165,7 @@ def build_fig9_hardware_fidelity() -> Path:
         cases = [
             (
                 "ideal_pid",
-                "v2.0 PID (0 ms Plant)",
+                "v2.1 PID (0 ms Plant)",
                 "Ideal (0 ms)",
                 1370,
                 {
@@ -199,7 +201,7 @@ def build_fig9_hardware_fidelity() -> Path:
             ),
             (
                 "hw_pid",
-                "v2.0 PID (HW Plant)",
+                "v2.1 PID #118 (HW Plant)",
                 "HW-Fidelity",
                 1372,
                 {
@@ -214,7 +216,7 @@ def build_fig9_hardware_fidelity() -> Path:
             ),
             (
                 "hw_lqi",
-                "v2.0 LQI #119 (HW Plant)",
+                "v2.1 LQI #120 (HW Plant)",
                 "HW-Fidelity",
                 1373,
                 {
@@ -407,7 +409,7 @@ def build_fig10_frequency_margins() -> Path:
             "o",
         ),
         (
-            "v2.0 PID (HW-Tuned)",
+            "v2.1 PID #118 (HW-Tuned)",
             np.array([c.kp_volt * c.kp_pos, c.kp_volt * c.kv_vel, c.kp_volt, c.kd_volt], dtype=float),
             ar_v2,
             PALETTE["teal"],
@@ -415,7 +417,7 @@ def build_fig10_frequency_margins() -> Path:
             "^",
         ),
         (
-            "v2.0 LQI (#119)",
+            "v2.1 LQI (#120)",
             np.array([c.lqi_k_x, c.lqi_k_v, c.lqi_k_theta, c.lqi_k_theta_dot], dtype=float),
             ar_v2,
             PALETTE["amber"],
@@ -585,7 +587,7 @@ def build_fig11_integrated_mission() -> Path:
             steps=4000,
             extra_env={
                 "ROBOT_CONTROLLER": "pid",
-                "TEST_INIT_POSE": "-0.08,0.16,0.0",
+                "TEST_INIT_POSE": "-0.08,0.10,0.0",
                 "TEST_PUSH_COMMANDS": "150:1.5",
                 "TEST_DRIVE_COMMANDS": "400:W,860:SPACE,1300:H",
             },
@@ -630,7 +632,7 @@ def build_fig11_integrated_mission() -> Path:
 
     fig, axes = plt.subplots(4, 1, figsize=(12.0, 10.8), sharex=True)
     fig.suptitle(
-        "Module E End-to-End Integrated Mission: Balance + Push -> 0.9 m Drive -> Hold -> 38 kHz IR Dock & Charge LED",
+        "Module E End-to-End Integrated Mission: Balance + Push -> 1.0 m Drive -> Hold -> 38 kHz IR Dock & Charge LED",
         fontsize=12.4,
         fontweight="bold",
         y=0.985,
@@ -655,7 +657,7 @@ def build_fig11_integrated_mission() -> Path:
     ax.axhline(1.453, color=PALETTE["crimson"], ls=":", lw=1.3, label="Dock Face (1.453 m)")
     ax.set_ylabel("Longitudinal Y (m)", fontweight="bold", color=PALETTE["navy"])
     ax.tick_params(axis="y", colors=PALETTE["navy"])
-    ax.set_ylim(0.15, 1.62)
+    ax.set_ylim(0.08, 1.62)
     ax2 = ax.twinx()
     l3 = ax2.plot(t, pos_x_cm, color=PALETTE["purple"], lw=1.4, ls="-.", label="Lateral X Offset (cm)")
     ax2.set_ylabel("Lateral X (cm)", fontweight="bold", color=PALETTE["purple"])

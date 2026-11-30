@@ -50,8 +50,8 @@ def run_controller_suite(mode: str, base_port: int) -> dict[str, dict[str, np.nd
 
     specs = {
         "push": (3000, {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5"}),
-        "driving": (2600, {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2100:SPACE"}),
-        "turns": (2200, {"TEST_DRIVE_COMMANDS": "200:A,700:SPACE,1000:D,1500:SPACE"}),
+        "driving": (2600, {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2050:SPACE"}),
+        "turns": (2200, {"TEST_DRIVE_COMMANDS": "200:A,530:SPACE,1000:D,1330:SPACE"}),
         "rob_imu_offset": (
             2200,
             {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5", "DOMAIN_PITCH_OFFSET_DEG": "1.0"},
@@ -95,6 +95,7 @@ def run_controller_suite(mode: str, base_port: int) -> dict[str, dict[str, np.nd
                 [
                     webots_exe,
                     f"--port={base_port + idx}",
+                    "--no-rendering",
                     "--minimize",
                     "--mode=fast",
                     "--stdout",
@@ -109,6 +110,7 @@ def run_controller_suite(mode: str, base_port: int) -> dict[str, dict[str, np.nd
                 errors="replace",
                 timeout=75,
                 check=True,
+                creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if os.name == "nt" else 0,
             )
             traces[name] = load_csv_columns(ev_path)
     return traces

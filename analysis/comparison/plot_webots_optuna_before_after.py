@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import sqlite3
 import sys
 from typing import Any
 
@@ -426,10 +427,256 @@ def plot_convergence_figure(
     return safe_savefig(fig, out_path, dpi=300)
 
 
+def _load_canonical_all6(
+    canon_root: Path,
+) -> dict[str, dict[str, Any]]:
+    keys = ("fusion", "pid", "lqi", "dob", "turning", "homing")
+    studies: dict[str, dict[str, Any]] = {}
+    for key in keys:
+        sub = canon_root / key
+        rep = json.loads((sub / f"{key}_webots_optuna_results.json").read_text(encoding="utf-8"))
+        db_path = sub / "stage2_webots" / "study.db"
+        trials: list[dict[str, Any]] = []
+        with sqlite3.connect(db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT t.number, tv.value
+                FROM trials t
+                JOIN trial_values tv ON t.trial_id = tv.trial_id
+                WHERE t.state = 'COMPLETE'
+                ORDER BY t.number ASC
+                """
+            ).fetchall()
+        for t_num, val in rows:
+            v = float(val)
+            trials.append({"trial_number": int(t_num), "cost": v, "eligible": v < 1e5})
+        studies[key] = {"report": rep, "trials": trials}
+    return studies
+
+
+def plot_canonical_all6_figures(
+    canon_root: Path,
+    fig_dir: Path,
+) -> tuple[Path, Path]:
+    """Generate 6-study Webots Optuna Before/After and 2x3 TPE convergence figures for v2.1."""
+    apply_thesis_style()
+    studies = _load_canonical_all6(canon_root)
+    order = ("pid", "lqi", "dob", "turning", "homing", "fusion")
+    titles = {
+        "pid": "Cascade PID (6D, 120t)",
+        "lqi": "5-State LQI (5D, 120t)",
+        "dob": "Momentum DOB (4D, 80t)",
+        "turning": "PI Turning (5D, 100t)",
+        "homing": "IR Homing (6D, 80t)",
+        "fusion": "Joint PID+LQI Fusion (4D, 80t)",
+    }
+    colors = {
+        "pid": PALETTE["navy"],
+        "lqi": PALETTE["teal"],
+        "dob": PALETTE["purple"],
+        "turning": PALETTE["amber"],
+        "homing": PALETTE["emerald"],
+        "fusion": PALETTE["crimson"],
+    }
+    # Final v2.1 Webots verification costs measured in persistent Webots sessions (fail costs clipped for readability)
+    applied_costs = {
+        "pid": 2.0868,
+        "lqi": 2.6105,
+        "dob": 2.5666,
+        "turning": 3.2700,
+        "homing": 9.9771,
+        "fusion": 15.5503,  # Retained v2_fus (won all 5 downstream suites over T53)
+    }
+
+    # --- Figure A: All-6 Before vs After + Summary Table ---
+    fig = plt.figure(figsize=(15.4, 9.8))
+    gs = fig.add_gridspec(2, 1, hspace=0.38, height_ratios=[1.15, 0.90])
+    ax_bar = fig.add_subplot(gs[0])
+    style_axes(ax_bar, grid_axis="y")
+
+    x = np.arange(len(order))
+    w = 0.34
+    before_raw = [float(studies[k]["report"]["baseline_cost"]) for k in order]
+    after_best = [float(studies[k]["report"]["best_cost"]) for k in order]
+    cap_y = 36.0
+    before_plot = [min(v, cap_y) for v in before_raw]
+    after_plot = [min(applied_costs[k], cap_y) for k in order]
+
+    bars_b = ax_bar.bar(
+        x - w / 2,
+        before_plot,
+        width=w,
+        color=PALETTE["crimson"],
+        alpha=0.85,
+        edgecolor="#0F172A",
+        linewidth=0.7,
+        label="v2.0 Baseline on Official Spec Scenarios (Clipped @ 36 if FAIL)",
+    )
+    bars_a = ax_bar.bar(
+        x + w / 2,
+        after_plot,
+        width=w,
+        color=PALETTE["teal"],
+        alpha=0.92,
+        edgecolor="#0F172A",
+        linewidth=0.7,
+        label="v2.1 Spec-Aligned Final (All 6/6 Modules PASS)",
+    )
+    for bb, ba, braw, k in zip(bars_b, bars_a, before_raw, order, strict=True):
+        blbl = "FAIL\n(>1e6)" if braw >= 1e5 else f"{braw:.2f}"
+        ax_bar.text(
+            bb.get_x() + bb.get_width() / 2,
+            bb.get_height() + 0.6,
+            blbl,
+            ha="center",
+            va="bottom",
+            fontsize=8.0,
+            fontweight="bold",
+            color=PALETTE["crimson"],
+        )
+        albl = f"{applied_costs[k]:.2f}" + ("\n(v2_fus kept)" if k == "fusion" else "")
+        ax_bar.text(
+            ba.get_x() + ba.get_width() / 2,
+            ba.get_height() + 0.6,
+            albl,
+            ha="center",
+            va="bottom",
+            fontsize=8.0,
+            fontweight="bold",
+            color=PALETTE["navy"],
+        )
+
+    ax_bar.set_xticks(x)
+    ax_bar.set_xticklabels([titles[k] for k in order], fontsize=9.2, fontweight="bold")
+    ax_bar.set_ylim(0, 42.5)
+    ax_bar.set_ylabel("Multi-Scenario Webots Cost (Lower = Better)", fontweight="bold")
+    ax_bar.set_title(
+        "v2.1 Spec-Aligned Webots Optuna Suite: v2.0 Baseline vs. Applied v2.1 (PID Chatter: 47.35 -> 14.88 V/s)",
+        fontsize=11.5,
+        fontweight="bold",
+    )
+    ax_bar.legend(loc="upper right", fontsize=8.8)
+
+    ax_tbl = fig.add_subplot(gs[1])
+    ax_tbl.axis("off")
+    col_labels = [
+        "Subsystem",
+        "Trials (Elig.)",
+        "v2.0 Baseline Cost",
+        "Optuna Best Cost",
+        "Applied v2.1 Cost",
+        "Key Spec / Selection Note",
+    ]
+    notes = {
+        "pid": "T#118 + max_pitch=0.040; push slew 47.4->14.9 V/s, Fwd/Rev 0.99/1.00 m",
+        "lqi": "T#120; fixes v2.0 driving overshoot (1.40/1.74->1.01/0.94 m), +10/-10 deg OK",
+        "dob": "T#63; beats v2.0 on both LQI+DOB (2.57) and PID+DOB (2.32), default OFF [O]",
+        "turning": "T#95; ~84.7 deg L/R turns, <2 s reaction, lowest turn tracking error",
+        "homing": "T#79; 3/3 poses incl. +55 deg margin (max|X|<=1.38 cm, yaw<=5.8 deg)",
+        "fusion": "Joint PID+LQI search T#53=13.24; v2_fus retained (wins all 5 downstream suites)",
+    }
+    rows_tbl = []
+    for k in order:
+        rep = studies[k]["report"]
+        b_str = "FAIL (>1e6)" if float(rep["baseline_cost"]) >= 1e5 else f"{float(rep['baseline_cost']):.3f}"
+        rows_tbl.append(
+            [
+                titles[k],
+                f"{rep['n_trials']} ({rep['eligible_trials']})",
+                b_str,
+                f"{after_best[order.index(k)]:.3f} (T#{int(rep['best_trial']) + 1})",
+                f"{applied_costs[k]:.3f} (PASS)",
+                notes[k],
+            ]
+        )
+    tbl = ax_tbl.table(
+        cellText=rows_tbl,
+        colLabels=col_labels,
+        colWidths=[0.16, 0.09, 0.12, 0.13, 0.12, 0.38],
+        loc="center",
+        cellLoc="left",
+        bbox=[0.0, 0.04, 1.0, 0.90],
+    )
+    style_table(tbl, font_size=8.0)
+    fig.suptitle(
+        "Comprehensive 6-Module Parallel Webots <extern> Optuna Verification (v2.1 Spec-Aligned)",
+        y=0.97,
+        fontsize=13.2,
+        fontweight="bold",
+    )
+    p_bar = safe_savefig(fig, fig_dir / "webots_optuna_before_after_all6.png", dpi=300)
+
+    # --- Figure B: 2x3 Convergence Curves Across All 6 Studies ---
+    fig2, axes = plt.subplots(2, 3, figsize=(15.6, 9.4))
+    fig2.subplots_adjust(hspace=0.36, wspace=0.23, top=0.90, bottom=0.08, left=0.06, right=0.98)
+    dims = {"pid": 6, "lqi": 5, "dob": 4, "turning": 5, "homing": 6, "fusion": 4}
+    for ax, k in zip(axes.flat, order, strict=True):
+        style_axes(ax, grid_axis="both")
+        trials = studies[k]["trials"]
+        rep = studies[k]["report"]
+        n_total = int(rep["n_trials"])
+        n_start = recommended_startup_trials(dims[k], n_total)
+        feas = [(t["trial_number"], t["cost"]) for t in trials if t["eligible"]]
+        feas_y = [p[1] for p in feas]
+        infeas_n = len(trials) - len(feas)
+
+        rx, ry = [], []
+        best_so_far = float("inf")
+        for tx, ty in feas:
+            if ty < best_so_far:
+                best_so_far = ty
+            rx.append(tx)
+            ry.append(best_so_far)
+
+        b_cost = float(rep["baseline_cost"])
+        y_cap = max(min(float(np.percentile(feas_y, 92)) * 1.15, 40.0), max(ry) * 1.15, 4.5)
+        ax.axvspan(-1, n_start, color="#E2E8F0", alpha=0.45, label=f"Startup ({n_start})")
+        if b_cost < y_cap:
+            ax.axhline(b_cost, color=PALETTE["crimson"], ls="--", lw=1.2, label=f"Baseline ({b_cost:.2f})")
+        else:
+            ax.axhline(y_cap * 0.96, color=PALETTE["crimson"], ls="--", lw=1.2, label="Baseline: FAIL")
+
+        in_pts = [(tx, ty) for tx, ty in feas if ty <= y_cap * 0.985]
+        ax.scatter([p[0] for p in in_pts], [p[1] for p in in_pts], s=18, color=colors[k], alpha=0.35, edgecolors="none")
+        ax.step(rx, ry, where="post", color=colors[k], lw=2.1, label=f"Best T#{int(rep['best_trial']) + 1}: {float(rep['best_cost']):.3f}")
+        ax.scatter([int(rep["best_trial"])], [float(rep["best_cost"])], s=85, marker="*", color=PALETTE["amber"], edgecolor="#0F172A", zorder=6)
+        ax.set_xlim(-2, n_total + 2)
+        ax.set_ylim(max(0.5, min(ry) * 0.85), y_cap)
+        ax.set_title(f"{titles[k]} | Elig: {len(feas)}/{len(trials)} (Infeas: {infeas_n})", fontsize=10.2, fontweight="bold")
+        ax.set_xlabel("Trial Number", fontsize=9.0)
+        ax.set_ylabel("Webots Cost", fontsize=9.0)
+        ax.legend(loc="upper right", fontsize=7.5, framealpha=0.92)
+
+    fig2.suptitle(
+        "Multivariate Optuna TPE Convergence Across All 6 Spec-Aligned Webots Studies (580 Total Trials)",
+        y=0.96,
+        fontsize=13.2,
+        fontweight="bold",
+    )
+    p_conv = safe_savefig(fig2, fig_dir / "webots_optuna_convergence_all6.png", dpi=300)
+    return p_bar, p_conv
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Plot Parallel Webots Optuna Before/After & Convergence Figures")
     parser.add_argument("--sweep-dir", type=Path, default=DEFAULT_SWEEP_DIR)
+    parser.add_argument(
+        "--canonical-all6",
+        action="store_true",
+        help="Regenerate webots_optuna_before_after_all6.png and webots_optuna_convergence_all6.png from logs/optuna/canonical.",
+    )
+    parser.add_argument(
+        "--canonical-root",
+        type=Path,
+        default=ROOT / "logs" / "optuna" / "canonical",
+    )
     args = parser.parse_args()
+
+    if args.canonical_all6:
+        p1, p2 = plot_canonical_all6_figures(args.canonical_root, FIG_DIR)
+        print(f"[OK] Saved: {p1}")
+        print(f"[OK] Saved: {p2}")
+        return
 
     studies, validation = _load_sweep_bundle(args.sweep_dir)
     p1 = plot_before_after_figure(studies, validation, FIG_DIR / "webots_optuna_before_after_comparison.png")

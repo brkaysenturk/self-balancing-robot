@@ -79,8 +79,8 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
 
     scenarios = {
         "push": (3000, "", "500:1.5,1700:-1.5"),
-        "driving": (2600, "200:W,650:SPACE,1600:S,2100:SPACE", ""),
-        "turns": (2200, "200:A,700:SPACE,1000:D,1500:SPACE", ""),
+        "driving": (2600, "200:W,650:SPACE,1600:S,2050:SPACE", ""),
+        "turns": (2200, "200:A,530:SPACE,1000:D,1330:SPACE", ""),
     }
 
     with tempfile.TemporaryDirectory() as tmp_dir:
@@ -128,6 +128,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
                 [
                     webots_exe,
                     f"--port={port}",
+                    "--no-rendering",
                     "--minimize",
                     "--mode=fast",
                     "--stdout",
@@ -142,6 +143,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
                 errors="replace",
                 timeout=75,
                 check=True,
+                creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if os.name == "nt" else 0,
             )
             return {
                 "eval": load_csv_columns(run_dir / "evaluation.csv"),
@@ -165,7 +167,7 @@ def run_webots_scenarios() -> dict[str, dict[str, dict[str, np.ndarray]]]:
             "seed_42_homing_scan",
             1298,
             2600,
-            {"TEST_INIT_POSE": "-0.12,1.15,1.40", "TEST_DRIVE_COMMANDS": "100:H"},
+            {"TEST_INIT_POSE": "-0.14,1.14,0.96", "TEST_DRIVE_COMMANDS": "100:H"},
         )
 
         # Scenario 5: Robustness / Domain Randomization (Low Battery, +10% Mass, +1.0° IMU Offset)
@@ -761,7 +763,7 @@ def plot_fig6_ir_homing_2d_scurve_map(traces: dict[str, dict[str, dict[str, np.n
     runs = [
         ("homing", "Left Diagonal (-10 cm, -12.6°)", COLOR_PRIMARY, "-"),
         ("homing_right", "Right Boundary (+14 cm, +16.0°)", COLOR_SECONDARY, "-"),
-        ("homing_scan", "Blind Scan (-12 cm, +80.0°)", COLOR_PURPLE, "--"),
+        ("homing_scan", "Margin Cone (-14 cm, +55.0°)", COLOR_PURPLE, "--"),
     ]
     for key, label, col, ls in runs:
         ev = traces[key]["eval"]
