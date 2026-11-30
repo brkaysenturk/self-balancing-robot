@@ -453,7 +453,6 @@ class IRHomingController:
         creep_ir_threshold = 1.864 / (1.0 + 4.5 * (hcfg.slowdown_distance_m ** 2)) - 0.175
         if reading.ir_sum >= creep_ir_threshold or reading.distance_m <= hcfg.slowdown_distance_m:
             self.in_creep = True
-            self.aligning_in_place = False
 
         if self._in_overlap_corridor:
             self._in_overlap_corridor = abs(reading.corridor_bias) < 0.18
@@ -473,10 +472,11 @@ class IRHomingController:
                 math.pi,
             )
 
+        align_exit_diff = max(0.06, min(0.35, hcfg.dock_align_tolerance_rad * 4.0))
         if (
             self.aligning_in_place
             and (left_seen and right_seen)
-            and (abs(turn_err) <= 0.42 or abs(reading.ir_diff) <= hcfg.dock_align_tolerance_rad * 4.0)
+            and abs(reading.ir_diff) <= align_exit_diff
         ):
             self.aligning_in_place = False
 
@@ -497,12 +497,16 @@ class IRHomingController:
             desired_turn = 0.0
 
         can_straighten = in_overlap_corridor and self.in_creep and not in_final_dock_zone
+        straighten_exit = max(0.04, min(0.08, hcfg.dock_align_tolerance_rad * 1.6))
+        straighten_enter = max(
+            straighten_exit + 0.04, min(0.14, hcfg.dock_align_tolerance_rad * 3.0)
+        )
         if not can_straighten:
             self._centerline_straightening = False
         elif self._centerline_straightening:
-            self._centerline_straightening = abs(reading.ir_diff) > 0.06
+            self._centerline_straightening = abs(reading.ir_diff) > straighten_exit
         else:
-            self._centerline_straightening = abs(reading.ir_diff) > 0.11
+            self._centerline_straightening = abs(reading.ir_diff) > straighten_enter
         centerline_straighten = self._centerline_straightening
 
         if self.aligning_in_place or rotate_first:

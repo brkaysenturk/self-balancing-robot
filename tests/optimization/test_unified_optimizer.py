@@ -375,6 +375,7 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
 
         self.assertTrue((SUITE_ROOT / "self_balancing_robot").is_dir())
         self.assertIn("driving", FUSION_SCENARIOS)
+        self.assertIn("tilt_pos10", FUSION_SCENARIOS)
         self.assertIn("tilt_pos10", DEFAULT_SCENARIOS)
         self.assertIn("tilt_neg10", DEFAULT_SCENARIOS)
 
@@ -400,6 +401,27 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         _, _, summary_fus = ev_fus(0, "fusion", "both", baseline_trial_params("fusion"))
         self.assertIn("seed_42_pid_driving", summary_fus["per_scenario"])
         self.assertIn("seed_42_lqi_driving", summary_fus["per_scenario"])
+        imu_steps, imu_weight, imu_env = FUSION_SCENARIOS["imu_offset"]
+        pid_imu_metrics = ev_fus._run_scenario(
+            cfg=CONFIG,
+            controller=PIDController(CONFIG),
+            seed=42,
+            scen_name="imu_offset",
+            steps=imu_steps,
+            weight=imu_weight,
+            scen_env=imu_env,
+        )
+        lqi_imu_metrics = ev_fus._run_scenario(
+            cfg=CONFIG,
+            controller=LQIController(CONFIG),
+            seed=42,
+            scen_name="imu_offset",
+            steps=imu_steps,
+            weight=imu_weight,
+            scen_env=imu_env,
+        )
+        self.assertLess(pid_imu_metrics["pitch_est_err_rms_deg"], 0.5)
+        self.assertLess(lqi_imu_metrics["pitch_est_err_rms_deg"], 0.5)
 
     def _tempdir_path(self) -> str:
         import tempfile

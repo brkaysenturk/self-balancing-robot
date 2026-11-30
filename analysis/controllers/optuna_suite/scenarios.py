@@ -142,6 +142,7 @@ HOMING_SCENARIO: tuple[int, float, dict[str, str]] = (
 FUSION_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
     "push": DEFAULT_SCENARIOS["push"],
     "driving": DEFAULT_SCENARIOS["driving"],
+    "tilt_pos10": DEFAULT_SCENARIOS["tilt_pos10"],
     "imu_offset": (
         2200,
         1.2,

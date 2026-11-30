@@ -181,6 +181,45 @@ class IRHomingTests(unittest.TestCase):
         self.assertAlmostEqual(v_cmd, 0.0, places=5)
         self.assertLess(turn_cmd, -0.5)
 
+    def test_dock_align_tolerance_controls_align_exit(self):
+        from dataclasses import replace as dc_replace
+
+        reading = IRReading(
+            ir_left=0.24,
+            ir_right=0.36,
+            ir_diff=0.20,
+            ir_sum=0.60,
+            distance_m=0.34,
+            bearing_rad=0.11,
+            heading_error_rad=0.11,
+            lateral_error_m=0.0,
+            in_cone=True,
+            tcrt5000_triggered=False,
+            left_seen=True,
+            right_seen=True,
+            corridor_bias=0.0,
+            sees_left_led=True,
+            sees_right_led=True,
+        )
+
+        tight_cfg = dc_replace(CONFIG, homing=dc_replace(CONFIG.homing, dock_align_tolerance_rad=0.03))
+        homing_tight = IRHomingController(tight_cfg)
+        homing_tight.start()
+        homing_tight.aligning_in_place = True
+        v_tight, _, _ = homing_tight.compute_commands(reading)
+        self.assertTrue(homing_tight.aligning_in_place)
+        self.assertEqual(homing_tight.state, "ALIGN")
+        self.assertAlmostEqual(v_tight, 0.0, places=5)
+
+        loose_cfg = dc_replace(CONFIG, homing=dc_replace(CONFIG.homing, dock_align_tolerance_rad=0.08))
+        homing_loose = IRHomingController(loose_cfg)
+        homing_loose.start()
+        homing_loose.aligning_in_place = True
+        v_loose, _, _ = homing_loose.compute_commands(reading)
+        self.assertFalse(homing_loose.aligning_in_place)
+        self.assertEqual(homing_loose.state, "APPROACH")
+        self.assertGreater(v_loose, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

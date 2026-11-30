@@ -211,7 +211,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     corridor_bias_filt_ = 0.65f * corridor_bias_filt_ + 0.35f * target_bias;
     const bool in_overlap_corridor = (fabsf(corridor_bias_filt_) < 0.12f);
 
-    if (in_overlap_corridor && left_eye_seen && right_eye_seen && fabsf(ir_diff) < 0.20f) {
+    const float align_exit_diff = fmaxf(0.06f, fminf(0.35f, HOMING_DOCK_ALIGN_TOL_RAD * 4.0f));
+    if (in_overlap_corridor && left_eye_seen && right_eye_seen && fabsf(ir_diff) <= align_exit_diff) {
         in_creep_ = true;
         aligning_in_place_ = false;
     }
@@ -222,7 +223,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
             ? (1.35f * ir_diff)
             : (0.55f * ir_diff + 1.00f * corridor_bias_filt_));
     if (aligning_in_place_ && left_eye_seen && right_eye_seen &&
-        (fabsf(turn_err) <= 0.42f || fabsf(ir_diff) <= 0.28f)) {
+        fabsf(ir_diff) <= align_exit_diff) {
         aligning_in_place_ = false;
     }
 
@@ -236,7 +237,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     }
 
     const bool rotate_first = (fabsf(turn_err) > 0.85f);
-    const bool centerline_straighten = (in_overlap_corridor && in_creep_ && fabsf(ir_diff) > 0.09f);
+    const float straighten_enter = fmaxf(0.08f, fminf(0.14f, HOMING_DOCK_ALIGN_TOL_RAD * 3.0f));
+    const bool centerline_straighten = (in_overlap_corridor && in_creep_ && fabsf(ir_diff) > straighten_enter);
 
     if (aligning_in_place_ || rotate_first) {
         state_ = HOMING_STATE_ALIGN;

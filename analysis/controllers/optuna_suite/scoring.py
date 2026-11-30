@@ -423,11 +423,11 @@ def score_run_bundle(
             scenario_fail.append("homing_not_docked")
         if homing_required:
             if h_front_y_raw is not None and h_front_y > 1.448:
-                scenario_fail.append(f"homing_bumper_hit={h_front_y:.3f}>1.448")
+                scenario_fail.append(f"homing_bumper_hit={h_front_y:.4f}>1.4480")
             if h_funnel_raw is not None and h_funnel_val > 0.014:
-                scenario_fail.append(f"homing_funnel_x={h_funnel_val:.3f}>0.014")
+                scenario_fail.append(f"homing_funnel_x={h_funnel_val:.4f}>0.0140")
             if h_yaw_raw is not None and h_yaw_val > 6.0:
-                scenario_fail.append(f"homing_yaw={h_yaw_val:.2f}>6.0")
+                scenario_fail.append(f"homing_yaw={h_yaw_val:.2f}>6.00")
 
         raw_cost = (
             (pitch_rms / 1.0) ** 2

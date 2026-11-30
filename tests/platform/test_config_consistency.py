@@ -233,6 +233,7 @@ class ConfigConsistencyTests(unittest.TestCase):
             ("HOMING_KP_IR_TURN", CONFIG.homing.kp_ir_turn),
             ("HOMING_KP_BEARING_TURN", CONFIG.homing.kp_bearing_turn),
             ("HOMING_MAX_TURN_RATE", CONFIG.homing.max_homing_turn_rate),
+            ("HOMING_DOCK_ALIGN_TOL_RAD", CONFIG.homing.dock_align_tolerance_rad),
             ("ENCODER_PPR_1X", CONFIG.motor.encoder_ppr / 4.0),
         )
         for c_name, py_val in pairs:

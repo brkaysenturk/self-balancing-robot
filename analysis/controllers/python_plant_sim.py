@@ -215,9 +215,8 @@ class FastPythonPlantEvaluator:
 
         domain_v_batt = float(scen_env.get("DOMAIN_V_BATTERY", str(cfg.motor.v_battery)))
         domain_mass_scale = float(scen_env.get("DOMAIN_MASS_SCALE", "1.0"))
-        domain_pitch_offset_rad = math.radians(
-            float(scen_env.get("DOMAIN_PITCH_OFFSET_DEG", "0.0"))
-        )
+        domain_pitch_offset_deg = float(scen_env.get("DOMAIN_PITCH_OFFSET_DEG", "0.0"))
+        domain_pitch_offset_rad = math.radians(domain_pitch_offset_deg)
         physical_motor = (
             build_motor_model(cfg, v_battery=domain_v_batt)
             if abs(domain_v_batt - cfg.motor.v_battery) > 1e-6
@@ -509,7 +508,7 @@ class FastPythonPlantEvaluator:
                 step_arr[rec_idx] = float(step_count)
                 time_arr[rec_idx] = sim_time
                 pitch_arr[rec_idx] = true_pitch_deg
-                est_err_arr[rec_idx] = pitch_deg - true_pitch_deg
+                est_err_arr[rec_idx] = pitch_deg - (true_pitch_deg + domain_pitch_offset_deg)
                 vel_arr[rec_idx] = v_cur
                 target_arr[rec_idx] = target_velocity
                 left_v_arr[rec_idx] = v_left
