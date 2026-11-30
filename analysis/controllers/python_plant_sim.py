@@ -105,7 +105,6 @@ class FastPythonPlantEvaluator:
             target,
             fast=self.fast,
             include_homing=self.include_homing,
-            include_pid_acceptance=False,
         )
         self.scoring_profile = scoring_profile_for_target(target)
 
@@ -232,13 +231,15 @@ class FastPythonPlantEvaluator:
 
         pos_x0, pos_y0, yaw0 = 0.0, 0.0, 0.0
         init_spawn_pose = scen_env.get("TEST_INIT_POSE", "")
+        init_pitch_deg = float(scen_env.get("TEST_INIT_PITCH_DEG", "0.0"))
         if init_spawn_pose:
             parts = [float(x) for x in init_spawn_pose.split(",")]
             if len(parts) >= 3:
                 pos_x0, pos_y0, yaw0 = parts[0], parts[1], parts[2]
 
         # [x_s, v, theta_fwd, theta_dot_fwd, pos_x, pos_y, yaw, yaw_rate]
-        state = [0.0, 0.0, 0.0, 0.0, pos_x0, pos_y0, yaw0, 0.0]
+        theta_fwd0 = -math.radians(init_pitch_deg)
+        state = [0.0, 0.0, theta_fwd0, 0.0, pos_x0, pos_y0, yaw0, 0.0]
 
         n_expected = max(0, steps - 1)
         step_arr = np.empty(n_expected, dtype=float)
@@ -413,7 +414,6 @@ class FastPythonPlantEvaluator:
                     homing.stop()
                     desired_v = 0.0
                     desired_turn = 0.0
-                    target_velocity = 0.0
 
             if homing.active:
                 homing.update_odometry(yaw_rate, dt)
@@ -438,7 +438,11 @@ class FastPythonPlantEvaluator:
                 turn_command = 0.0
             else:
                 vel_alpha = cfg.control.cmd_vel_alpha
-                turn_alpha = cfg.control.cmd_turn_alpha
+                turn_alpha = (
+                    min(cfg.control.cmd_turn_alpha, 0.05)
+                    if (homing.active and homing.state not in ("SCAN", "ALIGN"))
+                    else cfg.control.cmd_turn_alpha
+                )
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
                 turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
 
@@ -557,20 +561,29 @@ class FastPythonPlantEvaluator:
             target,
             fast=self.fast,
             include_homing=self.include_homing,
-            include_pid_acceptance=False,
         )
         self.target = target
         self.scenarios = scenarios
         self.scoring_profile = scoring_profile_for_target(target)
 
         try:
-            cfg, _, _, controller, meta = build_runtime_controller(
+            cfg, ctrl_mode, dob_enabled, controller, meta = build_runtime_controller(
                 target=target,
                 base_controller=base_controller,
                 params=params,
             )
         except (ValueError, RuntimeError) as exc:
             return False, 1e7, {"eligible": False, "failed_reasons": [str(exc)], "cost": 1e7}
+
+        controllers_to_run: list[tuple[str, LQIController | PIDController]]
+        if target == "fusion" and ctrl_mode == "both":
+            pid_ctrl = PIDController(cfg)
+            pid_ctrl.dob.set_enabled(dob_enabled)
+            lqi_ctrl = LQIController(cfg)
+            lqi_ctrl.dob.set_enabled(dob_enabled)
+            controllers_to_run = [("pid", pid_ctrl), ("lqi", lqi_ctrl)]
+        else:
+            controllers_to_run = [("", controller)]
 
         bundle: dict[str, dict[str, Any]] = {}
         early_stop = False
@@ -581,26 +594,33 @@ class FastPythonPlantEvaluator:
                 domain_params_for_seed(seed) if (len(self.seeds) > 1 and seed_idx > 0) else {}
             )
             domain_extra.pop("DOMAIN_ENCODER_PPR", None)
-            for scen_name, (steps, weight, scen_env) in scenarios.items():
-                run_key = f"seed_{seed}_{scen_name}"
-                merged_env = dict(domain_extra)
-                merged_env.update(scen_env)
-                bundle[run_key] = self._run_scenario(
-                    cfg=cfg,
-                    controller=controller,
-                    seed=seed,
-                    scen_name=scen_name,
-                    steps=steps,
-                    weight=weight,
-                    scen_env=merged_env,
-                )
-                if should_early_stop(bundle[run_key], scen_name, trial_number):
-                    early_stop = True
+            for ctrl_tag, active_ctrl in controllers_to_run:
+                if early_stop:
                     break
+                for scen_name, (steps, weight, scen_env) in scenarios.items():
+                    run_key = (
+                        f"seed_{seed}_{ctrl_tag}_{scen_name}"
+                        if ctrl_tag
+                        else f"seed_{seed}_{scen_name}"
+                    )
+                    merged_env = dict(domain_extra)
+                    merged_env.update(scen_env)
+                    bundle[run_key] = self._run_scenario(
+                        cfg=cfg,
+                        controller=active_ctrl,
+                        seed=seed,
+                        scen_name=scen_name,
+                        steps=steps,
+                        weight=weight,
+                        scen_env=merged_env,
+                    )
+                    if should_early_stop(bundle[run_key], scen_name, trial_number):
+                        early_stop = True
+                        break
 
         eligible, total_cost, summary = score_run_bundle(
             bundle,
-            total_expected=len(self.seeds) * len(scenarios),
+            total_expected=len(self.seeds) * len(scenarios) * len(controllers_to_run),
             scoring_profile=self.scoring_profile,
         )
         summary["controller_meta"] = meta

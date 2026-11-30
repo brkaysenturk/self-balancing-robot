@@ -50,9 +50,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--base-controller",
-        choices=("pid", "lqi"),
+        choices=("pid", "lqi", "both"),
         default=None,
-        help="Base controller when optimizing dob/fusion/turning/homing.",
+        help="Base controller when optimizing dob/fusion/turning/homing ('both' for joint PID+LQI fusion).",
     )
     parser.add_argument(
         "--trials",

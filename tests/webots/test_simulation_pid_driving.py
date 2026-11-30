@@ -28,7 +28,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     driving_scenarios = {
-        "driving": (2600, "200:W,650:SPACE,1600:S,2100:SPACE", ""),
+        "driving": (2600, "200:W,650:SPACE,1600:S,2050:SPACE", ""),
     }
     controller = PIDController()
     params = {key: getattr(controller, key) for key in KEYS}
@@ -38,21 +38,29 @@ def main() -> None:
     assert cost < 1e6, f"Simülasyon başarısız oldu: {metrics}"
 
     trace = np.genfromtxt(out / "pid/seed_42_driving/evaluation.csv", delimiter=",", names=True)
-    stop_window = (trace["time"] >= 13.0) & (trace["time"] < 16.0)
+    fwd_stop_win = (trace["time"] >= 13.0) & (trace["time"] < 16.0)
+    rev_stop_win = (trace["time"] >= 23.0) & (trace["time"] < 26.0)
 
-    distance = float(np.mean(trace["position"][stop_window]) - trace["position"][0])
+    fwd_pos = float(np.mean(trace["position"][fwd_stop_win]))
+    rev_pos = float(np.mean(trace["position"][rev_stop_win]))
+    fwd_distance = fwd_pos - float(trace["position"][0])
+    rev_distance = fwd_pos - rev_pos
     forward_vel = float(np.mean(trace["velocity"][(trace["time"] > 3.0) & (trace["time"] < 6.0)]))
     reverse_vel = float(np.mean(trace["velocity"][(trace["time"] > 17.0) & (trace["time"] < 20.0)]))
 
     print(
-        f"Distance: {distance:.4f} m | Forward: {forward_vel:.4f} m/s | Reverse: {reverse_vel:.4f} m/s",
+        f"Fwd Dist: {fwd_distance:.4f} m | Rev Dist: {rev_distance:.4f} m | "
+        f"Forward: {forward_vel:.4f} m/s | Reverse: {reverse_vel:.4f} m/s",
         flush=True,
     )
 
-    assert 0.8 <= distance <= 1.2, f"Mesafe şartname sınırları dışında: {distance:.4f} m"
+    assert 0.8 <= fwd_distance <= 1.2, f"İleri mesafe şartname sınırları dışında: {fwd_distance:.4f} m"
+    assert 0.8 <= rev_distance <= 1.2, f"Geri mesafe şartname sınırları dışında: {rev_distance:.4f} m"
     assert forward_vel > 0.05 and reverse_vel < -0.05, "İleri/geri sürüş hızı yetersiz"
-    assert np.mean(np.abs(trace["velocity"][stop_window])) < 0.02, "Duruş ortalama hızı yüksek"
-    assert np.max(np.abs(trace["velocity"][stop_window])) < 0.04, "Duruş azami hızı yüksek"
+    assert np.mean(np.abs(trace["velocity"][fwd_stop_win])) < 0.02, "İleri sonrası duruş ortalama hızı yüksek"
+    assert np.max(np.abs(trace["velocity"][fwd_stop_win])) < 0.04, "İleri sonrası duruş azami hızı yüksek"
+    assert np.mean(np.abs(trace["velocity"][rev_stop_win])) < 0.02, "Geri sonrası duruş ortalama hızı yüksek"
+    assert np.max(np.abs(trace["velocity"][rev_stop_win])) < 0.04, "Geri sonrası duruş azami hızı yüksek"
     print(f"PASS: {out}", flush=True)
 
 

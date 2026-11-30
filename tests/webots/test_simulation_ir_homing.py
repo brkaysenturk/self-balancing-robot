@@ -19,7 +19,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from self_balancing_robot import CONFIG
-from tests.webots.test_simulation_pid import get_webots_executable, has_webots
+from tests.webots.test_simulation_pid import (
+    get_webots_executable,
+    has_webots,
+    webots_subprocess_kwargs,
+)
 
 
 def run_single_pose(pose_str: str, steps: int = 2400) -> None:
@@ -45,7 +49,17 @@ def run_single_pose(pose_str: str, steps: int = 2400) -> None:
     print("=" * 70)
 
     res = subprocess.run(
-        [webots_exe, "--port=1288", "--minimize", "--mode=fast", "--stdout", "--stderr", str(world_path)],
+        [
+            webots_exe,
+            "--port=1288",
+            "--batch",
+            "--no-rendering",
+            "--minimize",
+            "--mode=fast",
+            "--stdout",
+            "--stderr",
+            str(world_path),
+        ],
         cwd=str(ROOT),
         env=env,
         capture_output=True,
@@ -53,6 +67,7 @@ def run_single_pose(pose_str: str, steps: int = 2400) -> None:
         encoding="utf-8",
         errors="replace",
         timeout=75,
+        **webots_subprocess_kwargs(),
     )
 
     if res.stderr:
@@ -110,9 +125,8 @@ def run_homing_test() -> None:
     run_single_pose("-0.10,1.12,-0.22", steps=2200)
     # 2. Senaryo: Sağ sınır yaklaşması (X = +14 cm, Y = 1.12 m, yaw = +16 deg) -> S-eğrisi
     run_single_pose("0.14,1.12,0.28", steps=2600)
-    # 3. Senaryo: Yana/arkaya dönük ve yanal kaçık başlangıç (X = -12 cm, Y = 1.15 m, yaw = +80 deg)
-    # -> Olduğu yerde tarama (Scan) yapıp ardından S-eğrisi çizerek yanaşma
-    run_single_pose("-0.12,1.15,1.40", steps=2600)
+    # 3. Senaryo: Şartname +/-45 deg koni sınırının üstünde +55 deg paylı yanal kaçık başlangıç
+    run_single_pose("-0.14,1.14,0.96", steps=2600)
     print("\n[BASARILI] Tüm 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma Testleri Tamamlandı!")
 
 

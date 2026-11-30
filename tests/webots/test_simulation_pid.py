@@ -55,6 +55,13 @@ def has_webots() -> bool:
         return False
 
 
+def webots_subprocess_kwargs() -> dict[str, int]:
+    """Windows üzerinde masaüstünü kilitlememek için düşük işlem önceliği bayrağı döndürür."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)}
+    return {}
+
+
 def run_pid_test() -> None:
     project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     world_path = os.path.join(project_root, "webots", "worlds", "self_balancing_robot.wbt")
@@ -71,18 +78,30 @@ def run_pid_test() -> None:
     # t=15s (adım 1500) anında 1.5 N impuls dürtme kuvveti
     env["TEST_PUSH_COMMANDS"] = "1500:1.5"
     env.pop("TEST_DRIVE_COMMANDS", None)
+    env.pop("TEST_INIT_PITCH_DEG", None)
+    env.pop("ROBOT_PASSIVE_TEST", None)
 
     print("=" * 65)
-    print("Gerilim/PWM (Tork) Modeli 30s Denge ve Yük Testi")
-    print("Test Kapsamı: TB6612 Gerilim/PWM + JGB37 Ters-EMK Modeli + İlaç Güvenliği")
+    print("Şartname Ö1.1: Gerilim/PWM 30s Statik Denge ve 1.5 N Yük Testi")
     print("=" * 65)
 
     res = subprocess.run(
-        [webots_exe, "--port=1280", "--minimize", "--mode=fast", "--stdout", "--stderr", world_path],
+        [
+            webots_exe,
+            "--port=1280",
+            "--batch",
+            "--no-rendering",
+            "--minimize",
+            "--mode=fast",
+            "--stdout",
+            "--stderr",
+            world_path,
+        ],
         env=env,
         capture_output=True,
         text=True,
         timeout=75,
+        **webots_subprocess_kwargs(),
     )
 
     print("=== WEBOTS CIKTISI ===")
@@ -123,38 +142,107 @@ def run_pid_test() -> None:
     assert max(abs(r["velocity"]) for r in tail) < 0.03, "Durtme sonrasi hiz sonmedi"
     assert max(abs(r["pitch_deg"]) for r in records) < 15.0, "Asiri govde yatışı"
 
-    # Ek 4.0 N Darbe Toparlanma Testi (README interaktif P tusu darbe doğrulaması)
-    telemetry_4n_path = os.path.join(telemetry_dir, f"pid_balance_4n_{timestamp}.csv")
-    env_4n = os.environ.copy()
-    env_4n["PID_LOG_PATH"] = telemetry_4n_path
-    env_4n["WEBOTS_TEST_STEPS"] = "1000"
-    env_4n["TEST_PUSH_COMMANDS"] = "400:4.0"
-    env_4n.pop("TEST_DRIVE_COMMANDS", None)
-    res_4n = subprocess.run(
-        [webots_exe, "--port=1281", "--minimize", "--mode=fast", "--stdout", "--stderr", world_path],
-        env=env_4n,
-        capture_output=True,
-        text=True,
-        timeout=75,
-    )
-    assert res_4n.returncode == 0, f"4.0 N darbe testi hata kodu ile sonlandi: {res_4n.returncode}"
-    assert "Robot devrildi" not in res_4n.stdout, "Robot 4.0 N darbede devrildi!"
-    assert "Ilac kutusu hazneden dustu" not in res_4n.stdout, "Ilac kutusu 4.0 N darbede dustu!"
+    # Şartname Ö1.4: +10 ve -10 derece başlangıç eğimlerinden 10 s içinde toparlanma
+    for idx, init_deg in enumerate((10.0, -10.0), start=1):
+        tilt_path = os.path.join(telemetry_dir, f"pid_tilt_{int(init_deg)}_{timestamp}.csv")
+        env_tilt = os.environ.copy()
+        env_tilt["PID_LOG_PATH"] = tilt_path
+        env_tilt["WEBOTS_TEST_STEPS"] = "1000"
+        env_tilt["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
+        env_tilt.pop("TEST_PUSH_COMMANDS", None)
+        env_tilt.pop("TEST_DRIVE_COMMANDS", None)
+        env_tilt.pop("ROBOT_PASSIVE_TEST", None)
+        res_tilt = subprocess.run(
+            [
+                webots_exe,
+                f"--port={1280 + idx}",
+                "--batch",
+                "--no-rendering",
+                "--minimize",
+                "--mode=fast",
+                "--stdout",
+                "--stderr",
+                world_path,
+            ],
+            env=env_tilt,
+            capture_output=True,
+            text=True,
+            timeout=75,
+            **webots_subprocess_kwargs(),
+        )
+        assert res_tilt.returncode == 0, (
+            f"{init_deg:+.0f} deg toparlanma testi hata kodu ile sonlandi: {res_tilt.returncode}"
+        )
+        assert "Robot devrildi" not in res_tilt.stdout, (
+            f"Robot {init_deg:+.0f} deg baslangic egiminden devrildi!"
+        )
+        assert "Ilac kutusu hazneden dustu" not in res_tilt.stdout, (
+            f"Ilac kutusu {init_deg:+.0f} deg baslangic egiminde dustu!"
+        )
+        with open(tilt_path, "r", encoding="utf-8") as f_tilt:
+            tilt_rows = [
+                {
+                    "time_s": float(row["time_s"]),
+                    "pitch_deg": float(row["pitch_deg"]),
+                    "velocity": float(row["vel_meas_mps"]),
+                }
+                for row in csv.DictReader(f_tilt)
+            ]
+        tail_tilt = [r for r in tilt_rows if r["time_s"] >= 8.0]
+        assert tail_tilt and max(abs(r["pitch_deg"]) for r in tail_tilt) < 2.0, (
+            f"{init_deg:+.0f} deg toparlanma sonrasi egim sönmedi"
+        )
+        assert max(abs(r["velocity"]) for r in tail_tilt) < 0.05, (
+            f"{init_deg:+.0f} deg toparlanma sonrasi hiz sönmedi"
+        )
 
-    with open(telemetry_4n_path, "r", encoding="utf-8") as f_4n:
-        records_4n = [
-            {
-                "time_s": float(row["time_s"]),
-                "pitch_deg": float(row["pitch_deg"]),
-                "velocity": float(row["vel_meas_mps"]),
-            }
-            for row in csv.DictReader(f_4n)
-        ]
-    tail_4n = [r for r in records_4n if r["time_s"] >= 8.5]
-    assert tail_4n and max(abs(r["pitch_deg"]) for r in tail_4n) < 2.0, "4.0 N darbe sonrasi egim toparlanmadi"
-    assert max(abs(r["velocity"]) for r in tail_4n) < 0.05, "4.0 N darbe sonrasi hiz sonmedi"
+    print("\n[BASARILI] Şartname Ö1.1 (30s Denge + 1.5 N) ve Ö1.4 (+10/-10 deg Toparlanma) Tamamlandı!")
 
-    print("\n[BASARILI] Gerilim/PWM Tabanlı DC Motor Denge (1.5 N + 4.0 N) Testi Tamamlandı!")
+
+def run_passive_instability_pretest() -> None:
+    """Şartname Bölüm 4.1: Motorlar enerjisizken +10/-10 deg eğimden 5 s içinde pasif kalamama."""
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+    world_path = os.path.join(project_root, "webots", "worlds", "self_balancing_robot.wbt")
+    webots_exe = get_webots_executable()
+    telemetry_dir = os.path.join(project_root, "logs", "validation", "passive_pretest")
+    os.makedirs(telemetry_dir, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
+
+    for idx, init_deg in enumerate((10.0, -10.0), start=1):
+        env = os.environ.copy()
+        env["PID_LOG_PATH"] = os.path.join(telemetry_dir, f"passive_{int(init_deg)}_{timestamp}.csv")
+        env["WEBOTS_TEST_STEPS"] = "500"
+        env["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
+        env["ROBOT_PASSIVE_TEST"] = "1"
+        env.pop("TEST_PUSH_COMMANDS", None)
+        env.pop("TEST_DRIVE_COMMANDS", None)
+        res = subprocess.run(
+            [
+                webots_exe,
+                f"--port={1292 + idx}",
+                "--batch",
+                "--no-rendering",
+                "--minimize",
+                "--mode=fast",
+                "--stdout",
+                "--stderr",
+                world_path,
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            **webots_subprocess_kwargs(),
+        )
+        assert "Robot devrildi" in res.stdout or res.returncode != 0, (
+            f"Pasif on test ({init_deg:+.0f} deg) basarisiz: Robot enerjisizken 5 s icinde devrilmedi!"
+        )
+
+
+@pytest.mark.simulation
+@pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
+def test_simulation_passive_instability_pretest() -> None:
+    run_passive_instability_pretest()
 
 
 @pytest.mark.simulation

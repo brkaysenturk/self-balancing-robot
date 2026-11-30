@@ -29,7 +29,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     turn_scenarios = {
-        "turns": (2200, "200:A,700:SPACE,1000:D,1500:SPACE", ""),
+        "turns": (2000, "200:A,530:SPACE,1000:D,1330:SPACE", ""),
     }
     controller = PIDController()
     params = {key: getattr(controller, key) for key in KEYS}
@@ -43,14 +43,30 @@ def main() -> None:
             out / f"feedback/seed_{seed}_turns/evaluation.csv", delimiter=",", names=True
         )
         target_rate = 2 * CONFIG.mechanics.wheel_radius * CONFIG.mechanics.turn_speed / CONFIG.mechanics.track_width
-        for start, stop, target in ((4.0, 6.5, target_rate), (12.0, 14.5, -target_rate)):
+        for start, stop, target in ((3.2, 5.1, target_rate), (11.2, 13.1, -target_rate)):
             mask = (trace["time"] > start) & (trace["time"] < stop)
             mean_yaw = float(np.mean(trace["yaw_rate"][mask]))
             assert abs(mean_yaw - target) < 0.16, (seed, mean_yaw, target)
             print(f"Seed {seed} | Mean yaw rate: {mean_yaw:+.4f} rad/s (target: {target:+.2f})", flush=True)
 
+        # Şartname Ö2: 2 s içinde tepki başlangıcı ve ~90 derece sola/sağa dönüş açısı
+        react_l = (trace["time"] >= 2.0) & (trace["time"] <= 4.0)
+        react_r = (trace["time"] >= 10.0) & (trace["time"] <= 12.0)
+        assert np.max(np.abs(trace["yaw_rate"][react_l])) >= 0.25, "Sol dönüş tepkisi 2 s içinde başlamadı"
+        assert np.max(np.abs(trace["yaw_rate"][react_r])) >= 0.25, "Sağ dönüş tepkisi 2 s içinde başlamadı"
+
+        yaw_deg = np.degrees(np.unwrap(trace["yaw"]))
+        yaw_start = float(np.mean(yaw_deg[(trace["time"] >= 1.0) & (trace["time"] <= 2.0)]))
+        yaw_mid = float(np.mean(yaw_deg[(trace["time"] >= 7.5) & (trace["time"] <= 9.5)]))
+        yaw_end = float(np.mean(yaw_deg[trace["time"] >= 16.0]))
+        left_angle = abs(yaw_mid - yaw_start)
+        right_angle = abs(yaw_end - yaw_mid)
+        print(f"Seed {seed} | Left angle: {left_angle:.1f} deg | Right angle: {right_angle:.1f} deg", flush=True)
+        assert 70.0 <= left_angle <= 115.0, f"Sol dönüş açısı ~90 derece dışında: {left_angle:.1f} deg"
+        assert 70.0 <= right_angle <= 115.0, f"Sağ dönüş açısı ~90 derece dışında: {right_angle:.1f} deg"
+
         assert np.max(np.abs(trace["yaw_rate"])) < 1.2, "Aşırı dönüş hızı (overshoot)"
-        assert np.max(np.abs(trace["yaw_rate"][trace["time"] > 18.0])) < 0.08, "Dönüş sonrası durmadı"
+        assert np.max(np.abs(trace["yaw_rate"][trace["time"] > 16.0])) < 0.08, "Dönüş sonrası durmadı"
         assert metrics[f"{seed}_turns"]["slip_over_005_fraction"] < 0.05, "Aşırı tekerlek kayması"
 
     print(f"PASS: {out}", flush=True)

@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tests.webots.test_simulation_pid import get_webots_executable, has_webots
+from tests.webots.test_simulation_pid import (
+    get_webots_executable,
+    has_webots,
+    webots_subprocess_kwargs,
+)
 
 
 def run_lqi_test() -> None:
@@ -37,7 +41,17 @@ def run_lqi_test() -> None:
     env["TEST_DRIVE_COMMANDS"] = "1800:M,1820:SPACE"
 
     res = subprocess.run(
-        [webots_exe, "--port=1285", "--minimize", "--mode=fast", "--stdout", "--stderr", str(world_path)],
+        [
+            webots_exe,
+            "--port=1285",
+            "--batch",
+            "--no-rendering",
+            "--minimize",
+            "--mode=fast",
+            "--stdout",
+            "--stderr",
+            str(world_path),
+        ],
         cwd=str(ROOT),
         env=env,
         capture_output=True,
@@ -45,6 +59,7 @@ def run_lqi_test() -> None:
         encoding="utf-8",
         errors="replace",
         timeout=75,
+        **webots_subprocess_kwargs(),
     )
 
     assert res.returncode == 0, f"LQI Webots hata kodu ile kapandi: {res.returncode}\n{res.stderr}"

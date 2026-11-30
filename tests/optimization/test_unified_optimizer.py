@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 import analysis.controllers.optimize_controllers as opt_cli  # noqa: E402
 from analysis.controllers.optuna_suite import (  # noqa: E402
+    DEFAULT_SCENARIOS,
     FUSION_SCENARIOS,
     baseline_trial_params,
     build_motor_model,
@@ -257,6 +258,9 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             resolve_base_controller("pid", "lqi")
+        self.assertEqual(resolve_base_controller("fusion"), "both")
+        with self.assertRaises(ValueError):
+            resolve_base_controller("turning", "both")
 
         with patch.object(runtime_builders, "design_lqi", side_effect=RuntimeError("DARE yakinsamadi")):
             with self.assertRaises(ValueError):
@@ -370,11 +374,13 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         from analysis.controllers.optuna_suite.scenarios import ROOT as SUITE_ROOT
 
         self.assertTrue((SUITE_ROOT / "self_balancing_robot").is_dir())
-        self.assertIn("driving_pid", FUSION_SCENARIOS)
+        self.assertIn("driving", FUSION_SCENARIOS)
+        self.assertIn("tilt_pos10", DEFAULT_SCENARIOS)
+        self.assertIn("tilt_neg10", DEFAULT_SCENARIOS)
 
-        self.assertFalse(should_early_stop({"peak_pitch_deg": 18.0}, "push_4n", 0))
-        self.assertFalse(should_early_stop({"peak_pitch_deg": 18.0}, "push_4n", 1))
-        self.assertTrue(should_early_stop({"peak_pitch_deg": 20.5}, "push_4n", 1))
+        self.assertFalse(should_early_stop({"peak_pitch_deg": 17.0}, "tilt_pos10", 0))
+        self.assertFalse(should_early_stop({"peak_pitch_deg": 17.0}, "tilt_pos10", 1))
+        self.assertTrue(should_early_stop({"peak_pitch_deg": 18.5}, "tilt_pos10", 1))
         self.assertTrue(should_early_stop({"peak_pitch_deg": 16.0}, "push", 1))
         self.assertTrue(should_early_stop({"failure": "robot_tipped"}, "push", 2))
 
@@ -387,6 +393,13 @@ class UnifiedOptimizerUnitTests(unittest.TestCase):
         ns = opt_cli.parse_args(["--target", "pid", "--workers", "2"])
         self.assertEqual(ns.target, "pid")
         self.assertEqual(ns.workers, 2)
+
+        from analysis.controllers.python_plant_sim import FastPythonPlantEvaluator
+
+        ev_fus = FastPythonPlantEvaluator(target="fusion", seeds=(42,), fast=True)
+        _, _, summary_fus = ev_fus(0, "fusion", "both", baseline_trial_params("fusion"))
+        self.assertIn("seed_42_pid_driving", summary_fus["per_scenario"])
+        self.assertIn("seed_42_lqi_driving", summary_fus["per_scenario"])
 
     def _tempdir_path(self) -> str:
         import tempfile

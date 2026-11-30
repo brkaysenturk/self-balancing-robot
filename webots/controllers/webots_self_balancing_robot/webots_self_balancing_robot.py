@@ -287,6 +287,12 @@ def main() -> None:
 
     push_event("System initialized - Balancing")
     init_spawn_pose = os.environ.get("TEST_INIT_POSE", "")
+    init_pitch_deg = float(os.environ.get("TEST_INIT_PITCH_DEG", "0.0"))
+    passive_test = os.environ.get("ROBOT_PASSIVE_TEST", "0").strip().lower() in (
+        "1",
+        "true",
+        "yes",
+    )
     if init_spawn_pose:
         parts = [float(x) for x in init_spawn_pose.split(",")]
         if len(parts) >= 3:
@@ -301,6 +307,18 @@ def main() -> None:
                 )
                 aspirin_node.getField("rotation").setSFRotation(spawn_rot)
                 aspirin_node.resetPhysics()
+    elif abs(init_pitch_deg) > 1e-6:
+        p_rad = math.radians(init_pitch_deg)
+        spawn_rot = [1.0, 0.0, 0.0, p_rad]
+        robot_node.getField("rotation").setSFRotation(spawn_rot)
+        robot_node.resetPhysics()
+        if aspirin_node and init_aspirin_trans:
+            dz = init_aspirin_trans[2] - init_trans[2]
+            aspirin_node.getField("translation").setSFVec3f(
+                [init_trans[0], init_trans[1] - dz * math.sin(p_rad), init_trans[2] + dz * math.cos(p_rad)]
+            )
+            aspirin_node.getField("rotation").setSFRotation(spawn_rot)
+            aspirin_node.resetPhysics()
 
     last_raw_left_pos = 0.0
     last_raw_right_pos = 0.0
@@ -635,31 +653,38 @@ def main() -> None:
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
                 turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
 
-            # Kontrolcü Gerilim / PWM Hesaplaması
-            _, _, pwm_left, pwm_right = controller.compute(
-                pitch_angle,
-                filtered_rate,
-                target_velocity,
-                desired_v,
-                turn_command,
-                dt,
-                v_battery_meas=v_batt_meas_step,
-            )
+            if passive_test:
+                v_left = 0.0
+                v_right = 0.0
+                tau_left = 0.0
+                tau_right = 0.0
+                i_left = 0.0
+            else:
+                # Kontrolcü Gerilim / PWM Hesaplaması
+                _, _, pwm_left, pwm_right = controller.compute(
+                    pitch_angle,
+                    filtered_rate,
+                    target_velocity,
+                    desired_v,
+                    turn_command,
+                    dt,
+                    v_battery_meas=v_batt_meas_step,
+                )
 
-            # Sürücüye gönderilen nicemlenmiş 10-bit PWM karşılığı fiziksel motor gerilimi
-            v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=v_batt_meas_step)
-            v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=v_batt_meas_step)
+                # Sürücüye gönderilen nicemlenmiş 10-bit PWM karşılığı fiziksel motor gerilimi
+                v_left = motor_model.pwm_to_voltage(pwm_left, v_battery_meas=v_batt_meas_step)
+                v_right = motor_model.pwm_to_voltage(pwm_right, v_battery_meas=v_batt_meas_step)
 
-            # DC Motor + Donanim Gecikmesi / Backlash / Pil Cokmesi Modeli
-            tau_left, tau_right, i_left, _, v_batt_meas_step = hw_plant.step_actuators(
-                v_left,
-                v_right,
-                phys_omega_left,
-                phys_omega_right,
-                dt,
-                physical_motor,
-                domain_v_batt,
-            )
+                # DC Motor + Donanim Gecikmesi / Backlash / Pil Cokmesi Modeli
+                tau_left, tau_right, i_left, _, v_batt_meas_step = hw_plant.step_actuators(
+                    v_left,
+                    v_right,
+                    phys_omega_left,
+                    phys_omega_right,
+                    dt,
+                    physical_motor,
+                    domain_v_batt,
+                )
 
             # Harici bozucu dürtme kuvveti
             if push_remaining_steps > 0:

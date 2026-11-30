@@ -251,6 +251,7 @@ class PersistentWebotsRobotSession:
         box_trans = list(self.init_aspirin_trans) if self.init_aspirin_trans else None
         box_rot = list(self.init_aspirin_rot) if self.init_aspirin_rot else None
         init_spawn_pose = scen_env.get("TEST_INIT_POSE", "")
+        init_pitch_deg = float(scen_env.get("TEST_INIT_PITCH_DEG", "0.0"))
         if init_spawn_pose:
             parts = [float(x) for x in init_spawn_pose.split(",")]
             if len(parts) >= 3:
@@ -259,6 +260,17 @@ class PersistentWebotsRobotSession:
                 if box_trans is not None and self.init_aspirin_trans is not None:
                     box_trans = [parts[0], parts[1], self.init_aspirin_trans[2]]
                     box_rot = list(spawn_rot)
+        elif abs(init_pitch_deg) > 1e-6:
+            p_rad = math.radians(init_pitch_deg)
+            spawn_rot = [1.0, 0.0, 0.0, p_rad]
+            if box_trans is not None and self.init_aspirin_trans is not None:
+                dz = self.init_aspirin_trans[2] - self.init_trans[2]
+                box_trans = [
+                    self.init_trans[0],
+                    self.init_trans[1] - dz * math.sin(p_rad),
+                    self.init_trans[2] + dz * math.cos(p_rad),
+                ]
+                box_rot = list(spawn_rot)
 
         self.robot_node.getField("translation").setSFVec3f(spawn_trans)
         self.robot_node.getField("rotation").setSFRotation(spawn_rot)
@@ -474,7 +486,6 @@ class PersistentWebotsRobotSession:
                     homing.stop()
                     desired_v = 0.0
                     desired_turn = 0.0
-                    target_velocity = 0.0
 
             if homing.active and self.dock_node is not None:
                 homing.update_odometry(gyro_vals[2], dt)
@@ -504,7 +515,11 @@ class PersistentWebotsRobotSession:
                 turn_command = 0.0
             else:
                 vel_alpha = cfg.control.cmd_vel_alpha
-                turn_alpha = cfg.control.cmd_turn_alpha
+                turn_alpha = (
+                    min(cfg.control.cmd_turn_alpha, 0.05)
+                    if (homing.active and homing.state not in ("SCAN", "ALIGN"))
+                    else cfg.control.cmd_turn_alpha
+                )
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
                 turn_command = (1.0 - turn_alpha) * turn_command + turn_alpha * desired_turn
 
@@ -641,13 +656,23 @@ class PersistentWebotsRobotSession:
         self.scenarios = scenarios
 
         try:
-            cfg, _, _, controller, meta = build_runtime_controller(
+            cfg, ctrl_mode, dob_enabled, controller, meta = build_runtime_controller(
                 target=target,
                 base_controller=base_controller,
                 params=params,
             )
         except (ValueError, RuntimeError) as exc:
             return False, 1e7, {"eligible": False, "failed_reasons": [str(exc)], "cost": 1e7}
+
+        controllers_to_run: list[tuple[str, LQIController | PIDController]]
+        if target == "fusion" and ctrl_mode == "both":
+            pid_ctrl = PIDController(cfg)
+            pid_ctrl.dob.set_enabled(dob_enabled)
+            lqi_ctrl = LQIController(cfg)
+            lqi_ctrl.dob.set_enabled(dob_enabled)
+            controllers_to_run = [("pid", pid_ctrl), ("lqi", lqi_ctrl)]
+        else:
+            controllers_to_run = [("", controller)]
 
         bundle: dict[str, dict[str, Any]] = {}
         early_stop = False
@@ -658,26 +683,33 @@ class PersistentWebotsRobotSession:
                 domain_params_for_seed(seed) if (len(self.seeds) > 1 and seed_idx > 0) else {}
             )
             domain_extra.pop("DOMAIN_ENCODER_PPR", None)
-            for scen_name, (steps, weight, scen_env) in scenarios.items():
-                run_key = f"seed_{seed}_{scen_name}"
-                merged_env = dict(domain_extra)
-                merged_env.update(scen_env)
-                bundle[run_key] = self._run_scenario(
-                    cfg=cfg,
-                    controller=controller,
-                    seed=seed,
-                    scen_name=scen_name,
-                    steps=steps,
-                    weight=weight,
-                    scen_env=merged_env,
-                )
-                if should_early_stop(bundle[run_key], scen_name, trial_number):
-                    early_stop = True
+            for ctrl_tag, active_ctrl in controllers_to_run:
+                if early_stop:
                     break
+                for scen_name, (steps, weight, scen_env) in scenarios.items():
+                    run_key = (
+                        f"seed_{seed}_{ctrl_tag}_{scen_name}"
+                        if ctrl_tag
+                        else f"seed_{seed}_{scen_name}"
+                    )
+                    merged_env = dict(domain_extra)
+                    merged_env.update(scen_env)
+                    bundle[run_key] = self._run_scenario(
+                        cfg=cfg,
+                        controller=active_ctrl,
+                        seed=seed,
+                        scen_name=scen_name,
+                        steps=steps,
+                        weight=weight,
+                        scen_env=merged_env,
+                    )
+                    if should_early_stop(bundle[run_key], scen_name, trial_number):
+                        early_stop = True
+                        break
 
         eligible, total_cost, summary = score_run_bundle(
             bundle,
-            total_expected=len(self.seeds) * len(scenarios),
+            total_expected=len(self.seeds) * len(scenarios) * len(controllers_to_run),
             scoring_profile=scoring_profile_for_target(target),
         )
         summary["controller_meta"] = meta

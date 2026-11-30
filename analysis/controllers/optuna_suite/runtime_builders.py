@@ -228,7 +228,7 @@ def materialize_controller_files(
     )
     run_dir.mkdir(parents=True, exist_ok=True)
     env_updates: dict[str, str] = {
-        "ROBOT_CONTROLLER": controller,
+        "ROBOT_CONTROLLER": "pid" if controller == "both" else controller,
         "ROBOT_ENABLE_DOB": "1" if dob_enabled else "0",
     }
 

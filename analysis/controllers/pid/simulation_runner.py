@@ -25,7 +25,10 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT / "tests" / "webots") not in sys.path:
     sys.path.insert(0, str(ROOT / "tests" / "webots"))
 
-from test_simulation_pid import get_webots_executable as get_webots_executable
+from test_simulation_pid import (
+    get_webots_executable as get_webots_executable,
+    webots_subprocess_kwargs,
+)
 
 KEYS = ("KP_VOLT", "KD_VOLT", "KV_VEL", "KP_POS", "KP_VEL_DRIVE")
 SPACE = {
@@ -198,6 +201,8 @@ class Runner:
                         [
                             self.executable,
                             f"--port={self.port}",
+                            "--batch",
+                            "--no-rendering",
                             "--minimize",
                             "--mode=fast",
                             "--stdout",
@@ -211,6 +216,7 @@ class Runner:
                         encoding="utf-8",
                         errors="replace",
                         timeout=60,
+                        **webots_subprocess_kwargs(),
                     )
                 except subprocess.TimeoutExpired as exc:
                     raise RuntimeError(f"Webots timeout: {run}") from exc

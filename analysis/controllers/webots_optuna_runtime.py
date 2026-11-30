@@ -93,12 +93,16 @@ def launch_webots_extern(
     timeout_s: float = 60.0,
 ) -> tuple[subprocess.Popen[str], str]:
     """Starts Webots with --extern-urls and waits for the extern controller URL."""
+    creationflags = (
+        getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0) if os.name == "nt" else 0
+    )
     proc = subprocess.Popen(
         [
             executable,
             f"--port={port}",
             "--extern-urls",
             "--batch",
+            "--no-rendering",
             "--minimize",
             "--mode=fast",
             str(world_path),
@@ -110,6 +114,7 @@ def launch_webots_extern(
         encoding="utf-8",
         errors="replace",
         bufsize=1,
+        creationflags=creationflags,
     )
 
     url_q: queue.Queue[str] = queue.Queue()
@@ -300,6 +305,20 @@ def atomic_write_json(path: Path, payload: Any) -> None:
         tmp_path.unlink(missing_ok=True)
 
 
+def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
+    """Terminates a worker process and any spawned Webots child processes."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+    else:
+        proc.kill()
+        try:
+            proc.wait(timeout=5.0)
+        except Exception:
+            pass
+
+
 def run_parallel_worker_pool(
     python_exe: str,
     worker_script: Path,
@@ -310,90 +329,148 @@ def run_parallel_worker_pool(
     study_name: str,
     ckpt_path: Path,
     progress_label: str = "Optuna",
+    stall_timeout_s: float = 90.0,
+    max_stall_restarts: int = 2,
+    max_trials_per_worker_batch: int = 30,
 ) -> None:
     """Runs remaining Optuna trials across persistent parallel Webots worker processes."""
-    completed = count_complete_trials(db_path, study_name)
-    remaining = max(0, int(total_trials) - int(completed))
-    if remaining == 0:
-        print(
-            f"[{progress_label}] Tum {total_trials} trial zaten tamamlanmis (resume gerekmedi).",
-            flush=True,
-        )
-        return
-
-    active_ports = ports[: min(len(ports), remaining)]
-    base_share, extra = divmod(remaining, len(active_ports))
-    shares = [base_share + (1 if i < extra else 0) for i in range(len(active_ports))]
-
-    print(
-        f"[{progress_label}] Hedef={total_trials} | Tamamlanan={completed} | Kalan={remaining} | "
-        f"Worker={len(active_ports)} (Dagilim={shares}, Portlar={active_ports})",
-        flush=True,
-    )
-
-    procs: list[tuple[int, subprocess.Popen[str]]] = []
     t0 = time.perf_counter()
     last_reported = -1
     last_heartbeat_t = t0
+    stall_restarts = 0
+    batch_idx = 0
 
-    try:
-        for port, k_trials in zip(active_ports, shares, strict=True):
-            cmd = [
-                python_exe,
-                str(worker_script),
-                *common_args,
-                "--worker",
-                "--port",
-                str(port),
-                "--worker-trials",
-                str(k_trials),
-            ]
-            worker_env = os.environ.copy()
-            worker_env["PYTHONUNBUFFERED"] = "1"
-            worker_env["PYTHONDONTWRITEBYTECODE"] = "1"
-            p = subprocess.Popen(
-                cmd,
-                cwd=str(worker_script.parent),
-                env=worker_env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+    while True:
+        completed = count_complete_trials(db_path, study_name)
+        remaining = max(0, int(total_trials) - int(completed))
+        if remaining == 0:
+            if batch_idx == 0:
+                print(
+                    f"[{progress_label}] Tum {total_trials} trial zaten tamamlanmis (resume gerekmedi).",
+                    flush=True,
+                )
+            return
+
+        batch_idx += 1
+        active_ports = ports[: min(len(ports), remaining)]
+        batch_cap = (
+            min(remaining, max_trials_per_worker_batch * len(active_ports))
+            if max_trials_per_worker_batch > 0
+            else remaining
+        )
+        base_share, extra = divmod(batch_cap, len(active_ports))
+        shares = [base_share + (1 if i < extra else 0) for i in range(len(active_ports))]
+
+        if batch_idx == 1:
+            print(
+                f"[{progress_label}] Hedef={total_trials} | Tamamlanan={completed} | Kalan={remaining} | "
+                f"Worker={len(active_ports)} (Parti={batch_cap}, Dagilim={shares}, Portlar={active_ports})",
+                flush=True,
             )
-            procs.append((port, p))
+        else:
+            print(
+                f"[{progress_label}] Temiz Webots partisi #{batch_idx}: "
+                f"Tamamlanan={completed}/{total_trials}, Kalan={remaining} "
+                f"(Parti={batch_cap}, Dagilim={shares}, Portlar={active_ports})",
+                flush=True,
+            )
 
-        while any(p.poll() is None for _, p in procs):
-            now = time.perf_counter()
-            if ckpt_path.exists():
-                try:
-                    data = json.loads(ckpt_path.read_text(encoding="utf-8"))
-                    cnt = int(
-                        data.get("n_complete", data.get("n_trials", len(data.get("trials", []))))
-                    )
-                    best_val = data.get("best_cost", data.get("best_value"))
-                    if cnt != last_reported or (now - last_heartbeat_t) >= 60.0:
-                        last_reported = cnt
-                        last_heartbeat_t = now
-                        best_str = f"{float(best_val):.4f}" if best_val is not None else "?"
-                        print(
-                            f"  [{progress_label}] {cnt}/{total_trials} trial tamamlandi | "
-                            f"best={best_str} | gecen={((now - t0) / 60.0):.1f} dk",
-                            flush=True,
+        procs: list[tuple[int, subprocess.Popen[str]]] = []
+        last_progress_cnt = completed
+        last_progress_t = time.perf_counter()
+        stalled = False
+
+        try:
+            for port, k_trials in zip(active_ports, shares, strict=True):
+                cmd = [
+                    python_exe,
+                    str(worker_script),
+                    *common_args,
+                    "--worker",
+                    "--port",
+                    str(port),
+                    "--worker-trials",
+                    str(k_trials),
+                ]
+                worker_env = os.environ.copy()
+                worker_env["PYTHONUNBUFFERED"] = "1"
+                worker_env["PYTHONDONTWRITEBYTECODE"] = "1"
+                p = subprocess.Popen(
+                    cmd,
+                    cwd=str(worker_script.parent),
+                    env=worker_env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                procs.append((port, p))
+
+            while any(p.poll() is None for _, p in procs):
+                now = time.perf_counter()
+                cnt = last_progress_cnt
+                best_val = None
+                if ckpt_path.exists():
+                    try:
+                        data = json.loads(ckpt_path.read_text(encoding="utf-8"))
+                        cnt = int(
+                            data.get(
+                                "n_complete", data.get("n_trials", len(data.get("trials", [])))
+                            )
                         )
-                except Exception:
-                    pass
-            time.sleep(5.0)
+                        best_val = data.get("best_cost", data.get("best_value"))
+                    except Exception:
+                        pass
 
-        failures = []
-        for port, p in procs:
-            out, _ = p.communicate()
-            if p.returncode != 0:
-                tail = "\n".join(out.splitlines()[-25:]) if out else ""
-                failures.append(f"Worker port {port} failed (rc={p.returncode}):\n{tail}")
-        if failures:
-            raise RuntimeError("\n\n".join(failures))
-    finally:
-        for _, p in procs:
-            if p.poll() is None:
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+                if cnt <= last_progress_cnt and (now - last_progress_t) >= stall_timeout_s:
+                    cnt = max(cnt, count_complete_trials(db_path, study_name))
+
+                if cnt > last_progress_cnt:
+                    last_progress_cnt = cnt
+                    last_progress_t = now
+
+                if cnt != last_reported or (now - last_heartbeat_t) >= 60.0:
+                    last_reported = cnt
+                    last_heartbeat_t = now
+                    best_str = f"{float(best_val):.4f}" if best_val is not None else "?"
+                    print(
+                        f"  [{progress_label}] {cnt}/{total_trials} trial tamamlandi | "
+                        f"best={best_str} | gecen={((now - t0) / 60.0):.1f} dk",
+                        flush=True,
+                    )
+
+                if (now - last_progress_t) >= stall_timeout_s:
+                    stalled = True
+                    print(
+                        f"[STALL WATCHDOG] [{progress_label}] {last_progress_cnt}/{total_trials} "
+                        f"noktasinda {now - last_progress_t:.0f}s ilerleme yok; isciler sonlandiriliyor...",
+                        flush=True,
+                    )
+                    break
+
+                time.sleep(5.0)
+
+            if stalled:
+                for _, p in procs:
+                    _kill_process_tree(p)
+                stall_restarts += 1
+                if stall_restarts > max_stall_restarts:
+                    raise RuntimeError(
+                        f"[{progress_label}] Optuna pool stalled at "
+                        f"{last_progress_cnt}/{total_trials} after {max_stall_restarts} restarts."
+                    )
+                time.sleep(3.0)
+                continue
+
+            failures = []
+            for port, p in procs:
+                out, _ = p.communicate()
+                if p.returncode != 0:
+                    tail = "\n".join(out.splitlines()[-25:]) if out else ""
+                    failures.append(f"Worker port {port} failed (rc={p.returncode}):\n{tail}")
+            if failures:
+                raise RuntimeError("\n\n".join(failures))
+        finally:
+            for _, p in procs:
+                _kill_process_tree(p)

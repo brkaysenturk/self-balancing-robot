@@ -47,7 +47,7 @@ def should_early_stop(
         return False
     if "failure" in metrics or bool(metrics.get("box_dropped", False)):
         return True
-    max_pitch_limit = 20.0 if scen_name == "push_4n" else 15.0
+    max_pitch_limit = 18.0 if scen_name in ("tilt_pos10", "tilt_neg10") else 15.0
     return float(metrics.get("peak_pitch_deg", 0.0)) > max_pitch_limit
 
 
@@ -136,30 +136,38 @@ def score_arrays(
             float(left_volts[idx]), i_l, float(right_volts[idx]), i_r, v_batt=v_batt
         )
 
-    push_4n_checked = bool(scenario_name == "push_4n" and steps >= 950)
-    tail = time_arr >= 8.5 if push_4n_checked else time_arr >= (steps * 0.01 - 3.0)
+    tilt_recovery_checked = bool(
+        scenario_name in ("tilt_pos10", "tilt_neg10") and steps >= 950
+    )
+    tail = time_arr >= 8.0 if tilt_recovery_checked else time_arr >= (steps * 0.01 - 3.0)
     if not tail.any():
         tail = np.ones(n_rows, dtype=bool)
     tail_peak_pitch_deg = float(np.max(np.abs(pitch[tail])))
 
-    if scenario_name == "driving_pid" and steps >= 2500:
+    drive_dist_checked = False
+    drive_dist_m = 0.0
+    drive_stop_mean_vel = 0.0
+    drive_stop_max_vel = 0.0
+    rev_drive_dist_checked = False
+    rev_drive_dist_m = 0.0
+    rev_stop_mean_vel = 0.0
+    rev_stop_max_vel = 0.0
+    if scenario_name == "driving" and steps >= 2500:
         pos = np.cumsum(velocity) * 0.01
-        stop_win = (time_arr >= 13.0) & (time_arr < 16.0)
-        if bool(stop_win.any()):
+        fwd_win = (time_arr >= 13.0) & (time_arr < 16.0)
+        if bool(fwd_win.any()):
             drive_dist_checked = True
-            drive_dist_m = float(np.mean(pos[stop_win]) - pos[0])
-            drive_stop_mean_vel = float(np.mean(np.abs(velocity[stop_win])))
-            drive_stop_max_vel = float(np.max(np.abs(velocity[stop_win])))
-        else:
-            drive_dist_checked = False
-            drive_dist_m = 0.0
-            drive_stop_mean_vel = 0.0
-            drive_stop_max_vel = 0.0
-    else:
-        drive_dist_checked = False
-        drive_dist_m = 0.0
-        drive_stop_mean_vel = 0.0
-        drive_stop_max_vel = 0.0
+            fwd_mean_pos = float(np.mean(pos[fwd_win]))
+            drive_dist_m = fwd_mean_pos - float(pos[0])
+            drive_stop_mean_vel = float(np.mean(np.abs(velocity[fwd_win])))
+            drive_stop_max_vel = float(np.max(np.abs(velocity[fwd_win])))
+            rev_win = (time_arr >= 23.0) & (time_arr < 26.0)
+            if bool(rev_win.any()):
+                rev_drive_dist_checked = True
+                rev_mean_pos = float(np.mean(pos[rev_win]))
+                rev_drive_dist_m = fwd_mean_pos - rev_mean_pos
+                rev_stop_mean_vel = float(np.mean(np.abs(velocity[rev_win])))
+                rev_stop_max_vel = float(np.max(np.abs(velocity[rev_win])))
 
     dv = np.diff(np.column_stack([left_volts, right_volts]), axis=0) / 0.01
     homing_required = scenario_name == "homing" or scenario_name.startswith("homing_")
@@ -210,11 +218,15 @@ def score_arrays(
         "tail_rms_speed": float(np.sqrt(np.mean(velocity[tail] ** 2))),
         "tail_max_speed": float(np.max(np.abs(velocity[tail]))),
         "tail_peak_pitch_deg": tail_peak_pitch_deg,
-        "push_4n_checked": push_4n_checked,
+        "tilt_recovery_checked": tilt_recovery_checked,
         "drive_dist_checked": drive_dist_checked,
         "drive_dist_m": drive_dist_m,
         "drive_stop_mean_vel": drive_stop_mean_vel,
         "drive_stop_max_vel": drive_stop_max_vel,
+        "rev_drive_dist_checked": rev_drive_dist_checked,
+        "rev_drive_dist_m": rev_drive_dist_m,
+        "rev_stop_mean_vel": rev_stop_mean_vel,
+        "rev_stop_max_vel": rev_stop_max_vel,
         "voltage_rms": float(np.sqrt(np.mean(0.5 * (left_volts ** 2 + right_volts ** 2)))),
         "voltage_slew_rms": float(np.sqrt(np.mean(dv ** 2))) if len(dv) else 0.0,
         "slip_rms": float(np.sqrt(np.mean(slip_arr ** 2))),
@@ -322,11 +334,15 @@ def score_run_bundle(
         tail_rms = float(m.get("tail_rms_speed", 0.0))
         tail_max_speed = float(m.get("tail_max_speed", 0.0))
         tail_peak_pitch = float(m.get("tail_peak_pitch_deg", 0.0))
-        push_4n_checked = bool(m.get("push_4n_checked", False))
+        tilt_recovery_checked = bool(m.get("tilt_recovery_checked", False))
         drive_dist_checked = bool(m.get("drive_dist_checked", False))
         drive_dist_m = float(m.get("drive_dist_m", 0.0))
         drive_stop_mean_vel = float(m.get("drive_stop_mean_vel", 0.0))
         drive_stop_max_vel = float(m.get("drive_stop_max_vel", 0.0))
+        rev_drive_dist_checked = bool(m.get("rev_drive_dist_checked", False))
+        rev_drive_dist_m = float(m.get("rev_drive_dist_m", 0.0))
+        rev_stop_mean_vel = float(m.get("rev_stop_mean_vel", 0.0))
+        rev_stop_max_vel = float(m.get("rev_stop_max_vel", 0.0))
         voltage_rms = float(m.get("voltage_rms", 0.0))
         voltage_slew_rms = float(m.get("voltage_slew_rms", 0.0))
         batt_current_rms = float(m.get("batt_current_rms", 0.0))
@@ -356,6 +372,9 @@ def score_run_bundle(
             drive_dist_m,
             drive_stop_mean_vel,
             drive_stop_max_vel,
+            rev_drive_dist_m,
+            rev_stop_mean_vel,
+            rev_stop_max_vel,
             voltage_rms,
             voltage_slew_rms,
             batt_current_rms,
@@ -376,14 +395,14 @@ def score_run_bundle(
         scenario_fail: list[str] = []
         if box_dropped:
             scenario_fail.append("box_dropped")
-        max_pitch_limit = 20.0 if push_4n_checked else 15.0
+        max_pitch_limit = 18.0 if tilt_recovery_checked else 15.0
         if peak_pitch > max_pitch_limit:
             scenario_fail.append(f"peak_pitch={peak_pitch:.2f}>{max_pitch_limit:.0f}")
-        if push_4n_checked:
+        if tilt_recovery_checked:
             if tail_peak_pitch > 2.0:
-                scenario_fail.append(f"push_4n_tail_pitch={tail_peak_pitch:.2f}>2.0")
+                scenario_fail.append(f"tilt_tail_pitch={tail_peak_pitch:.2f}>2.0")
             if tail_max_speed > 0.05:
-                scenario_fail.append(f"push_4n_tail_vel={tail_max_speed:.3f}>0.05")
+                scenario_fail.append(f"tilt_tail_vel={tail_max_speed:.3f}>0.05")
         if drive_dist_checked:
             if not (0.80 <= drive_dist_m <= 1.20):
                 scenario_fail.append(f"drive_dist={drive_dist_m:.3f}m_out_of_[0.8,1.2]")
@@ -391,6 +410,13 @@ def score_run_bundle(
                 scenario_fail.append(f"drive_stop_mean_vel={drive_stop_mean_vel:.3f}>=0.02")
             if drive_stop_max_vel >= 0.04:
                 scenario_fail.append(f"drive_stop_max_vel={drive_stop_max_vel:.3f}>=0.04")
+        if rev_drive_dist_checked:
+            if not (0.80 <= rev_drive_dist_m <= 1.20):
+                scenario_fail.append(f"rev_dist={rev_drive_dist_m:.3f}m_out_of_[0.8,1.2]")
+            if rev_stop_mean_vel >= 0.02:
+                scenario_fail.append(f"rev_stop_mean_vel={rev_stop_mean_vel:.3f}>=0.02")
+            if rev_stop_max_vel >= 0.04:
+                scenario_fail.append(f"rev_stop_max_vel={rev_stop_max_vel:.3f}>=0.04")
         if slip_frac > 0.05:
             scenario_fail.append(f"slip_frac={slip_frac:.3f}>0.05")
         if homing_required and not homing_docked:
@@ -408,12 +434,14 @@ def score_run_bundle(
             + (vel_err_rms / 0.05) ** 2
             + 2.0 * (tail_rms / 0.02) ** 2
             + 0.1 * (voltage_rms / 12.0) ** 2
-            + 0.2 * (voltage_slew_rms / 100.0) ** 2
+            + 1.5 * (voltage_slew_rms / 30.0) ** 2
             + 0.05 * (batt_current_rms / 1.0) ** 2
             + 0.02 * (peak_pitch / 10.0) ** 2
         )
         if drive_dist_checked:
             raw_cost += 0.5 * ((drive_dist_m - 1.0) / 0.10) ** 2
+        if rev_drive_dist_checked:
+            raw_cost += 0.5 * ((rev_drive_dist_m - 1.0) / 0.10) ** 2
         if scoring_profile == "fusion":
             raw_cost += 1.5 * (pitch_est_err_rms / 0.30) ** 2
         elif scoring_profile == "turning":

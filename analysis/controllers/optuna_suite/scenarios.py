@@ -82,15 +82,17 @@ LOG_SCALE_PARAMS: frozenset[str] = frozenset(
 
 DEFAULT_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
     "push": (3000, 1.0, {"TEST_PUSH_COMMANDS": "500:1.5,1700:-1.5"}),
+    "tilt_pos10": (1000, 1.1, {"TEST_INIT_PITCH_DEG": "10.0"}),
+    "tilt_neg10": (1000, 1.1, {"TEST_INIT_PITCH_DEG": "-10.0"}),
     "driving": (
-        3000,
+        2600,
         1.2,
-        {"TEST_DRIVE_COMMANDS": "200:W,1000:SPACE,1600:S,2400:SPACE"},
+        {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2050:SPACE"},
     ),
     "turns": (
         2200,
         0.9,
-        {"TEST_DRIVE_COMMANDS": "200:A,700:SPACE,1000:D,1500:SPACE"},
+        {"TEST_DRIVE_COMMANDS": "200:A,530:SPACE,1000:D,1330:SPACE"},
     ),
     "imu_offset": (
         2200,
@@ -118,19 +120,6 @@ DEFAULT_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
     ),
 }
 
-PID_ACCEPTANCE_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
-    "push": DEFAULT_SCENARIOS["push"],
-    "push_4n": (1000, 1.0, {"TEST_PUSH_COMMANDS": "400:4.0"}),
-    "driving_pid": (
-        2600,
-        1.2,
-        {"TEST_DRIVE_COMMANDS": "200:W,650:SPACE,1600:S,2100:SPACE"},
-    ),
-    "turns": DEFAULT_SCENARIOS["turns"],
-    "imu_offset": DEFAULT_SCENARIOS["imu_offset"],
-    "low_batt": DEFAULT_SCENARIOS["low_batt"],
-}
-
 FAST_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
     "driving": (
         1800,
@@ -152,7 +141,7 @@ HOMING_SCENARIO: tuple[int, float, dict[str, str]] = (
 
 FUSION_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
     "push": DEFAULT_SCENARIOS["push"],
-    "driving_pid": PID_ACCEPTANCE_SCENARIOS["driving_pid"],
+    "driving": DEFAULT_SCENARIOS["driving"],
     "imu_offset": (
         2200,
         1.2,
@@ -205,14 +194,14 @@ HOMING_SUITE_SCENARIOS: dict[str, tuple[int, float, dict[str, str]]] = {
         {"TEST_INIT_POSE": "-0.10,1.12,-0.22", "TEST_DRIVE_COMMANDS": "100:H"},
     ),
     "homing_right": (
-        2200,
+        2600,
         1.1,
-        {"TEST_INIT_POSE": "0.10,1.12,0.22", "TEST_DRIVE_COMMANDS": "100:H"},
+        {"TEST_INIT_POSE": "0.14,1.12,0.28", "TEST_DRIVE_COMMANDS": "100:H"},
     ),
-    "homing_center_angled": (
-        2200,
+    "homing_margin_angled": (
+        2600,
         1.2,
-        {"TEST_INIT_POSE": "0.03,1.16,-0.32", "TEST_DRIVE_COMMANDS": "100:H"},
+        {"TEST_INIT_POSE": "-0.14,1.14,0.96", "TEST_DRIVE_COMMANDS": "100:H"},
     ),
 }
 
@@ -226,6 +215,8 @@ CLEARED_ENV_KEYS: tuple[str, ...] = (
     "HOMING_PARAMS_FILE",
     "FUSION_RATE_EMA_ALPHA",
     "TEST_INIT_POSE",
+    "TEST_INIT_PITCH_DEG",
+    "ROBOT_PASSIVE_TEST",
     "TEST_DRIVE_COMMANDS",
     "TEST_PUSH_COMMANDS",
     "DOMAIN_V_BATTERY",
@@ -248,7 +239,6 @@ def scenarios_for_target(
     *,
     fast: bool = False,
     include_homing: bool = False,
-    include_pid_acceptance: bool = True,
 ) -> dict[str, tuple[int, float, dict[str, str]]]:
     """Hedef alt-sistem icin senaryo paketini olusturur."""
     if target == "fusion":
@@ -258,8 +248,6 @@ def scenarios_for_target(
     elif target == "homing":
         items = list(HOMING_SUITE_SCENARIOS.items())
         raw_scenarios = dict(items[:2] if fast else items)
-    elif target in ("pid", "pid_dob") and not fast and include_pid_acceptance:
-        raw_scenarios = PID_ACCEPTANCE_SCENARIOS
     else:
         raw_scenarios = FAST_SCENARIOS if fast else DEFAULT_SCENARIOS
 
@@ -276,21 +264,25 @@ def scenarios_for_target(
 
 
 def resolve_base_controller(target: str, base_controller: str | None = None) -> str:
-    """Hedef optimizasyon modu icin gecerli temel kontrolcuyu ('pid' | 'lqi') dondurur."""
+    """Hedef optimizasyon modu icin gecerli temel kontrolcuyu ('pid' | 'lqi' | 'both') dondurur."""
     if target not in TARGETS:
         raise ValueError(f"Unsupported optimization target: {target!r}")
-    if base_controller is not None and base_controller not in ("pid", "lqi"):
+    if base_controller is not None and base_controller not in ("pid", "lqi", "both"):
         raise ValueError(f"Unsupported base_controller: {base_controller!r}")
 
     if target in ("pid", "pid_dob"):
-        if base_controller == "lqi":
+        if base_controller in ("lqi", "both"):
             raise ValueError(f"Target {target!r} requires base_controller='pid'")
         return "pid"
     if target in ("lqi", "lqi_dob"):
-        if base_controller == "pid":
+        if base_controller in ("pid", "both"):
             raise ValueError(f"Target {target!r} requires base_controller='lqi'")
         return "lqi"
-    if target in ("fusion", "turning", "homing"):
+    if target == "fusion":
+        return base_controller or "both"
+    if base_controller == "both":
+        raise ValueError(f"base_controller='both' is only supported for target='fusion', not {target!r}")
+    if target in ("turning", "homing"):
         return base_controller or "pid"
     return base_controller or "lqi"
 

@@ -232,7 +232,7 @@ class TwoStagePipelineTests(unittest.TestCase):
             self.assertGreaterEqual(r_hi, s1_best_params[k] - 1e-12)
 
     def test_optuna_registry_contract_and_schema_v2(self) -> None:
-        self.assertEqual(reg.STUDY_ORDER, ("pid", "lqi", "dob", "fusion", "turning", "homing"))
+        self.assertEqual(reg.STUDY_ORDER, ("fusion", "pid", "lqi", "dob", "turning", "homing"))
         spec_pid = reg.get_study_spec("pid")
         self.assertIn("canonical", str(spec_pid.presweep_json))
         self.assertNotIn("canonical_hw", str(spec_pid.presweep_json))

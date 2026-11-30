@@ -28,10 +28,10 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 STUDY_ORDER: tuple[str, ...] = (
+    "fusion",
     "pid",
     "lqi",
     "dob",
-    "fusion",
     "turning",
     "homing",
 )
@@ -74,9 +74,9 @@ class StudySpec:
 _PID_BASE_SPACE: dict[str, tuple[float, float]] = {
     "KP_VOLT": (18.0, 75.0),
     "KD_VOLT": (0.25, 2.20),
-    "KV_VEL": (0.10, 0.85),
-    "KP_POS": (0.08, 0.55),
-    "KP_VEL_DRIVE": (0.18, 0.65),
+    "KV_VEL": (0.10, 1.20),
+    "KP_POS": (0.08, 0.65),
+    "KP_VEL_DRIVE": (0.18, 1.15),
 }
 
 _PID_TRIM_SPACE: dict[str, tuple[float, float]] = {
@@ -194,7 +194,7 @@ STUDY_SPECS: dict[str, StudySpec] = {
         "Sensor Fuzyonu (2-Durumlu Kalman + EMA)",
         _FUSION_SPACE,
         log_scale_keys=frozenset({"kf_q_angle", "kf_q_bias", "kf_r_accel"}),
-        base_controller="pid",
+        base_controller="both",
         default_presweep_trials=120,
         default_webots_trials=80,
         default_port=1435,
