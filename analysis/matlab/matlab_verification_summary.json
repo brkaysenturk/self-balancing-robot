@@ -1,0 +1,77 @@
+{
+  "ssot_parity_max_err": 2.8421709430404007E-14,
+  "stability": {
+    "open_loop_unstable_pole_rads": 8.86780849445959,
+    "pid_sr_nom": 0.9987336171021528,
+    "lqi_sr_nom": 0.99891020928382124,
+    "pid_sr_8ms": 0.998733681709577,
+    "lqi_sr_8ms": 0.9989098329216245,
+    "pid_gm_hf_db": 2.8187889359033069,
+    "pid_gm_lf_db": -10.873021653012405,
+    "pid_pm_deg": 31.502559808846648,
+    "pid_disk_pm_deg": 16.1396488449853,
+    "pid_disk_gm_db": 2.4797431071900884,
+    "lqi_gm_hf_db": 5.0818506177650526,
+    "lqi_gm_lf_db": -16.512620161826739,
+    "lqi_pm_deg": 47.232117047948329,
+    "lqi_disk_pm_deg": 27.802032263577061,
+    "lqi_disk_gm_db": 4.390566299267606,
+    "push_peak_pitch_pid_deg": 2.3532734839169618,
+    "push_peak_pitch_lqi_deg": 2.5087124568439036,
+    "drive_final_x_pid_m": 1.0950759895114051,
+    "drive_final_x_lqi_m": 1.1038045937201248
+  },
+  "robust": {
+    "ms_pid": 3.9757322397456218,
+    "mt_pid": 3.1077226870575667,
+    "ms_lqi": 2.4757082287095495,
+    "mt_lqi": 1.6390811199920778,
+    "corners_unstable_pid": 0,
+    "corners_unstable_lqi": 0,
+    "worst_sr_pid": 0.99874106297294019,
+    "worst_sr_lqi": 0.99893654189964909,
+    "worst_dpm_pid_deg": 8.33334103500423,
+    "worst_dpm_lqi_deg": 20.568651948075139,
+    "robstab_lb_pid": 1.5335018602347066,
+    "robstab_lb_lqi": 3.1804986281107541,
+    "roa_pid_pct": 98.335315101070151,
+    "roa_lqi_pct": 98.335315101070151
+  },
+  "mil": {
+    "mil_tests_passed": 4,
+    "mil_tests_total": 4,
+    "charge_led_off_delay_s": 0,
+    "simulink_pid_pitch_rms_deg": 3.134937261456662,
+    "simulink_lqi_pitch_rms_deg": 2.7700054424963225
+  },
+  "mpc": {
+    "mpc_rec_pitch_rms_deg": 0.98786926368591743,
+    "pid_rec_pitch_rms_deg": 0.80492575588155735,
+    "lqi_rec_pitch_rms_deg": 0.84628383733765056,
+    "mpc_push_peak_deg": 4.1385558369675186,
+    "mpc_slew_vs": 1.2519353184496023,
+    "pid_slew_vs": 2.1282819501906776,
+    "lqi_slew_vs": 2.83192185856558,
+    "mpc_solve_ms": 0.295159234608985,
+    "pid_solve_ms": 0.0094773710482529121,
+    "lqi_solve_ms": 0.0061507487520798673
+  },
+  "simscape": {
+    "max_diff_qx_n": 0.11061031094333629,
+    "max_diff_qth_nm": 0.0054338233478597453,
+    "peak_motor_torque_nm": 0.077692959357306676,
+    "stall_torque_12v_nm": 0.7389574468085105,
+    "stall_safety_factor": 9.5112536955900477,
+    "fuse_safety_factor": 5.5878615461591536
+  },
+  "kalman_dob": {
+    "t71_ss_pitch_std_deg": 0.3097228399889021,
+    "v21_ss_pitch_std_deg": 0.35233251078554628,
+    "t71_tau_ms": 1115.2357874077452,
+    "v21_tau_ms": 826.90688038319945,
+    "t71_bias_rmse_deg": 0.22008922488739746,
+    "v21_bias_rmse_deg": 0.18755864042578455,
+    "t71_bw_hz": 0.071467443172282319,
+    "dob_q_cutoff_hz": 0.60582329087929965
+  }
+}

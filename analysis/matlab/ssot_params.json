@@ -1,0 +1,203 @@
+{
+  "schema_version": "1.0",
+  "source": "self_balancing_robot/config.py + analysis/controllers/lqi/design_lqi.py",
+  "mechanics": {
+    "wheel_radius": 0.0425,
+    "track_width": 0.19,
+    "fall_limit_deg": 36.0,
+    "drive_speed": 0.2,
+    "turn_speed": 1.2,
+    "payload_max_dx_m": 0.04,
+    "payload_max_dy_m": 0.02,
+    "payload_min_dz_m": 0.1,
+    "payload_max_dz_m": 0.19,
+    "com_offset_x_m": 0.0,
+    "com_offset_y_m": 0.0,
+    "com_offset_z_m": 0.0
+  },
+  "control": {
+    "kp_volt": 38.1611,
+    "kd_volt": 0.9242,
+    "kv_vel": 0.9761,
+    "kp_pos": 0.1151,
+    "kp_vel_drive": 0.9801,
+    "lqi_k_x": 7.1696,
+    "lqi_k_v": 32.059,
+    "lqi_k_theta": 39.2067,
+    "lqi_k_theta_dot": 0.6542,
+    "lqi_k_i": 5.9046,
+    "ki_vel_trim": 0.0075,
+    "max_pitch_trim": 0.035,
+    "max_total_pitch_target": 0.06,
+    "max_pitch_target": 0.04,
+    "hold_cmd_threshold": 0.01,
+    "hold_vel_threshold": 0.02,
+    "hold_max_pos_err": 0.15,
+    "hold_reanchor_vel": 0.12,
+    "odometry_vel_alpha": 0.1,
+    "stiction_tanh_gain": 1.5,
+    "back_emf_ff_ratio": 0.85,
+    "kp_turn": 0.2025,
+    "ki_turn": 11.6539,
+    "kp_yaw_hold": 1.7261,
+    "yaw_hold_max_err": 0.5,
+    "max_turn_volts": 3.0,
+    "turn_integral_limit": 2.6,
+    "turn_friction_tanh_gain": 11.4494,
+    "turn_damping_ke_ratio": 0.3721,
+    "cmd_vel_alpha": 0.04,
+    "cmd_turn_alpha": 0.1,
+    "enable_dob": false,
+    "dob_omega": 0.252,
+    "dob_q_omega": 3.8065,
+    "dob_max_slew_rad_s": 0.0367,
+    "dob_max_angle_rad": 0.0201,
+    "dob_c_v": 0.1961,
+    "dob_c_w": 0.0225
+  },
+  "motor": {
+    "v_battery": 12.0,
+    "r_armature": 4.2,
+    "driver_resistance": 0.5,
+    "gear_ratio": 30.0,
+    "kt_motor": 0.01135,
+    "ke_motor": 0.01135,
+    "efficiency": 0.85,
+    "coulomb_friction": 0.035,
+    "viscous_friction": 0.0015,
+    "deadband_volts": 0.628,
+    "breakaway_omega": 0.15,
+    "coulomb_tanh_gain": 6.0,
+    "zoh_friction_slope": 0.0055,
+    "i_no_load": 0.12,
+    "max_torque": 3.0,
+    "max_pwm": 1023.0,
+    "actuator_tau_s": 0.003,
+    "gearbox_backlash_deg": 1.5,
+    "encoder_ppr": 1320.0,
+    "battery_internal_r": 0.2,
+    "motor_asymmetry": 0.0
+  },
+  "fusion": {
+    "rate_ema_alpha": 0.9839,
+    "min_accel_z_g": 0.01,
+    "kf_q_angle": 1.303e-07,
+    "kf_q_bias": 1.328e-08,
+    "kf_r_accel": 0.003237,
+    "imu_height_m": 0.083,
+    "gyro_noise_std": 0.002,
+    "accel_noise_std": 0.012,
+    "imu_delay_s": 0.005,
+    "gyro_bias_init_rads": 0.0
+  },
+  "homing": {
+    "receiver_spacing_m": 0.085,
+    "receiver_forward_offset_m": 0.05,
+    "beacon_half_angle_deg": 45.0,
+    "receiver_fov_half_deg": 60.0,
+    "max_detection_range_m": 0.85,
+    "dock_stop_distance_m": 0.065,
+    "dock_align_tolerance_rad": 0.0435,
+    "cruise_speed_mps": 0.083,
+    "creep_speed_mps": 0.1155,
+    "slowdown_distance_m": 0.3,
+    "kp_ir_turn": 2.9647,
+    "kp_bearing_turn": 4.1326,
+    "max_homing_turn_rate": 1.5882,
+    "search_turn_rate": 1.1
+  },
+  "plant": {
+    "m_body": 0.855,
+    "m_wheel": 0.07,
+    "wheel_radius": 0.0425,
+    "com_height": 0.056,
+    "i_body": 0.0022,
+    "gravity": 9.81,
+    "r_total": 4.7,
+    "kt_wheel": 0.289425,
+    "ke_wheel": 0.3405,
+    "back_emf_ff_ratio": 0.85,
+    "viscous_total": 0.0025,
+    "dt": 0.01,
+    "A_c": [
+      [
+        0.0,
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        -14.876162469478395,
+        -7.738760370711116,
+        0.6322369049528318
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      [
+        0.0,
+        200.34223557128232,
+        172.13408092747153,
+        -8.5145450117795
+      ]
+    ],
+    "B_c": [
+      [
+        0.0
+      ],
+      [
+        6.896673170092963
+      ],
+      [
+        0.0
+      ],
+      [
+        -92.87979502346437
+      ]
+    ],
+    "A_d": [
+      [
+        1.0,
+        0.009310364594588777,
+        -0.00035220358552751795,
+        2.810779561906723e-05
+      ],
+      [
+        0.0,
+        0.8671286822521228,
+        -0.06721237099569016,
+        0.00529482741875727
+      ],
+      [
+        0.0,
+        0.009292966754524994,
+        1.008143633210366,
+        0.009632561136468917
+      ],
+      [
+        0.0,
+        1.79156514909346,
+        1.5861760153575046,
+        0.9320021143738944
+      ]
+    ],
+    "B_d": [
+      [
+        0.00031971887961052356
+      ],
+      [
+        0.061599895407623464
+      ],
+      [
+        -0.004308272016925989
+      ],
+      [
+        -0.830579749419724
+      ]
+    ]
+  }
+}

@@ -90,6 +90,8 @@ class IRHomingController:
         self.odo_yaw: float = 0.0
         self._in_overlap_corridor: bool = False
         self._centerline_straightening: bool = False
+        self._straighten_steps: int = 0
+        self._straighten_cooldown_steps: int = 0
 
     def start(self) -> None:
         """IR yanaşma modunu başlatır."""
@@ -104,6 +106,8 @@ class IRHomingController:
         self.odo_yaw = 0.0
         self._in_overlap_corridor = False
         self._centerline_straightening = False
+        self._straighten_steps = 0
+        self._straighten_cooldown_steps = 0
 
     def stop(self) -> None:
         """IR yanaşma modunu devre dışı bırakır."""
@@ -117,6 +121,8 @@ class IRHomingController:
         self.corridor_bias_ema = 0.0
         self._in_overlap_corridor = False
         self._centerline_straightening = False
+        self._straighten_steps = 0
+        self._straighten_cooldown_steps = 0
 
     def update_odometry(self, yaw_rate: float, dt: float) -> None:
         """Yanaşma sırasında göreli dönme açısını entegre eder."""
@@ -496,7 +502,13 @@ class IRHomingController:
         elif in_overlap_corridor and self.in_creep and not self.aligning_in_place and abs(turn_err) < 0.025:
             desired_turn = 0.0
 
-        can_straighten = in_overlap_corridor and self.in_creep and not in_final_dock_zone
+        self._straighten_cooldown_steps = max(0, self._straighten_cooldown_steps - 1)
+        can_straighten = (
+            in_overlap_corridor
+            and self.in_creep
+            and not in_final_dock_zone
+            and self._straighten_cooldown_steps == 0
+        )
         straighten_exit = max(0.04, min(0.08, hcfg.dock_align_tolerance_rad * 1.6))
         straighten_enter = max(
             straighten_exit + 0.04, min(0.14, hcfg.dock_align_tolerance_rad * 3.0)
@@ -507,6 +519,15 @@ class IRHomingController:
             self._centerline_straightening = abs(reading.ir_diff) > straighten_exit
         else:
             self._centerline_straightening = abs(reading.ir_diff) > straighten_enter
+
+        if self._centerline_straightening:
+            self._straighten_steps += 1
+            if self._straighten_steps >= 120:
+                self._centerline_straightening = False
+                self._straighten_steps = 0
+                self._straighten_cooldown_steps = 150
+        else:
+            self._straighten_steps = 0
         centerline_straighten = self._centerline_straightening
 
         if self.aligning_in_place or rotate_first:

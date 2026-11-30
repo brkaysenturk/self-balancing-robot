@@ -220,6 +220,44 @@ class IRHomingTests(unittest.TestCase):
         self.assertEqual(homing_loose.state, "APPROACH")
         self.assertGreater(v_loose, 0.0)
 
+    def test_centerline_straighten_antistall_cooldown(self):
+        homing = IRHomingController()
+        homing.start()
+        homing.in_creep = True
+        homing.aligning_in_place = False
+
+        reading = IRReading(
+            ir_left=0.35,
+            ir_right=0.50,
+            ir_diff=0.18,
+            ir_sum=0.85,
+            distance_m=0.27,
+            bearing_rad=0.10,
+            heading_error_rad=0.10,
+            lateral_error_m=0.0,
+            in_cone=True,
+            tcrt5000_triggered=False,
+            left_seen=True,
+            right_seen=True,
+            corridor_bias=0.0,
+            sees_left_led=True,
+            sees_right_led=True,
+        )
+        v_initial, turn_initial, docked_initial = homing.compute_commands(reading)
+        self.assertFalse(docked_initial)
+        self.assertEqual(homing.state, "CREEP")
+        self.assertAlmostEqual(v_initial, 0.0, places=5)
+        self.assertGreater(turn_initial, 0.5)
+
+        for _ in range(119):
+            v_cmd, _, _ = homing.compute_commands(reading)
+        # Step 120 breaks out into continuous forward CREEP during cooldown
+        self.assertGreaterEqual(v_cmd, 0.020)
+
+        for _ in range(10):
+            v_cd, _, _ = homing.compute_commands(reading)
+            self.assertGreaterEqual(v_cd, 0.020)
+
 
 if __name__ == "__main__":
     unittest.main()

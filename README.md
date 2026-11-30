@@ -11,6 +11,7 @@
 [![Tests](https://img.shields.io/badge/Tests-79%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
+[![MATLAB](https://img.shields.io/badge/MATLAB%20%26%20Simulink-R2025b-0076A8.svg)](analysis/matlab/)
 [![Sensors](https://img.shields.io/badge/Sensors-MPU6050%206--DoF-00AEEF.svg)](https://invensense.tdk.com/)
 [![Control](https://img.shields.io/badge/Control-PID%20%2B%205--State%20LQI-orange.svg)](self_balancing_robot/)
 [![Comms](https://img.shields.io/badge/Comms-ESP--NOW%202.4GHz-brightgreen.svg)](https://www.espressif.com/en/solutions/low-power-solutions/esp-now)
@@ -268,6 +269,39 @@ Tüm grafikler IEEE/tez standardında (`Times New Roman` / `DejaVu Serif`, 300 D
 
 ![Öncesi ve Sonrası Karşılaştırması](analysis/figures/python/before_after_comparison.png)
 
+### 8.4 MATLAB R2025b & Simulink/Stateflow/MPC/Simscape Doğrulama Figürleri (`analysis/figures/matlab/`)
+
+Tüm MATLAB analizleri `self_balancing_robot/config.py` ve `analysis/controllers/lqi/design_lqi.py` üzerindeki tek kaynaktan ([export_ssot_params.py](analysis/matlab/export_ssot_params.py) -> `ssot_params.json`, matris eşleşme farkı `2.842e-14`) beslenir. Doğrulama sonuçları ([analysis/matlab/README.md](analysis/matlab/README.md)):
+
+- **Klasik & Ayrık Kararlılık (`8 ms` donanım gecikmesi + `odometry_vel_alpha = 0.10`):** Kaskad PID (`T#118`) `max|z| = 0.99873`, `PM = 31.50 derece`, `Disk PM = 16.14 derece`; 5-Durumlu LQI (`T#120`) `max|z| = 0.99891`, `PM = 47.23 derece`, `Disk PM = 27.80 derece`.
+- **27-Köşeli Gürbüzlük (`m_body +/- 15%`, `L_com +/- 12%`, `R_total +/- 15%`):** Her iki kontrolcüde **0/27 kararsız köşe** (`robstab mu`: PID `1.534`, LQI `3.180`; `+/- 36 derece` RoA `%98.3`).
+- **Simulink + Stateflow MIL (`robot_mil_stateflow.slx`):** **4/4 güvenlik/görev MIL testi geçti** (`ESTOP_FALL` mandalı, tek I2C parazit bağışıklığı, `< 2 s` şarj LED sönmesi).
+- **Kısıtlı MPC & Simscape Multibody (`robot_simscape_multibody.slx`):** Kısıtlı MPC `0.228 ms/adım` (`1.25 V/s` düşük slew) üretirken LQI/PID `0.006–0.008 ms/adım` ile ESP32 100 Hz döngüsüne uygundur; Simscape Multibody Euler-Lagrange ile `0.1106 N` / `0.0054 N*m` içinde eşleşir (`12 V` durma torku `9.5x`, `3 A` sigorta `5.6x` emniyet payı).
+
+| Figür | Gösterdiği |
+| :--- | :--- |
+| `matlab_fig1_stability_root_locus.png` | 100 Hz `z`-düzlemi kutupları ve `8 ms` gecikmeli `Kp_volt`/`Kd_volt` kazanç süpürmesi |
+| `matlab_fig2_stability_bode_nyquist.png` | `8 ms` gecikmeli açık çevrim Bode (GM/PM) ve Nyquist diyagramı (Disk PM) |
+| `matlab_fig3_stability_step_push_response.png` | Doğrusal olmayan `+10 derece` toparlanma, `1.5 N` itme ve `1.0 m` sürüş kıyaslaması |
+| `matlab_fig4_robust_zdomain_sensitivity.png` | `S(z)`/`T(z)` duyarlılık zirveleri ve 27 köşeli parametrik Disk Margin / `max|z|` analizi |
+| `matlab_fig5_nonlinear_backlash_roa.png` | `1.5 derece` dişli boşluğu Describing Function (`-1/N(A)`) ve `+/- 36 derece` faz düzlemi RoA |
+| `matlab_fig6_simulink_mil_stateflow.png` | `Robot_Mission_Safety_FSM` 4/4 MIL güvenlik testi ve Simulink `+10 derece` kapalı çevrim |
+| `matlab_fig7_mpc_benchmark.png` | Kısıtlı doğrusal MPC vs. PID / LQI / LQI+DOB takip, slew ve işlem süresi kıyaslaması |
+| `matlab_fig8_simscape_torque_inertia.png` | Simscape Multibody vs. Euler-Lagrange çapraz kontrolü ve JGB37 / 3A sigorta emniyeti |
+| `matlab_fig9_kalman_dare_and_dob_rejection.png` | 2-durumlu Kalman (`T#71`) DARE Pareto'su, gyro bias yakınsaması ve DOB (`T#63`) Q-filtresi |
+
+![MATLAB Ayrık Kutup ve Kazanç Analizi](analysis/figures/matlab/matlab_fig1_stability_root_locus.png)
+
+![MATLAB Bode ve Nyquist Marjları](analysis/figures/matlab/matlab_fig2_stability_bode_nyquist.png)
+
+![MATLAB 27-Köşeli Gürbüzlük Analizi](analysis/figures/matlab/matlab_fig4_robust_zdomain_sensitivity.png)
+
+![MATLAB Simulink ve Stateflow MIL Doğrulaması](analysis/figures/matlab/matlab_fig6_simulink_mil_stateflow.png)
+
+![MATLAB Kısıtlı MPC Kıyaslaması](analysis/figures/matlab/matlab_fig7_mpc_benchmark.png)
+
+![MATLAB Simscape Multibody ve Tork Analizi](analysis/figures/matlab/matlab_fig8_simscape_torque_inertia.png)
+
 ---
 
 ## 9. Hızlı Başlangıç ve Kullanım
@@ -298,6 +332,10 @@ main.bat                                     # Windows kök çalıştırıcı (P
 main.bat --controller lqi --dob              # LQI + DOB ile başlatma
 python -B robot_launcher.py --mode test      # Doğrudan test paketini koşma
 webots webots/worlds/self_balancing_robot.wbt
+
+# SSOT MATLAB R2025b & Simulink/Stateflow/MPC/Simscape doğrulaması
+python -B analysis/matlab/export_ssot_params.py
+& 'C:\Program Files\MATLAB\R2025b\bin\matlab.exe' -batch "addpath('analysis/matlab'); run_all_matlab_analysis"
 ```
 
 ### Klavye ile Teleoperasyon Kontrolleri
@@ -341,7 +379,9 @@ self-balancing-robot/
 │   │   ├── webots_optuna_runtime.py      # Kalıcı Webots <extern> oturum, SQLite WAL ve lock havuzu
 │   │   ├── lqi/                          # DARE tabanlı 5-durumlu LQI sentezi (design_lqi.py, lqi_gains.json)
 │   │   └── pid/                          # Webots simülasyon koşucusu (`simulation_runner.py`) ve referans PID JSON'ları
-│   └── figures/python/                   # 300 DPI figürler (python_fig1-11, pid_vs_lqi, before_after, webots_optuna_*)
+│   ├── figures/matlab/                   # 300 DPI MATLAB/Simulink figürleri (matlab_fig1..9)
+│   ├── figures/python/                   # 300 DPI figürler (python_fig1-11, pid_vs_lqi, before_after, webots_optuna_*)
+│   └── matlab/                           # SSOT MATLAB R2025b, Stateflow MIL, MPC, Simscape ve Kalman/DOB paketi
 ├── component_test/                       # ESP32 masaüstü (bench) bileşen doğrulama yazılımı
 ├── docs/                                 # Dokümantasyon ve şartnameler
 │   ├── specs/                            # Şartname, akademik takvim ve tanıtım PDF'leri

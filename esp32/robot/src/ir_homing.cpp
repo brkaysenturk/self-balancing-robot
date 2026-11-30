@@ -70,7 +70,9 @@ IRHomingController::IRHomingController()
       corridor_bias_filt_(0.0f),
       aligning_in_place_(false),
       in_creep_(false),
-      timed_out_(false) {
+      timed_out_(false),
+      straighten_steps_(0),
+      straighten_cooldown_steps_(0) {
 }
 
 void IRHomingController::begin() {
@@ -106,6 +108,8 @@ void IRHomingController::startHoming() {
     aligning_in_place_ = true;
     in_creep_ = false;
     timed_out_ = false;
+    straighten_steps_ = 0;
+    straighten_cooldown_steps_ = 0;
 }
 
 void IRHomingController::stopHoming() {
@@ -115,6 +119,8 @@ void IRHomingController::stopHoming() {
     corridor_bias_filt_ = 0.0f;
     aligning_in_place_ = false;
     in_creep_ = false;
+    straighten_steps_ = 0;
+    straighten_cooldown_steps_ = 0;
 }
 
 bool IRHomingController::update(float* desired_v, float* desired_turn) {
@@ -236,9 +242,22 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         raw_turn = -HOMING_MAX_TURN_RATE;
     }
 
+    if (straighten_cooldown_steps_ > 0) {
+        straighten_cooldown_steps_--;
+    }
     const bool rotate_first = (fabsf(turn_err) > 0.85f);
     const float straighten_enter = fmaxf(0.08f, fminf(0.14f, HOMING_DOCK_ALIGN_TOL_RAD * 3.0f));
-    const bool centerline_straighten = (in_overlap_corridor && in_creep_ && fabsf(ir_diff) > straighten_enter);
+    bool centerline_straighten = (in_overlap_corridor && in_creep_ && (straighten_cooldown_steps_ == 0) && fabsf(ir_diff) > straighten_enter);
+    if (centerline_straighten) {
+        straighten_steps_++;
+        if (straighten_steps_ >= 120) {
+            centerline_straighten = false;
+            straighten_steps_ = 0;
+            straighten_cooldown_steps_ = 150;
+        }
+    } else {
+        straighten_steps_ = 0;
+    }
 
     if (aligning_in_place_ || rotate_first) {
         state_ = HOMING_STATE_ALIGN;

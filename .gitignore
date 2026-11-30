@@ -53,3 +53,8 @@ logs/pid_tuning/
 logs/optuna/
 
 recordings/
+
+# MATLAB & Simulink Build Cache
+*.slxc
+slprj/
+*.autosave

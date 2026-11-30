@@ -61,6 +61,8 @@ private:
     bool aligning_in_place_;
     bool in_creep_;
     bool timed_out_;
+    int straighten_steps_;
+    int straighten_cooldown_steps_;
 };
 
 #endif // IR_HOMING_H

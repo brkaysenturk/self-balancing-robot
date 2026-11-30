@@ -29,6 +29,7 @@ Bu klasör; iki tekerlekli denge robotunun Webots R2025a fizik motoru üzerindek
 - **`controllers/pid/simulation_runner.py`:** İzole geçici proje kopyası oluşturarak Webots'u koşturan, tam örnekleme/kutu/eğim/kayma denetimlerini yapan ve maliyet puanı hesaplayan modül.
 - **`controllers/pid/pid_candidate_params.json`:** Aktif 830 g / M4 şasi için tam hassasiyetli referans PID kazançları.
 - **`controllers/pid/pid_optuna_results.json`:** Aktif referans kazançları (`active_830g_m4_params`) ve önceki 760 g çok tohumlu deney karşılaştırma özetini koruyan kayıt dosyası.
+- **`matlab/` ve `figures/matlab/`:** Tek kaynak (`ssot_params.json` <- `config.py` + `design_lqi.py`) MATLAB R2025b & Simulink/Stateflow/MPC/Simscape doğrulama paketi ([analysis/matlab/README.md](matlab/README.md)). `run_all_matlab_analysis.m` ile 9 adet 300 DPI akademik figür (`matlab_fig1..9_*.png`), `robot_mil_stateflow.slx`, `robot_simscape_multibody.slx` ve `matlab_verification_summary.json` üretir.
 
 ## Kullanım
 
@@ -61,6 +62,10 @@ python -B analysis/run_optuna_pipeline.py --dry-run --study all
 python -B analysis/run_optuna_pipeline.py --stage presweep --study all --fast
 python -B analysis/run_optuna_pipeline.py --stage webots --study pid,fusion --workers 2
 python -B analysis/run_optuna_pipeline.py --stage all --study all --workers 2
+
+# SSOT MATLAB R2025b & Simulink/Stateflow/MPC/Simscape doğrulama paketi (matlab_fig1..9)
+python -B analysis/matlab/export_ssot_params.py
+& 'C:\Program Files\MATLAB\R2025b\bin\matlab.exe' -batch "addpath('analysis/matlab'); run_all_matlab_analysis"
 ```
 
 Ayrıntılı yöntem ve model varsayımları için [docs/pid_optimization.md](../docs/pid_optimization.md) ve [docs/voltage_model.md](../docs/voltage_model.md) belgelerine bakın.
