@@ -7,68 +7,45 @@ ilaç kutusunu düşürmeden hedef mesafede otonom duruşunu Webots fizik motoru
 
 import csv
 from datetime import datetime
-import os
+import math
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
-from self_balancing_robot import CONFIG
-from tests.webots.test_simulation_pid import (
-    get_webots_executable,
+from self_balancing_robot import CONFIG  # noqa: E402
+from tests.webots._helpers import (  # noqa: E402
+    build_clean_webots_env,
     has_webots,
-    webots_subprocess_kwargs,
+    run_webots_world,
 )
 
 
-def run_single_pose(pose_str: str, steps: int = 2400) -> None:
-    world_path = ROOT / "webots" / "worlds" / "self_balancing_robot.wbt"
-    webots_exe = get_webots_executable()
-
-    run_dir = ROOT / "logs" / "validation" / "homing" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
+def run_single_pose(pose_str: str, steps: int = 2400, out_dir: Path | None = None) -> None:
+    if out_dir is not None:
+        run_dir = out_dir / pose_str.replace(",", "_")
+    else:
+        run_dir = ROOT / "logs" / "validation" / "homing" / datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
     run_dir.mkdir(parents=True, exist_ok=True)
     eval_path = run_dir / "evaluation.csv"
     telem_path = run_dir / "telemetry.csv"
 
-    env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
-    env["PID_LOG_PATH"] = str(telem_path)
-    env["PID_EVALUATION_PATH"] = str(eval_path)
-    env["WEBOTS_TEST_STEPS"] = str(steps)
-    env["TEST_INIT_POSE"] = pose_str
-    env["TEST_DRIVE_COMMANDS"] = "100:H"
-    env.pop("TEST_PUSH_COMMANDS", None)
+    env = build_clean_webots_env(
+        {
+            "PID_LOG_PATH": str(telem_path),
+            "PID_EVALUATION_PATH": str(eval_path),
+            "WEBOTS_TEST_STEPS": str(steps),
+            "TEST_INIT_POSE": pose_str,
+            "TEST_DRIVE_COMMANDS": "100:H",
+        }
+    )
 
     print("=" * 70)
     print(f"Modül C & E: 38 kHz IR Alıcı-Verici Yanaşma Testi | Başlangıç: {pose_str}")
     print("=" * 70)
 
-    res = subprocess.run(
-        [
-            webots_exe,
-            "--port=1288",
-            "--batch",
-            "--no-rendering",
-            "--minimize",
-            "--mode=fast",
-            "--stdout",
-            "--stderr",
-            str(world_path),
-        ],
-        cwd=str(ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=75,
-        **webots_subprocess_kwargs(),
-    )
+    res = run_webots_world(port=1288, env=env, timeout=75)
 
     if res.stderr:
         print(res.stderr)
@@ -85,20 +62,23 @@ def run_single_pose(pose_str: str, steps: int = 2400) -> None:
     tail_vel = max(abs(float(r["velocity"])) for r in tail_rows)
     final_y = float(rows[-1]["position"])
     final_x = float(rows[-1]["position_x"])
-    final_yaw_deg = abs(float(rows[-1]["yaw"])) * 180.0 / 3.141592653589793
-    final_front_y = final_y + CONFIG.homing.receiver_forward_offset_m
-    max_front_y = max(float(r["position"]) + CONFIG.homing.receiver_forward_offset_m for r in rows)
+    final_yaw_rad = float(rows[-1]["yaw"])
+    final_yaw_deg = abs(final_yaw_rad) * 180.0 / math.pi
+    fwd_off = CONFIG.homing.receiver_forward_offset_m
+    final_front_y = final_y + fwd_off * math.cos(final_yaw_rad)
+    max_front_y = max(
+        float(r["position"]) + fwd_off * math.cos(float(r["yaw"]))
+        for r in rows
+    )
     max_abs_x_in_funnel = max(
         (
             abs(float(r["position_x"]))
             for r in rows
-            if float(r["position"]) + CONFIG.homing.receiver_forward_offset_m >= 1.380
+            if float(r["position"]) + fwd_off * math.cos(float(r["yaw"])) >= 1.380
         ),
         default=0.0,
     )
 
-    # İstasyon dayanak tamponu ön yüzü Y = 1.453 m, iç düz mavi kılavuz açıklığı +/- 81 mm
-    # (75 mm yarı-şasi genişliği çıkarıldığında yanal çarpışmasız koridor |X| <= 0.012 m).
     print(
         f"[{pose_str}] Son Ön Y: {final_front_y:.3f} m | Tepe Ön Y: {max_front_y:.3f} m (< 1.448 m) | "
         f"Huni İçi Max |X|: {max_abs_x_in_funnel * 100:.2f} cm (< 1.40 cm) | "
@@ -120,20 +100,17 @@ def run_single_pose(pose_str: str, steps: int = 2400) -> None:
     assert tail_vel < 0.04, f"İstasyonda duruş hızı sönümlenmedi: {tail_vel:.4f} m/s"
 
 
-def run_homing_test() -> None:
-    # 1. Senaryo: Sol-yakın açılı yaklaşma (X = -10 cm, Y = 1.12 m, yaw = -12.6 deg) -> S-eğrisi
-    run_single_pose("-0.10,1.12,-0.22", steps=2200)
-    # 2. Senaryo: Sağ sınır yaklaşması (X = +14 cm, Y = 1.12 m, yaw = +16 deg) -> S-eğrisi
-    run_single_pose("0.14,1.12,0.28", steps=2600)
-    # 3. Senaryo: Şartname +/-45 deg koni sınırının üstünde +55 deg paylı yanal kaçık başlangıç
-    run_single_pose("-0.14,1.14,0.96", steps=2600)
+def run_homing_test(out_dir: Path | None = None) -> None:
+    run_single_pose("-0.10,1.12,-0.22", steps=2200, out_dir=out_dir)
+    run_single_pose("0.14,1.12,0.28", steps=2600, out_dir=out_dir)
+    run_single_pose("-0.14,1.14,0.96", steps=2600, out_dir=out_dir)
     print("\n[BASARILI] Tüm 38 kHz IR Alıcı-Verici İstasyona Otonom Yanaşma Testleri Tamamlandı!")
 
 
 @pytest.mark.simulation
 @pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
-def test_simulation_ir_homing() -> None:
-    run_homing_test()
+def test_simulation_ir_homing(tmp_path: Path) -> None:
+    run_homing_test(out_dir=tmp_path)
 
 
 if __name__ == "__main__":

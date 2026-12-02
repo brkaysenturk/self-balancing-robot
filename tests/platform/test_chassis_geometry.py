@@ -1,4 +1,4 @@
-"""Fabrication dimensions and wheel clearances must agree with the digital twin."""
+"""Uretim CAD boyutlari ve tekerlek bosluklarinin dijital ikiz ile tutarlilik testleri."""
 
 from pathlib import Path
 import re

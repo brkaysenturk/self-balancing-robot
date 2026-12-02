@@ -2,12 +2,11 @@
 Paylaşılan Açısal-Momentum Bozucu Gözlemleyicisi (DisturbanceObserver) birim testleri.
 """
 
+import json
 import math
 from pathlib import Path
-import sys
-import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import pytest
 
 from self_balancing_robot import (
     CONFIG,
@@ -19,94 +18,141 @@ from self_balancing_robot import (
 )
 
 
-class DisturbanceObserverTests(unittest.TestCase):
-    def test_disabled_dob_returns_zero_and_preserves_baseline_controllers(self):
-        cfg_off = RobotConfig(control=ControlConfig(enable_dob=False))
-        pid = PIDController(cfg_off)
-        lqi = LQIController(cfg_off)
+def test_disabled_dob_returns_zero_and_preserves_baseline_controllers():
+    cfg_off = RobotConfig(control=ControlConfig(enable_dob=False))
+    pid = PIDController(cfg_off)
+    lqi = LQIController(cfg_off)
 
-        dob = DisturbanceObserver(cfg_off)
-        self.assertEqual(dob.update(v_raw=0.15, pitch_angle=-0.02, pitch_rate=0.05, dt=0.01), 0.0)
+    dob = DisturbanceObserver(cfg_off)
+    assert dob.update(v_raw=0.15, pitch_angle=-0.02, pitch_rate=0.05, dt=0.01) == 0.0
 
-        pid.update_odometry(-2.0, -2.0, 0.01)
-        lqi.update_odometry(-2.0, -2.0, 0.01)
-        v_l_pid, v_r_pid, _, _ = pid.compute(-0.02, 0.01, 0.0, 0.0, 0.0, 0.01)
-        v_l_lqi, v_r_lqi, _, _ = lqi.compute(-0.02, 0.01, 0.0, 0.0, 0.0, 0.01)
+    pid.update_odometry(-2.0, -2.0, 0.01)
+    lqi.update_odometry(-2.0, -2.0, 0.01)
+    v_l_pid, v_r_pid, _, _ = pid.compute(-0.02, 0.01, 0.0, 0.0, 0.0, 0.01)
+    v_l_lqi, v_r_lqi, _, _ = lqi.compute(-0.02, 0.01, 0.0, 0.0, 0.0, 0.01)
 
-        self.assertAlmostEqual(pid.dob.d_theta_hat, 0.0, places=9)
-        self.assertAlmostEqual(lqi.dob.d_theta_hat, 0.0, places=9)
-        self.assertLess(v_l_pid, 0.0)
-        self.assertLess(v_r_pid, 0.0)
-        self.assertLess(v_l_lqi, 0.0)
-        self.assertLess(v_r_lqi, 0.0)
+    assert pid.dob.d_theta_hat == pytest.approx(0.0, abs=1e-9)
+    assert lqi.dob.d_theta_hat == pytest.approx(0.0, abs=1e-9)
+    assert v_l_pid < 0.0
+    assert v_r_pid < 0.0
+    assert v_l_lqi < 0.0
+    assert v_r_lqi < 0.0
 
-    def test_enabled_dob_estimates_constant_tilt_offset_under_momentum_balance(self):
-        # Gercek +1.0 deg (+0.01745 rad) ileri kayik egim varken IMU 0.0 okudugunda:
-        # d_t(c_v * v) = +d_theta_true => v_dot = d_theta_true / c_v
-        cfg_on = RobotConfig(control=ControlConfig(enable_dob=True, dob_omega=2.0, dob_q_omega=4.0))
-        dob = DisturbanceObserver(cfg_on)
 
-        d_theta_true = math.radians(1.0)
-        v_dot = d_theta_true / CONFIG.control.dob_c_v
-        v_raw = 0.0
-        dt = 0.01
-        for _ in range(500):  # 5.0 saniye (> 9 zaman sabiti)
-            v_raw += v_dot * dt
-            d_hat = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=dt)
+def test_enabled_dob_estimates_constant_tilt_offset_under_momentum_balance():
+    cfg_on = RobotConfig(control=ControlConfig(enable_dob=True, dob_omega=2.0, dob_q_omega=4.0))
+    dob = DisturbanceObserver(cfg_on)
 
-        self.assertAlmostEqual(d_hat, d_theta_true, delta=1e-3)
+    d_theta_true = math.radians(1.0)
+    v_dot = d_theta_true / CONFIG.control.dob_c_v
+    v_raw = 0.0
+    dt = 0.01
+    for _ in range(500):
+        v_raw += v_dot * dt
+        d_hat = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=dt)
 
-    def test_dob_clamps_excessive_disturbance_and_bumpless_toggle(self):
-        cfg_off = RobotConfig(control=ControlConfig(enable_dob=False, dob_max_angle_rad=0.04))
-        dob = DisturbanceObserver(cfg_off)
+    assert d_hat == pytest.approx(d_theta_true, abs=1e-3)
 
-        # Yuksek hizda acildiginda anlik sicrama 0 olmali
-        dob.set_enabled(True, v_raw=0.25, pitch_rate=-0.30)
-        first = dob.update(v_raw=0.25, pitch_angle=0.0, pitch_rate=-0.30, dt=0.01)
-        self.assertAlmostEqual(first, 0.0, places=4)
 
-        # Cok buyuk ivmelenmede ust sinir asilmamali
-        v_raw = 0.25
-        for _ in range(300):
-            v_raw += 2.0 * 0.01
-            out = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
-        self.assertLessEqual(abs(out), 0.04 + 1e-9)
+def test_dob_clamps_excessive_disturbance_and_bumpless_toggle():
+    cfg_off = RobotConfig(control=ControlConfig(enable_dob=False, dob_max_angle_rad=0.04))
+    dob = DisturbanceObserver(cfg_off)
 
-        # sync_from durum devri ve kapatma sifirlamasi
-        clone = DisturbanceObserver(cfg_off)
-        clone.sync_from(dob)
-        self.assertTrue(clone.enabled)
-        self.assertAlmostEqual(clone.d_theta_hat, out, places=9)
-        clone.set_enabled(False)
-        self.assertEqual(clone.update(v_raw=0.5, pitch_angle=-0.1, pitch_rate=0.0, dt=0.01), 0.0)
+    dob.set_enabled(True, v_raw=0.25, pitch_rate=-0.30)
+    first = dob.update(v_raw=0.25, pitch_angle=0.0, pitch_rate=-0.30, dt=0.01)
+    assert first == pytest.approx(0.0, abs=1e-4)
 
-    def test_dob_saturation_anti_windup_recovers_promptly(self):
-        cfg_on = RobotConfig(
-            control=ControlConfig(
-                enable_dob=True,
-                dob_omega=2.0,
-                dob_q_omega=8.0,
-                dob_max_slew_rad_s=0.10,
-                dob_max_angle_rad=0.0365,
-            )
+    v_raw = 0.25
+    for _ in range(300):
+        v_raw += 2.0 * 0.01
+        out = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+    assert abs(out) <= 0.04 + 1e-9
+
+    clone = DisturbanceObserver(cfg_off)
+    clone.sync_from(dob)
+    assert clone.enabled is True
+    assert clone.d_theta_hat == pytest.approx(out, abs=1e-9)
+    clone.set_enabled(False)
+    assert clone.update(v_raw=0.5, pitch_angle=-0.1, pitch_rate=0.0, dt=0.01) == 0.0
+
+
+def test_dob_saturation_anti_windup_recovers_promptly():
+    cfg_on = RobotConfig(
+        control=ControlConfig(
+            enable_dob=True,
+            dob_omega=2.0,
+            dob_q_omega=8.0,
+            dob_max_slew_rad_s=0.10,
+            dob_max_angle_rad=0.0365,
         )
-        dob = DisturbanceObserver(cfg_on)
+    )
+    dob = DisturbanceObserver(cfg_on)
 
-        # 0.08 rad (> 0.0365 tavani) bozucu altinda 3 saniye suruldugunde anti-windup z_dob'u sarmalamamali
-        d_true = 0.08
-        v_dot = d_true / cfg_on.control.dob_c_v
-        v_raw = 0.0
-        for _ in range(300):
-            v_raw += v_dot * 0.01
-            out = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
-        self.assertAlmostEqual(out, 0.0365, places=4)
+    d_true = 0.08
+    v_dot = d_true / cfg_on.control.dob_c_v
+    v_raw = 0.0
+    for _ in range(300):
+        v_raw += v_dot * 0.01
+        out = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+    assert out == pytest.approx(0.0365, abs=1e-4)
 
-        # Bozucu ortadan kalktiginda (ivme = 0) kestirim takili kalmadan hemen dusmeye baslamali
+    out_after = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+    for _ in range(25):
         out_after = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
-        for _ in range(25):
-            out_after = dob.update(v_raw=v_raw, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
-        self.assertLess(out_after, 0.030)
+    assert out_after < 0.030
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_dob_params_file_valid_and_invalid(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    for key in ("DOB_PARAMS_FILE", "PID_PARAMS_FILE", "LQI_GAINS_FILE", "PID_TRIM_GAIN"):
+        monkeypatch.delenv(key, raising=False)
+
+    valid_file = tmp_path / "dob_valid.json"
+    valid_file.write_text(
+        json.dumps(
+            {
+                "omega": 2.6,
+                "q_omega": 5.5,
+                "max_slew_rad_s": 0.045,
+                "max_angle_rad": 0.055,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DOB_PARAMS_FILE", str(valid_file))
+    assert DisturbanceObserver().omega == pytest.approx(CONFIG.control.dob_omega)
+    dob = DisturbanceObserver.from_env()
+    assert dob.omega == pytest.approx(2.6)
+    assert dob.q_omega == pytest.approx(5.5)
+    assert dob.max_slew_rad_s == pytest.approx(0.045)
+    assert dob.max_angle_rad == pytest.approx(0.055)
+
+    for bad_payload in (
+        {},
+        {"unknown_param": 1.0},
+        {"omega": True},
+        {"omega": 0.0},
+        {"q_omega": -1.5},
+        {"max_slew_rad_s": float("nan")},
+        {"max_angle_rad": float("inf")},
+    ):
+        bad_file = tmp_path / "dob_bad.json"
+        bad_file.write_text(json.dumps(bad_payload), encoding="utf-8")
+        monkeypatch.setenv("DOB_PARAMS_FILE", str(bad_file))
+        with pytest.raises(ValueError):
+            DisturbanceObserver.from_env()
+
+
+def test_dob_reset_preserves_enabled_idempotence_and_slew_cap():
+    cfg = RobotConfig(control=ControlConfig(enable_dob=True, dob_omega=4.0, dob_q_omega=16.0, dob_max_slew_rad_s=0.02))
+    dob = DisturbanceObserver(cfg)
+    dob.set_enabled(True, v_raw=0.5, pitch_rate=0.2)
+    # Devre zaten aktifken tekrar set_enabled(True) sifirlama yapmamali (idempotent)
+    d1 = dob.update(v_raw=2.0, pitch_angle=0.0, pitch_rate=0.0, dt=0.01)
+    assert abs(d1) <= 0.02 * 0.01 + 1e-9
+    dob.set_enabled(True, v_raw=0.0, pitch_rate=0.0)
+    assert dob.d_theta_hat == pytest.approx(d1, abs=1e-9)
+
+    # reset() enabled bayragini korumali ve d_theta_hat'i sifirlamali
+    dob.reset()
+    assert dob.enabled is True
+    assert dob.d_theta_hat == 0.0

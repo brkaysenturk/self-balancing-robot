@@ -1,4 +1,4 @@
-"""Clean-install portability, cross-platform Webots resolution, and modular packaging tests."""
+"""Temiz kurulum tasinabilirligi, capraz platform Webots cozumlemesi ve moduler paketleme testleri."""
 
 from __future__ import annotations
 
@@ -15,8 +15,6 @@ except ModuleNotFoundError:  # Python 3.10 fallback (installed with pytest)
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
 from analysis.comparison.plot_webots_optuna_before_after import (
     _load_canonical_all6,
@@ -135,6 +133,18 @@ def test_core_package_has_zero_third_party_imports() -> None:
     assert third_party == {}
 
 
+def test_core_ir_homing_has_no_webots_receiver_leakage() -> None:
+    src = (ROOT / "self_balancing_robot" / "ir_homing.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    forbidden = {"getQueueLength", "getSignalStrength", "getEmitterDirection", "nextPacket"}
+    found = {
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute) and node.attr in forbidden
+    }
+    assert found == set(), f"Webots Receiver API leakage in ir_homing.py: {found}"
+
+
 def test_pyproject_modular_optional_dependencies() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
@@ -166,3 +176,77 @@ def test_build_firmware_parser() -> None:
     args = mod.build_parser().parse_args(["--target", "all", "--action", "build"])
     assert args.target == "all"
     assert args.action == "build"
+
+
+def test_webots_env_extra_helpers_and_build_firmware_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+    import types
+    import self_balancing_robot.webots_env as we
+
+    # 1. ensure_local_env_file + has_webots + find_webots_executable + webots_subprocess_kwargs
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    assert we.ensure_local_env_file(proj) is None
+    (proj / ".env.example").write_text("SAMPLE=1\n", encoding="utf-8")
+    env_p = we.ensure_local_env_file(proj)
+    assert env_p == proj / ".env" and env_p.read_text(encoding="utf-8") == "SAMPLE=1\n"
+    env_p.write_text("CUSTOM=2\n", encoding="utf-8")
+    assert we.ensure_local_env_file(proj).read_text(encoding="utf-8") == "CUSTOM=2\n"
+
+    monkeypatch.delenv("WEBOTS_EXECUTABLE", raising=False)
+    monkeypatch.delenv("WEBOTS_HOME", raising=False)
+    monkeypatch.setattr(we.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(Path, "is_file", lambda _self: False)
+    assert we.has_webots() is False
+    with pytest.raises(FileNotFoundError, match="Webots"):
+        we.find_webots_executable()
+    monkeypatch.undo()
+
+    kw = we.webots_subprocess_kwargs()
+    assert isinstance(kw, dict)
+    if os.name == "nt":
+        assert "creationflags" in kw
+
+    # 2. esp32/build_firmware.py: find_platformio_cmd + main() dispatch ve hata kodlari
+    spec = importlib.util.spec_from_file_location("build_firmware", ROOT / "esp32" / "build_firmware.py")
+    assert spec is not None and spec.loader is not None
+    bf = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bf)
+
+    # Fallback shutil.which('pio') ile find_platformio_cmd
+    monkeypatch.setattr(bf.subprocess, "run", lambda *a, **kw: types.SimpleNamespace(returncode=1))
+    monkeypatch.setattr(bf.shutil, "which", lambda exe: "/usr/bin/pio" if exe == "pio" else None)
+    assert bf.find_platformio_cmd(tmp_path) == ["/usr/bin/pio"]
+
+    monkeypatch.setattr(bf.shutil, "which", lambda _exe: None)
+    with pytest.raises(FileNotFoundError, match="PlatformIO"):
+        bf.find_platformio_cmd(tmp_path)
+
+    # main() testleri
+    assert bf.main(["--action", "build"]) == 1  # PlatformIO bulunamazsa exit 1
+
+    monkeypatch.setattr(bf, "find_platformio_cmd", lambda: ["pio"])
+    # --target all ile upload/monitor/upload-monitor yasak (exit 2)
+    for act in ("upload", "monitor", "upload-monitor"):
+        assert bf.main(["--target", "all", "--action", act]) == 2
+
+    # platformio.ini eksikse exit 1
+    fake_robot_dir = tmp_path / "robot_proj"
+    fake_robot_dir.mkdir()
+    monkeypatch.setattr(bf, "TARGETS", {"robot": fake_robot_dir, "component_test": tmp_path / "comp_proj"})
+    assert bf.main(["--target", "robot", "--action", "build"]) == 1
+
+    # Gecerli platformio.ini ile devices / build / upload-monitor komut insasi
+    (fake_robot_dir / "platformio.ini").write_text("[env:esp32]\n", encoding="utf-8")
+    seen_cmds: list[list[str]] = []
+
+    def _fake_run(cmd, **kw):
+        seen_cmds.append(list(cmd))
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(bf.subprocess, "run", _fake_run)
+    assert bf.main(["--action", "devices"]) == 0
+    assert bf.main(["--target", "robot", "--action", "upload-monitor", "--port", "COM9", "--baud", "921600"]) == 0
+    assert seen_cmds[0] == ["pio", "device", "list"]
+    assert seen_cmds[1] == ["pio", "run", "-d", str(fake_robot_dir), "-t", "upload", "--upload-port", "COM9"]
+    assert seen_cmds[2] == ["pio", "device", "monitor", "-d", str(fake_robot_dir), "-b", "921600", "-p", "COM9"]

@@ -6,25 +6,24 @@ geri sürüş ve dinamik ilaç kutusu güvenliğini doğrudan Webots fizik motor
 
 from datetime import datetime
 from pathlib import Path
-import sys
 
 import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-for path_entry in (str(ROOT), str(ROOT / "analysis/controllers/pid")):
-    if path_entry not in sys.path:
-        sys.path.insert(0, path_entry)
 
-from self_balancing_robot import PIDController
-import simulation_runner as simulation
-from simulation_runner import KEYS
-from tests.webots.test_simulation_pid import has_webots
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
+from analysis.controllers.pid.simulation_runner import KEYS  # noqa: E402
+from self_balancing_robot import PIDController  # noqa: E402
+from tests.webots._helpers import has_webots  # noqa: E402
 
 
-def main() -> None:
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    out = ROOT / "logs/pid_tuning/validation/driving" / timestamp
+def main(out_dir: Path | None = None) -> None:
+    if out_dir is not None:
+        out = out_dir
+    else:
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        out = ROOT / "logs/pid_tuning/validation/driving" / timestamp
     out.mkdir(parents=True, exist_ok=True)
 
     driving_scenarios = {
@@ -66,8 +65,8 @@ def main() -> None:
 
 @pytest.mark.simulation
 @pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
-def test_simulation_pid_driving() -> None:
-    main()
+def test_simulation_pid_driving(tmp_path: Path) -> None:
+    main(out_dir=tmp_path)
 
 
 if __name__ == "__main__":

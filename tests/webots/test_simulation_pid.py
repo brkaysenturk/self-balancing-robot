@@ -6,68 +6,39 @@ ESP32 PWM / Gerilim tabanlı kontrolcünün statik denge ve yük güvenliği per
 
 import csv
 from datetime import datetime
-import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
 
-from self_balancing_robot.webots_env import (  # noqa: E402
-    find_webots_executable as get_webots_executable,
+from tests.webots._helpers import (  # noqa: E402
+    build_clean_webots_env,
     has_webots,
-    webots_subprocess_kwargs,
+    run_webots_world,
 )
 
 
-def run_pid_test() -> None:
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    world_path = os.path.join(project_root, "webots", "worlds", "self_balancing_robot.wbt")
-    webots_exe = get_webots_executable()
-
-    telemetry_dir = os.path.join(project_root, "logs", "validation", "pid_balance")
-    os.makedirs(telemetry_dir, exist_ok=True)
+def run_pid_test(out_dir: Path | None = None) -> None:
+    telemetry_dir = out_dir if out_dir is not None else (ROOT / "logs" / "validation" / "pid_balance")
+    telemetry_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
-    telemetry_path = os.path.join(telemetry_dir, f"pid_balance_{timestamp}.csv")
+    telemetry_path = telemetry_dir / f"pid_balance_{timestamp}.csv"
 
-    env = os.environ.copy()
-    env["PYTHONUTF8"] = "1"
-    env["PID_LOG_PATH"] = telemetry_path
-    env["WEBOTS_TEST_STEPS"] = "3000"
-    # t=15s (adım 1500) anında 1.5 N impuls dürtme kuvveti
-    env["TEST_PUSH_COMMANDS"] = "1500:1.5"
-    env.pop("TEST_DRIVE_COMMANDS", None)
-    env.pop("TEST_INIT_PITCH_DEG", None)
-    env.pop("ROBOT_PASSIVE_TEST", None)
+    env = build_clean_webots_env(
+        {
+            "PID_LOG_PATH": str(telemetry_path),
+            "WEBOTS_TEST_STEPS": "3000",
+            # t=15s (adım 1500) anında 1.5 N impuls dürtme kuvveti
+            "TEST_PUSH_COMMANDS": "1500:1.5",
+        }
+    )
 
     print("=" * 65)
     print("Şartname Ö1.1: Gerilim/PWM 30s Statik Denge ve 1.5 N Yük Testi")
     print("=" * 65)
 
-    res = subprocess.run(
-        [
-            webots_exe,
-            "--port=1280",
-            "--batch",
-            "--no-rendering",
-            "--minimize",
-            "--mode=fast",
-            "--stdout",
-            "--stderr",
-            world_path,
-        ],
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=75,
-        **webots_subprocess_kwargs(),
-    )
+    res = run_webots_world(port=1280, env=env, timeout=75)
 
     print("=== WEBOTS CIKTISI ===")
     print(res.stdout)
@@ -79,25 +50,29 @@ def run_pid_test() -> None:
     assert "Robot devrildi" not in res.stdout, "Robot simülasyonda devrildi!"
     assert "Ilac kutusu hazneden dustu" not in res.stdout, "Aspirin kutusu hazneden dustu!"
 
-    assert os.path.exists(telemetry_path), "Telemetri dosyasi olusturulamadi!"
+    assert telemetry_path.exists(), "Telemetri dosyasi olusturulamadi!"
     records = []
-    with open(telemetry_path, "r", encoding="utf-8") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            records.append({
-                "time_s": float(row["time_s"]),
-                "step": int(row["step"]),
-                "pitch_deg": float(row["pitch_deg"]),
-                "pos_m": float(row.get("pos_m", 0.0)),
-                "velocity": float(row["vel_meas_mps"]),
-                "cmd_left": float(row["cmd_left_volts"]),
-            })
+    with telemetry_path.open("r", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            records.append(
+                {
+                    "time_s": float(row["time_s"]),
+                    "step": int(row["step"]),
+                    "pitch_deg": float(row["pitch_deg"]),
+                    "pos_m": float(row.get("pos_m", 0.0)),
+                    "velocity": float(row["vel_meas_mps"]),
+                    "cmd_left": float(row["cmd_left_volts"]),
+                }
+            )
 
-    assert len(records) >= 1350, f"Eksik telemetri verisi! Alinan kayit: {len(records)}"
+    # TelemetryLogger step % 2 == 0 (50 Hz) kaydeder -> 3000 adimda ~1500 kesintisiz satir
+    assert len(records) >= 1495, f"Eksik telemetri verisi! Alinan kayit: {len(records)}"
+    assert all(records[i]["step"] - records[i - 1]["step"] == 2 for i in range(1, len(records))), (
+        "Telemetri kaydinda eksik adim boslugu tespit edildi!"
+    )
     assert records[-1]["time_s"] >= 29.8, f"Simulasyon suresi yetersiz: {records[-1]['time_s']}s"
     assert records[-1]["step"] >= 2990, f"Simulasyon adimi eksik: {records[-1]['step']}"
 
-    # İlk 14 saniye statik denge ortalama eğimi
     static_records = [r for r in records if r["time_s"] < 14.5]
     avg_static_pitch = sum(abs(r["pitch_deg"]) for r in static_records) / len(static_records)
     print(f"\nIlk 14.5s Ortalama Eğim: {avg_static_pitch:.4f} derece")
@@ -109,35 +84,15 @@ def run_pid_test() -> None:
 
     # Şartname Ö1.4: +10 ve -10 derece başlangıç eğimlerinden 10 s içinde toparlanma
     for idx, init_deg in enumerate((10.0, -10.0), start=1):
-        tilt_path = os.path.join(telemetry_dir, f"pid_tilt_{int(init_deg)}_{timestamp}.csv")
-        env_tilt = os.environ.copy()
-        env_tilt["PYTHONUTF8"] = "1"
-        env_tilt["PID_LOG_PATH"] = tilt_path
-        env_tilt["WEBOTS_TEST_STEPS"] = "1000"
-        env_tilt["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
-        env_tilt.pop("TEST_PUSH_COMMANDS", None)
-        env_tilt.pop("TEST_DRIVE_COMMANDS", None)
-        env_tilt.pop("ROBOT_PASSIVE_TEST", None)
-        res_tilt = subprocess.run(
-            [
-                webots_exe,
-                f"--port={1280 + idx}",
-                "--batch",
-                "--no-rendering",
-                "--minimize",
-                "--mode=fast",
-                "--stdout",
-                "--stderr",
-                world_path,
-            ],
-            env=env_tilt,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=75,
-            **webots_subprocess_kwargs(),
+        tilt_path = telemetry_dir / f"pid_tilt_{int(init_deg)}_{timestamp}.csv"
+        env_tilt = build_clean_webots_env(
+            {
+                "PID_LOG_PATH": str(tilt_path),
+                "WEBOTS_TEST_STEPS": "1000",
+                "TEST_INIT_PITCH_DEG": f"{init_deg:.1f}",
+            }
         )
+        res_tilt = run_webots_world(port=1280 + idx, env=env_tilt, timeout=75)
         assert res_tilt.returncode == 0, (
             f"{init_deg:+.0f} deg toparlanma testi hata kodu ile sonlandi: {res_tilt.returncode}"
         )
@@ -147,7 +102,7 @@ def run_pid_test() -> None:
         assert "Ilac kutusu hazneden dustu" not in res_tilt.stdout, (
             f"Ilac kutusu {init_deg:+.0f} deg baslangic egiminde dustu!"
         )
-        with open(tilt_path, "r", encoding="utf-8") as f_tilt:
+        with tilt_path.open("r", encoding="utf-8") as f_tilt:
             tilt_rows = [
                 {
                     "time_s": float(row["time_s"]),
@@ -167,59 +122,62 @@ def run_pid_test() -> None:
     print("\n[BASARILI] Şartname Ö1.1 (30s Denge + 1.5 N) ve Ö1.4 (+10/-10 deg Toparlanma) Tamamlandı!")
 
 
-def run_passive_instability_pretest() -> None:
+def run_passive_instability_pretest(out_dir: Path | None = None) -> None:
     """Şartname Bölüm 4.1: Motorlar enerjisizken +10/-10 deg eğimden 5 s içinde pasif kalamama."""
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    world_path = os.path.join(project_root, "webots", "worlds", "self_balancing_robot.wbt")
-    webots_exe = get_webots_executable()
-    telemetry_dir = os.path.join(project_root, "logs", "validation", "passive_pretest")
-    os.makedirs(telemetry_dir, exist_ok=True)
+    telemetry_dir = out_dir if out_dir is not None else (ROOT / "logs" / "validation" / "passive_pretest")
+    telemetry_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S_%f")
 
     for idx, init_deg in enumerate((10.0, -10.0), start=1):
-        env = os.environ.copy()
-        env["PYTHONUTF8"] = "1"
-        env["PID_LOG_PATH"] = os.path.join(telemetry_dir, f"passive_{int(init_deg)}_{timestamp}.csv")
-        env["WEBOTS_TEST_STEPS"] = "500"
-        env["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
-        env["ROBOT_PASSIVE_TEST"] = "1"
-        env.pop("TEST_PUSH_COMMANDS", None)
-        env.pop("TEST_DRIVE_COMMANDS", None)
-        res = subprocess.run(
-            [
-                webots_exe,
-                f"--port={1292 + idx}",
-                "--batch",
-                "--no-rendering",
-                "--minimize",
-                "--mode=fast",
-                "--stdout",
-                "--stderr",
-                world_path,
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=60,
-            **webots_subprocess_kwargs(),
+        telemetry_path = telemetry_dir / f"passive_{int(init_deg)}_{timestamp}.csv"
+        env = build_clean_webots_env(
+            {
+                "PID_LOG_PATH": str(telemetry_path),
+                "WEBOTS_TEST_STEPS": "500",
+                "TEST_INIT_PITCH_DEG": f"{init_deg:.1f}",
+                "ROBOT_PASSIVE_TEST": "1",
+            }
         )
-        assert "Robot devrildi" in res.stdout or res.returncode != 0, (
-            f"Pasif on test ({init_deg:+.0f} deg) basarisiz: Robot enerjisizken 5 s icinde devrilmedi!"
+        res = run_webots_world(port=1292 + idx, env=env, timeout=60)
+        assert res.returncode == 1, (
+            f"Pasif on test ({init_deg:+.0f} deg) devrilme kodu 1 donmedi (rc={res.returncode}):\n"
+            f"{res.stdout}\n{res.stderr}"
+        )
+        assert telemetry_path.exists(), (
+            f"Pasif on test ({init_deg:+.0f} deg) telemetri CSV olusturmadi (baslangic cokmesi?):\n"
+            f"{res.stdout}\n{res.stderr}"
+        )
+        with telemetry_path.open("r", encoding="utf-8") as f:
+            records = list(csv.DictReader(f))
+        assert records, f"Pasif on test ({init_deg:+.0f} deg) telemetri kaydi bos!"
+        last_step = int(records[-1]["step"])
+        assert last_step < 500, (
+            f"Pasif on test ({init_deg:+.0f} deg) 5s icinde devrilmedi (step={last_step})"
+        )
+        assert all(
+            abs(float(r["cmd_left_volts"])) < 1e-6 and abs(float(r["cmd_right_volts"])) < 1e-6
+            for r in records
+        ), f"Pasif on test ({init_deg:+.0f} deg) sirasinda motor gerilimi sifir degil!"
+        peak_signed_pitch = max(
+            (float(r["pitch_deg"]) for r in records),
+            key=abs,
+        )
+        assert abs(peak_signed_pitch) > abs(init_deg) + 10.0 and (peak_signed_pitch * init_deg > 0.0), (
+            f"Pasif on test ({init_deg:+.0f} deg) beklenen yonde devrilme gostermedi: "
+            f"peak_pitch={peak_signed_pitch:+.2f} deg"
         )
 
 
 @pytest.mark.simulation
 @pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
-def test_simulation_passive_instability_pretest() -> None:
-    run_passive_instability_pretest()
+def test_simulation_passive_instability_pretest(tmp_path: Path) -> None:
+    run_passive_instability_pretest(out_dir=tmp_path)
 
 
 @pytest.mark.simulation
 @pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
-def test_simulation_pid_balance() -> None:
-    run_pid_test()
+def test_simulation_pid_balance(tmp_path: Path) -> None:
+    run_pid_test(out_dir=tmp_path)
 
 
 if __name__ == "__main__":

@@ -6,26 +6,25 @@ komut bırakıldığında duruşu, tekerlek kaymasını ve ilaç kutusu güvenli
 
 from datetime import datetime
 from pathlib import Path
-import sys
 
 import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-for path_entry in (str(ROOT), str(ROOT / "analysis/controllers/pid")):
-    if path_entry not in sys.path:
-        sys.path.insert(0, path_entry)
 
-from self_balancing_robot import CONFIG
-from self_balancing_robot.pid_controller import PIDController
-import simulation_runner as simulation
-from simulation_runner import KEYS
-from tests.webots.test_simulation_pid import has_webots
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
+from analysis.controllers.pid.simulation_runner import KEYS  # noqa: E402
+from self_balancing_robot import CONFIG  # noqa: E402
+from self_balancing_robot.pid_controller import PIDController  # noqa: E402
+from tests.webots._helpers import has_webots  # noqa: E402
 
 
-def main() -> None:
-    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    out = ROOT / "logs/pid_tuning/validation/turning" / timestamp
+def main(out_dir: Path | None = None) -> None:
+    if out_dir is not None:
+        out = out_dir
+    else:
+        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        out = ROOT / "logs/pid_tuning/validation/turning" / timestamp
     out.mkdir(parents=True, exist_ok=True)
 
     turn_scenarios = {
@@ -33,7 +32,7 @@ def main() -> None:
     }
     controller = PIDController()
     params = {key: getattr(controller, key) for key in KEYS}
-    runner = simulation.Runner(out, simulation.get_webots_executable(), 1291)
+    runner = simulation.Runner(out, simulation.get_webots_executable(), 1296)
 
     cost, metrics = runner.evaluate(params, "feedback", [42, 142], scenarios=turn_scenarios)
     assert cost < 1e6, f"Dönüş simülasyonu başarısız oldu: {metrics}"
@@ -49,7 +48,6 @@ def main() -> None:
             assert abs(mean_yaw - target) < 0.16, (seed, mean_yaw, target)
             print(f"Seed {seed} | Mean yaw rate: {mean_yaw:+.4f} rad/s (target: {target:+.2f})", flush=True)
 
-        # Şartname Ö2: 2 s içinde tepki başlangıcı ve ~90 derece sola/sağa dönüş açısı
         react_l = (trace["time"] >= 2.0) & (trace["time"] <= 4.0)
         react_r = (trace["time"] >= 10.0) & (trace["time"] <= 12.0)
         assert np.max(np.abs(trace["yaw_rate"][react_l])) >= 0.25, "Sol dönüş tepkisi 2 s içinde başlamadı"
@@ -74,8 +72,8 @@ def main() -> None:
 
 @pytest.mark.simulation
 @pytest.mark.skipif(not has_webots(), reason="Webots çalıştırılabilir dosyası bulunamadı")
-def test_simulation_pid_turning() -> None:
-    main()
+def test_simulation_pid_turning(tmp_path: Path) -> None:
+    main(out_dir=tmp_path)
 
 
 if __name__ == "__main__":
