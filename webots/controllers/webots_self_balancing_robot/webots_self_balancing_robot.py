@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import random
 import sys
+from typing import Any
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -55,14 +56,56 @@ from self_balancing_robot import (
     SensorFusion,
     TelemetryLogger,
 )
-from event_log_hud import (
-    EVENT_COLOR_CMD,
-    EVENT_COLOR_INFO,
-    EVENT_COLOR_MODE,
-    EVENT_COLOR_SYS,
-    EVENT_COLOR_WARN,
-    EventLogPanel,
+from webots.controllers.webots_self_balancing_robot.webots_ir_adapter import (
+    observe_webots_receivers,
 )
+
+MODE_HUD_LABEL_ID = 0
+MODE_HUD_FONT = "Arial"
+MODE_HUD_SIZE = 0.056
+MODE_HUD_Y = 0.020
+MODE_HUD_CHAR_WIDTH_FACTOR = 0.165
+MODE_COLOR_PID = 0xFFD700
+MODE_COLOR_LQI = 0x00E676
+
+
+def format_mode_banner(active_mode: str, dob_enabled: bool) -> str:
+    """Format the centered top mode banner text."""
+    ctrl_name = "LQI CONTROLLER" if active_mode == "lqi" else "PID CONTROLLER"
+    if dob_enabled:
+        return f"[{ctrl_name} (DOB ACTIVE)]"
+    return f"[{ctrl_name}]"
+
+
+def mode_banner_color(active_mode: str) -> int:
+    """Return the banner color (green for LQI, yellow for PID)."""
+    return MODE_COLOR_LQI if active_mode == "lqi" else MODE_COLOR_PID
+
+
+def compute_centered_label_x(text: str, size: float = MODE_HUD_SIZE) -> float:
+    """Estimate normalized X coordinate to horizontally center a Webots label."""
+    est_width = len(text) * MODE_HUD_CHAR_WIDTH_FACTOR * size
+    return max(0.02, min(0.90, 0.5 - est_width / 2.0))
+
+
+def render_mode_hud(robot: Any, active_mode: str, dob_enabled: bool) -> None:
+    """Render only the centered top controller mode banner via Supervisor.setLabel."""
+    text = format_mode_banner(active_mode, dob_enabled)
+    color = mode_banner_color(active_mode)
+    x = compute_centered_label_x(text, MODE_HUD_SIZE)
+    try:
+        robot.setLabel(
+            MODE_HUD_LABEL_ID,
+            text,
+            x,
+            MODE_HUD_Y,
+            MODE_HUD_SIZE,
+            color,
+            0.0,
+            MODE_HUD_FONT,
+        )
+    except Exception:
+        pass
 
 
 def parse_simulated_key(step: int, seq_str: str) -> int:
@@ -109,12 +152,12 @@ def main() -> None:
     print("=" * 65)
 
     cfg = CONFIG
-    fusion = SensorFusion.from_config(cfg)
+    fusion = SensorFusion.from_env(cfg)
     rate_alpha_env = os.environ.get("FUSION_RATE_EMA_ALPHA", "").strip()
     if rate_alpha_env:
         fusion.rate_ema_alpha = float(rate_alpha_env)
-    pid_controller = PIDController(cfg)
-    lqi_controller = LQIController(cfg)
+    pid_controller = PIDController.from_env(cfg)
+    lqi_controller = LQIController.from_env(cfg)
     active_mode = os.environ.get("ROBOT_CONTROLLER", "pid").strip().lower()
     if active_mode not in ("pid", "lqi"):
         active_mode = "pid"
@@ -128,7 +171,7 @@ def main() -> None:
     pid_controller.dob.set_enabled(dob_enabled)
     lqi_controller.dob.set_enabled(dob_enabled)
     controller = lqi_controller if active_mode == "lqi" else pid_controller
-    homing = IRHomingController(cfg)
+    homing = IRHomingController.from_env(cfg)
     motor_model = controller.motor
     hw_plant = HardwarePlantModel.from_env(cfg)
 
@@ -194,7 +237,6 @@ def main() -> None:
     tsop_right = robot.getDevice("tsop_right")
     if tsop_right:
         tsop_right.enable(timestep)
-    event_display = robot.getDevice("event_log_display")
 
     robot_node = robot.getSelf()
     physics_field = robot_node.getField("physics")
@@ -243,7 +285,6 @@ def main() -> None:
             led_base_field.setSFColor([0.22, 0.25, 0.28])
             led_emissive_field.setSFColor([0.0, 0.0, 0.0])
 
-    event_panel = EventLogPanel(max_lines=5)
     sim_time = 0.0
 
     def controller_hud_text() -> str:
@@ -252,29 +293,7 @@ def main() -> None:
         return f"{ctrl_name} ({dob_state})"
 
     def render_hud() -> None:
-        color = 0x2ECC71 if active_mode == "lqi" else 0x4FC3F7
-        try:
-            robot.setLabel(0, controller_hud_text(), 0.015, 0.015, 0.072, color, 0.0, "Arial")
-            if event_display is not None:
-                event_panel.render_display(event_display)
-            else:
-                event_panel.render_labels_fallback(robot)
-            robot.setLabel(
-                6,
-                "[W/S] Drive   [A/D] Turn   [Space] Stop   [H] IR Dock   [M] PID/LQI   [O] Toggle DOB   [P] Push   [R] Reset",
-                0.015,
-                0.958,
-                0.042,
-                0x9E9E9E,
-                0.0,
-                "Arial",
-            )
-        except Exception:
-            pass
-
-    def push_event(msg: str, color: int = EVENT_COLOR_CMD) -> None:
-        if event_panel.push(msg, color):
-            render_hud()
+        render_mode_hud(robot, active_mode, controller.dob.enabled)
 
     def toggle_controller_mode() -> None:
         nonlocal active_mode, controller
@@ -288,7 +307,7 @@ def main() -> None:
             controller = pid_controller
         hud_str = controller_hud_text()
         print(f"[MOD] Switched to {hud_str}")
-        push_event(f"[MODE] {hud_str.upper()}", EVENT_COLOR_MODE)
+        render_hud()
 
     def toggle_dob_mode() -> None:
         new_state = not controller.dob.enabled
@@ -299,13 +318,9 @@ def main() -> None:
             pid_controller.dob.sync_from(lqi_controller.dob)
         msg = "DOB enabled" if new_state else "DOB disabled"
         print(f"[DOB] {msg} -> {controller_hud_text()}")
-        push_event(
-            "[DOB] DISTURBANCE OBSERVER ACTIVE" if new_state else "[DOB] DISTURBANCE OBSERVER OFF",
-            EVENT_COLOR_INFO,
-        )
+        render_hud()
 
-    push_event("[SYS] DIGITAL TWIN READY - BALANCING", EVENT_COLOR_SYS)
-    push_event(f"[MODE] {controller_hud_text().upper()}", EVENT_COLOR_MODE)
+    render_hud()
     init_spawn_pose = os.environ.get("TEST_INIT_POSE", "")
     init_pitch_deg = float(os.environ.get("TEST_INIT_PITCH_DEG", "0.0"))
     passive_test = os.environ.get("ROBOT_PASSIVE_TEST", "0").strip().lower() in (
@@ -359,11 +374,6 @@ def main() -> None:
     m_was_pressed = False
     last_dob_switch_time = -1.0
     o_was_pressed = False
-    last_drive_event = ""
-    last_homing_state = ""
-    was_docked = False
-    was_holding = True
-    estop_logged = False
 
     max_test_steps = int(os.environ.get("WEBOTS_TEST_STEPS", "0"))
 
@@ -470,7 +480,6 @@ def main() -> None:
                 ):
                     if not box_dropped:
                         box_dropped = True
-                        push_event("[WARN] MEDICINE BOX DROPPED", EVENT_COLOR_WARN)
                         print(
                             f"[HATA] Ilac kutusu hazneden dustu! "
                             f"Yerel sapma: dx={dx_loc:+.3f}m, dy={dy_loc:+.3f}m, dz={dz_loc:+.3f}m"
@@ -494,7 +503,6 @@ def main() -> None:
                         if step_count == int(s_str):
                             push_remaining_steps = 8
                             push_force_y = float(f_str)
-                            push_event(f"[DIST] EXTERNAL PUSH ({push_force_y:+.1f} N)", EVENT_COLOR_INFO)
                             print(
                                 f"[DURTME] Adim {step_count}: "
                                 f"Robota {push_force_y:+.1f} N test kuvveti uygulaniyor!"
@@ -502,7 +510,6 @@ def main() -> None:
 
             m_pressed_this_step = False
             o_pressed_this_step = False
-            space_pressed_this_step = False
             while key > 0:
                 if key in (Keyboard.UP, ord("W"), ord("w")):
                     homing.stop()
@@ -519,9 +526,6 @@ def main() -> None:
                 elif key in (ord("H"), ord("h")):
                     if not homing.active:
                         homing.start()
-                        last_homing_state = "SCAN"
-                        was_docked = False
-                        push_event("[IR] HOMING STARTED (SCAN)", EVENT_COLOR_INFO)
                         print("[IR HOMING] 38 kHz IR alici-verici yanasma modu AKTIF!")
                 elif key in (ord("M"), ord("m")):
                     m_pressed_this_step = True
@@ -531,10 +535,8 @@ def main() -> None:
                     push_remaining_steps = 8
                     push_force_y = 4.0 * push_sign
                     push_sign = -push_sign
-                    push_event(f"[DIST] EXTERNAL PUSH ({push_force_y:+.1f} N)", EVENT_COLOR_INFO)
                     print(f"[DURTME] Robot ust govdesine {push_force_y:+.1f} N anlik kuvvet uygulandi!")
                 elif key == ord(" "):
-                    space_pressed_this_step = True
                     homing.stop()
                     desired_v = 0.0
                     desired_turn = 0.0
@@ -552,43 +554,18 @@ def main() -> None:
                 last_dob_switch_time = sim_time
             o_was_pressed = o_pressed_this_step
 
-            if not homing.active:
-                if desired_v > 0.01:
-                    drive_evt = "[CMD] DRIVE FORWARD"
-                elif desired_v < -0.01:
-                    drive_evt = "[CMD] DRIVE REVERSE"
-                elif desired_turn < -0.01:
-                    drive_evt = "[CMD] TURN LEFT"
-                elif desired_turn > 0.01:
-                    drive_evt = "[CMD] TURN RIGHT"
-                elif space_pressed_this_step:
-                    drive_evt = "[CMD] STOP / POSITION HOLD"
-                else:
-                    drive_evt = ""
-                if drive_evt and drive_evt != last_drive_event:
-                    push_event(drive_evt, EVENT_COLOR_CMD)
-                last_drive_event = drive_evt
-                if not drive_evt and not was_holding and controller.is_holding_pos:
-                    push_event("[STATE] BALANCING (POSITION HOLD)", EVENT_COLOR_CMD)
-                was_holding = controller.is_holding_pos
-
             # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C - Yalnızca Sensör Verisi)
             if homing.active and dock_node is not None:
                 homing.update_odometry(gyro_vals[2], dt)
                 tcrt_val = tcrt5000.getValue() if tcrt5000 else None
-                ir_reading = homing.observe_webots_receivers(
+                ir_reading = observe_webots_receivers(
+                    homing,
                     tsop_left,
                     tsop_right,
                     tcrt5000_raw=tcrt_val,
                 )
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
                 set_status_led("DOCKED" if is_docked else "HOMING")
-                if is_docked and not was_docked:
-                    push_event("[DOCK] DOCKED AT CHARGING STATION", EVENT_COLOR_SYS)
-                    was_docked = True
-                elif not is_docked and homing.state != last_homing_state:
-                    last_homing_state = homing.state
-                    push_event(f"[IR] HOMING STATE: {homing.state}", EVENT_COLOR_INFO)
                 if step_count % 20 == 0:
                     if is_docked:
                         print(
@@ -639,21 +616,12 @@ def main() -> None:
                 prev_raw_vel = 0.0
                 linear_accel_est = 0.0
                 box_dropped = False
-                last_drive_event = ""
-                last_homing_state = ""
-                was_docked = False
-                was_holding = True
-                estop_logged = False
-                push_event("[SYS] SIMULATION RESET - BALANCING", EVENT_COLOR_SYS)
                 continue
 
             # Devrilme emniyet kesicisi (gerçek ve kestirim açıların ikisi de denetlenir)
             if max(abs(true_pitch_deg), abs(pitch_deg)) > cfg.mechanics.fall_limit_deg:
                 left_motor.setTorque(0.0)
                 right_motor.setTorque(0.0)
-                if not estop_logged:
-                    estop_logged = True
-                    push_event("[E-STOP] TILT LIMIT EXCEEDED", EVENT_COLOR_WARN)
                 print(f"[EMNIYET] Robot devrildi! Egim: {true_pitch_deg:.1f} deg. Tork sifirlandi.")
                 if max_test_steps > 0:
                     robot.simulationQuit(1)
@@ -679,6 +647,8 @@ def main() -> None:
                 tau_left = 0.0
                 tau_right = 0.0
                 i_left = 0.0
+                pwm_left = 0
+                pwm_right = 0
             else:
                 # Kontrolcü Gerilim / PWM Hesaplaması
                 _, _, pwm_left, pwm_right = controller.compute(

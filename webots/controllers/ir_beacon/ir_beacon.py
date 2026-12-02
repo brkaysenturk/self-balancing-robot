@@ -1,4 +1,4 @@
-"""38 kHz dual-LED IR dock station beacon controller (Left/Right septum beams on Channel 1)."""
+"""38 kHz cift LED'li IR sarj istasyonu fener kontrolcusu (Kanal 1 uzerinde Sol/Sag bolmeli huzme)."""
 
 from controller import Robot
 

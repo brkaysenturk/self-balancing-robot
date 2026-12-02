@@ -122,15 +122,6 @@ DEF cdtp_balance_robot Robot {
     }
 
     # ========================================================
-    # WEBOTS HUD OLAY GUNLUGU (DISPLAY OVERLAY)
-    # ========================================================
-    Display {
-      name "event_log_display"
-      width 360
-      height 134
-    }
-
-    # ========================================================
     # SOL TEKERLEK & MOTOR (85 mm Silikon Tekerlek + Enkoder)
     # ========================================================
     HingeJoint {
