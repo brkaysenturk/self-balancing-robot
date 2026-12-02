@@ -129,7 +129,13 @@ Eldivene ihtiyaç duymadan USB seri terminal üzerinden aşağıdaki tuşlarla s
 
 ## 5. Derleme ve Yükleme
 
-### PlatformIO
+### Çapraz Platform Yardımcı Betik (`esp32/build_firmware.py`)
+```bash
+python -B esp32/build_firmware.py --target robot --action build
+python -B esp32/build_firmware.py --target robot --action upload-monitor
+```
+
+### PlatformIO (Doğrudan)
 ```bash
 cd esp32/robot
 pio run -t upload

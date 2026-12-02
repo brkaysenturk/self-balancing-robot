@@ -72,8 +72,8 @@ echo.
 rem ------------------------------------------------------------------
 rem 4) Proje ve test bagimliliklarini pyproject.toml dosyasindan kur.
 rem ------------------------------------------------------------------
-echo [3/3] Proje ve test bagimliliklari kuruluyor...
-"%VENV_PY%" -B -m pip install -e ".[test]"
+echo [3/3] Proje ve tum analiz/test bagimliliklari kuruluyor (.[all])...
+"%VENV_PY%" -B -m pip install -e ".[all]"
 if errorlevel 1 goto :deps_failed
 
 echo.
@@ -89,28 +89,15 @@ rem 6) Webots runtime.ini dosyalarini yerel mutlak yola gore yapilandir.
 rem ------------------------------------------------------------------
 echo.
 echo [Webots] Webots kontrolculeri icin runtime.ini yapilandiriliyor...
-set "VENV_ABS_PY=%~dp0venv\Scripts\python.exe"
-set "VENV_ABS_PY=!VENV_ABS_PY:\=/!"
-for %%C in (ir_beacon webots_self_balancing_robot) do (
-    if exist "webots\controllers\%%C" (
-        (
-            echo [python]
-            echo COMMAND = !VENV_ABS_PY!
-            echo.
-            echo [environment variables]
-            echo PYTHONUNBUFFERED = 1
-            echo PYTHONDONTWRITEBYTECODE = 1
-        ) > "webots\controllers\%%C\runtime.ini"
-    )
-)
-echo [OK] Webots runtime.ini dosyalari hazirlandi (!VENV_ABS_PY!).
+"%VENV_PY%" -B -m self_balancing_robot.launcher --mode setup-webots
+if errorlevel 1 goto :verify_failed
 
 echo.
 echo ==============================================================
 echo  [TAMAMLANDI] Proje ortami venv icinde hazir.
 echo  Baslatma: main.bat
 echo  Testler:  venv\Scripts\python.exe -B -m pytest tests\ -q
-echo  Lint:     venv\Scripts\python.exe -B -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad
+echo  Lint:     venv\Scripts\python.exe -B -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad esp32/build_firmware.py
 echo ==============================================================
 goto :done
 

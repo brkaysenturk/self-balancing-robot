@@ -1,4 +1,4 @@
--2# Donanım Bileşen Testi (`component_test/`)
+# Donanım Bileşen Testi (`component_test/`)
 
 Bu klasör, **ESP32 DevKit V1 + MPU-6050 + TB6612FNG + JGB37 Motorlar (ve 4x Kuadratür Enkoderler)** için güvenli masaüstü (bench) doğrulama ve otomatik parametre ölçüm yazılımını içerir.
 
@@ -57,9 +57,15 @@ Bu klasör, **ESP32 DevKit V1 + MPU-6050 + TB6612FNG + JGB37 Motorlar (ve 4x Kua
 
 ## Derleme ve Yükleme (PlatformIO)
 
-En kolay yöntem olarak [run_test.bat](file:///c:/YTU/self-balancing-robot/component_test/run_test.bat) dosyasına çift tıklayıp menüden yükleme ve seri monitörü tek tıkla başlatabilirsiniz.
+En kolay yöntem olarak Windows'ta [run_test.bat](run_test.bat) dosyasına çift tıklayıp menüden yükleme ve seri monitörü tek tıkla başlatabilirsiniz.
 
-Komut satırından manuel çalıştırmak için:
+Çapraz platform (Windows / Linux / macOS) derleme ve yükleme için kök dizinden:
+
+```bash
+python -B esp32/build_firmware.py --target component_test --action upload-monitor
+```
+
+Veya `component_test/` içinden doğrudan PlatformIO ile:
 
 ```bash
 cd component_test

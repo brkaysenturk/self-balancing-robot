@@ -12,60 +12,35 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
+from self_balancing_robot.webots_env import (
+    configure_webots_runtime_ini,
+    ensure_local_env_file,
+    find_project_root,
+    find_webots_executable,
+)
+
+ROOT = find_project_root(Path(__file__).resolve())
 WORLD_PATH = ROOT / "webots" / "worlds" / "self_balancing_robot.wbt"
-
-
-def find_webots_executable() -> str:
-    """Sistemdeki Webots calistirilabilir dosyasini bulur."""
-    env_path = os.environ.get("WEBOTS_EXECUTABLE") or os.environ.get("WEBOTS_HOME")
-    if env_path:
-        p = Path(env_path)
-        if p.is_file():
-            return str(p)
-        for sub in (
-            p / "msys64" / "mingw64" / "bin" / "webots.exe",
-            p / "webots.exe",
-            p / "bin" / "webots",
-        ):
-            if sub.is_file():
-                return str(sub)
-
-    which_path = shutil.which("webots")
-    if which_path and Path(which_path).is_file():
-        return which_path
-
-    candidates = (
-        Path(r"C:\Program Files\Webots\msys64\mingw64\bin\webots.exe"),
-        Path(r"C:\Program Files\Webots\webots.exe"),
-        Path("/usr/local/bin/webots"),
-        Path("/usr/bin/webots"),
-        Path("/snap/bin/webots"),
-        Path("/Applications/Webots.app/Contents/MacOS/webots"),
-    )
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-
-    raise FileNotFoundError(
-        "Webots calistirilabilir dosyasi bulunamadi! WEBOTS_EXECUTABLE ortam degiskenini ayarlayin."
-    )
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="self-balancing-robot",
-        description="YTU CDTP Self-Balancing Robot Unified Launcher (sim / test / plots)",
+        description="YTU CDTP Self-Balancing Robot Unified Launcher (sim / test / plots / setup-webots)",
     )
     parser.add_argument(
         "--mode",
-        choices=("sim", "test", "plots"),
+        choices=("sim", "test", "plots", "setup-webots"),
         default="sim",
-        help="Calistirma kipi: sim (Webots dijital ikiz), test (pytest), plots (300 DPI figurler)",
+        help="Calistirma kipi: sim (Webots dijital ikiz), test (pytest), plots (300 DPI figurler), setup-webots (runtime.ini)",
+    )
+    parser.add_argument(
+        "--python",
+        default=None,
+        help="setup-webots kipinde Webots runtime.ini COMMAND alani icin Python yolu (varsayilan: aktif Python)",
     )
     parser.add_argument(
         "--controller",
@@ -99,20 +74,34 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    root = find_project_root(Path(__file__).resolve())
+    world_path = root / "webots" / "worlds" / "self_balancing_robot.wbt"
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
 
+    if args.mode == "setup-webots":
+        env_file = ensure_local_env_file(root)
+        written = configure_webots_runtime_ini(root, python_executable=args.python)
+        if env_file is not None:
+            print(f"[SETUP] Yerel .env hazir: {env_file}")
+        for ini_path in written:
+            print(f"[SETUP] Webots runtime.ini yazildi: {ini_path}")
+        if not written:
+            print("[UYARI] Hicbir Webots kontrolcu dizini bulunamadi.", file=sys.stderr)
+            return 1
+        return 0
+
     if args.mode == "test":
         cmd = [sys.executable, "-B", "-m", "pytest", "tests/", "-q"]
-        return subprocess.run(cmd, cwd=str(ROOT), env=env, check=False).returncode
+        return subprocess.run(cmd, cwd=str(root), env=env, check=False).returncode
 
     if args.mode == "plots":
         env.setdefault("MPLBACKEND", "Agg")
-        cmd = [sys.executable, "-B", str(ROOT / "analysis" / "comparison" / "plot_tuned_system.py")]
-        return subprocess.run(cmd, cwd=str(ROOT), env=env, check=False).returncode
+        cmd = [sys.executable, "-B", str(root / "analysis" / "comparison" / "plot_tuned_system.py")]
+        return subprocess.run(cmd, cwd=str(root), env=env, check=False).returncode
 
-    if not WORLD_PATH.is_file():
-        print(f"[HATA] Webots dunya dosyasi bulunamadi: {WORLD_PATH}", file=sys.stderr)
+    if not world_path.is_file():
+        print(f"[HATA] Webots dunya dosyasi bulunamadi: {world_path}", file=sys.stderr)
         return 1
 
     try:
@@ -129,13 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         cmd.append("--batch")
     if args.no_rendering:
         cmd.append("--no-rendering")
-    cmd.append(str(WORLD_PATH))
+    cmd.append(str(world_path))
 
     print(
         f"[LAUNCHER] Webots baslatiliyor (controller={args.controller.upper()}, "
         f"dob={'ON' if args.dob else 'OFF'})..."
     )
-    return subprocess.run(cmd, cwd=str(ROOT), env=env, check=False).returncode
+    return subprocess.run(cmd, cwd=str(root), env=env, check=False).returncode
 
 
 if __name__ == "__main__":
