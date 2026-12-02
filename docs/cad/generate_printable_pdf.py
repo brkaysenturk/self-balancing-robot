@@ -1,27 +1,33 @@
-"""Generate 1:1 scale printable A4 PDF templates for manual 5 mm Dekota cutting.
-
-Each page corresponds to an exact 150mm x 100mm layer formatted on A4 (210mm x 297mm),
-derived directly from `generate_chassis.plates()` so SVG, DXF, and PDF never drift.
-Features include:
-- Exact 1:1 scale with 50mm calibration check ruler
-- Centerlines, drill crosshairs with exact M4 hole marks (dia 4.4mm, 8mm inset)
-- Cable duct (36x12mm) through-cut outlines on Decks 1-3 (solid Deck 4)
-- Component footprint reference outlines (bare ESP32 DevKit V1, no shield)
-- Outer boundary cut lines with R5 rounded corners
+"""
+================================================================================
+MODUL: 1:1 OLCEKLI YAZDIRILABILIR A4 DEKOTA KESIM SABLONU URETECİ (PDF)
+================================================================================
+5 mm Dekota el kesimi icin 1:1 olcekli yazdirilabilir A4 PDF sablonlari uretir.
+Her sayfa dogrudan `generate_chassis.plates()` ciktisindan turetilen
+150 mm x 100 mm katmana karsilik gelir; boylece SVG, DXF ve PDF her zaman
+birebir eszamanli kalir.
+================================================================================
 """
 
+import importlib.util
 from pathlib import Path
-import sys
 
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 import matplotlib.pyplot as plt
 
 CAD_DIR = Path(__file__).resolve().parent
-if str(CAD_DIR) not in sys.path:
-    sys.path.insert(0, str(CAD_DIR))
 
-from generate_chassis import plates  # noqa: E402
+
+def _load_chassis_plates():
+    spec = importlib.util.spec_from_file_location("generate_chassis", CAD_DIR / "generate_chassis.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.plates
+
+
+plates = _load_chassis_plates()
 
 OUTPUT_PDF = CAD_DIR / "dekota_kesim_sablonu_1e1_A4.pdf"
 DECK2_ONLY_PDF = CAD_DIR / "dekota_katman2_tek_1e1_A4.pdf"

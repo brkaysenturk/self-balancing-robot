@@ -1,14 +1,14 @@
 # PID ve Çoklu Modül Ayarı: 2 Aşamalı Webots Optuna Boru Hattı
 
-Mevcut aktif v2.2 kazançları `self_balancing_robot/config.py` (SSOT) ve `esp32/robot/include/robot_config.h` içinde korunur ve kontrolcüler tarafından okunur:
-- **Kaskad PID (`Trial #118` + `max_pitch_target = 0.040`):** `KP_VOLT = 38.1611`, `KD_VOLT = 0.9242`, `KV_VEL = 0.9761`, `KP_POS = 0.1151`, `KP_VEL_DRIVE = 0.9801`, `KI_VEL_TRIM = 0.0075` (`push v_slew = 15.50 V/s`, `wb_pid = 2.0560`).
-- **5-Durumlu LQI (`Trial #120`):** `k_x = 7.1696`, `k_v = 32.0590`, `k_theta = 39.2067`, `k_theta_dot = 0.6542`, `k_i = 5.9046` (`push v_slew = 15.74 V/s`, `wb_lqi = 2.5088`).
-- **Paylaşılan DOB (`Trial #63`, varsayılan kapalı):** `dob_omega = 0.2520`, `dob_q_omega = 3.8065`, `dob_max_slew_rad_s = 0.0367`, `dob_max_angle_rad = 0.0201` (`wb_lqi_dob = 2.3685`, `wb_pid_dob = 2.1740`).
-- **Dönüş ve Düz Gidiş Yönelim (`Trial #95`):** `KP_TURN = 0.2025`, `KI_TURN = 11.6539`, `KP_YAW_HOLD = 1.7261`, `TURN_FRICTION_TANH_GAIN = 11.4494`, `TURN_DAMPING_KE_RATIO = 0.3721`, `MAX_TURN_VOLTS = 3.00 V` (`wb_trn = 3.3877`).
-- **38 kHz IR Homing (`Trial #77` + etkin `dock_align_tolerance_rad`):** `kp_ir_turn = 2.9647`, `kp_bearing_turn = 4.1326`, `cruise_speed_mps = 0.0830`, `creep_speed_mps = 0.1155`, `max_homing_turn_rate = 1.5882`, `dock_align_tolerance_rad = 0.0435` (`wb_hom = 7.9660`).
-- **Sensör Füzyonu (`Trial #71` — düzeltilmiş montaj-ofsetli ortak `PID+LQI`):** `kf_q_angle = 1.303e-7`, `kf_q_bias = 1.328e-8`, `kf_r_accel = 0.003237`, `rate_ema_alpha = 0.9839` (`wb_fus = 3.3873`).
+Mevcut aktif v2.3 kazançları `self_balancing_robot/config.py` (SSOT) ve `esp32/robot/include/robot_config.h` içinde korunur ve kontrolcüler tarafından okunur:
+- **Kaskad PID (`Trial #154` + `max_pitch_target = 0.040`):** `KP_VOLT = 24.7725`, `KD_VOLT = 0.6354`, `KV_VEL = 0.6864`, `KP_POS = 0.3392`, `KP_VEL_DRIVE = 0.8252`, `KI_VEL_TRIM = 0.0757` (`wb_pid = 1.7866`).
+- **5-Durumlu LQI (`Trial #145`):** `k_x = 11.4386`, `k_v = 28.3310`, `k_theta = 29.2071`, `k_theta_dot = 0.9776`, `k_i = 3.8641` (`wb_lqi = 1.8822`).
+- **Paylaşılan DOB (`Trial #115`, varsayılan kapalı):** `dob_omega = 0.3871`, `dob_q_omega = 2.5796`, `dob_max_slew_rad_s = 0.0075`, `dob_max_angle_rad = 0.0294` (`wb_dob = 2.3420`).
+- **Dönüş ve Düz Gidiş Yönelim (`Trial #91`):** `KP_TURN = 1.6694`, `KI_TURN = 11.5009`, `KP_YAW_HOLD = 4.3313`, `TURN_FRICTION_TANH_GAIN = 13.5592`, `TURN_DAMPING_KE_RATIO = 0.3815`, `MAX_TURN_VOLTS = 3.00 V` (`wb_trn = 1.9034`).
+- **38 kHz IR Homing (`Trial #19` + etkin `dock_align_tolerance_rad`):** `kp_ir_turn = 7.0622`, `kp_bearing_turn = 4.1886`, `cruise_speed_mps = 0.1029`, `creep_speed_mps = 0.0814`, `max_homing_turn_rate = 1.5643`, `dock_align_tolerance_rad = 0.0539` (`wb_hom = 1.3553`).
+- **Sensör Füzyonu (`Trial #97` — düzeltilmiş montaj-ofsetli ortak `PID+LQI`):** `kf_q_angle = 5.4957e-7`, `kf_q_bias = 2.7912e-8`, `kf_r_accel = 0.001508`, `rate_ema_alpha = 0.9837` (`wb_fus = 3.0938`).
 
-> **Not (v2.2 İki Aşamalı Şartname Uyumlu Optuna Boru Hattı):** Sistemdeki tüm ayarlanabilir bloklar için [analysis/optuna_registry.py](../analysis/optuna_registry.py) SSOT kayıt defteri (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`) ve [analysis/run_optuna_pipeline.py](../analysis/run_optuna_pipeline.py) ana orkestratörü kullanılır. Simülasyon ve Optuna boru hattı tekil ve her zaman gerçekçi donanım modeliyle (`5 ms` IMU gecikmesi, `3 ms` eyleyici gecikmesi, `1.5 derece` dişli boşluğu, `1320 PPR` nicemleme, `0.20 Ohm` pil iç direnci) çalışır. Birleşik senaryo paketi şartname isterleriyle birebir uyumludur (`tilt_pos10`/`tilt_neg10` +/-10 derece 10 s toparlanma, `+/-1.5 N` itme, simetrik `0.8-1.2 m` ileri/geri sürüş ve `3 s` duruş, `~90 derece` dönüş, `30 cm` / `+55 derece` marjlı 3 pozlu IR homing; şartname dışı `4.0 N` testi kaldırılmıştır). `fusion` çalışması `--base-controller both` ile hem `PID` hem `LQI` üzerinde ortak puanlanır ve `est_err_arr` montaj-ofseti düzeltmesiyle (`pitch_deg - (true_pitch_deg + domain_pitch_offset_deg)`) gerçek Kalman kestirim hatasını ölçer; paralel Webots işçileri `--no-rendering`, 30 denemelik temiz parti yenileme (`max_trials_per_worker_batch = 30`) ve `90 s` stall watchdog kullanır:
+> **Not (v2.3 İki Aşamalı Şartname Uyumlu Optuna Boru Hattı):** Sistemdeki tüm ayarlanabilir bloklar için [analysis/optuna_registry.py](../analysis/optuna_registry.py) SSOT kayıt defteri (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`) ve [analysis/run_optuna_pipeline.py](../analysis/run_optuna_pipeline.py) ana orkestratörü kullanılır. Simülasyon ve Optuna boru hattı tekil ve her zaman gerçekçi donanım modeliyle (`5 ms` IMU gecikmesi, `3 ms` eyleyici gecikmesi, `1.5 derece` dişli boşluğu, `1320 PPR` nicemleme, `0.20 Ohm` pil iç direnci) çalışır. Birleşik senaryo paketi şartname isterleriyle birebir uyumludur (`tilt_pos10`/`tilt_neg10` +/-10 derece 10 s toparlanma, `+/-1.5 N` itme, simetrik `0.8-1.2 m` ileri/geri sürüş ve `3 s` duruş, `~90 derece` dönüş, `30 cm` / `+55 derece` marjlı 3 pozlu IR homing; şartname dışı `4.0 N` testi kaldırılmıştır). `fusion` çalışması `--base-controller both` ile hem `PID` hem `LQI` üzerinde ortak puanlanır ve `est_err_arr` montaj-ofseti düzeltmesiyle (`pitch_deg - (true_pitch_deg + domain_pitch_offset_deg)`) gerçek Kalman kestirim hatasını ölçer; paralel Webots işçileri `--no-rendering`, 30 denemelik temiz parti yenileme (`max_trials_per_worker_batch = 30`) ve `90 s` stall watchdog kullanır:
 >
 > ```text
 > python -B analysis/run_optuna_pipeline.py --dry-run --study all
@@ -32,7 +32,7 @@ Tekil çalışmalarda `--out-dir` ve `--port` belirtilebilir (`analysis/controll
 
 Her aday, `analysis/controllers/pid/simulation_runner.py` ve `analysis/controllers/optimize_controllers.py`
 üzerinden gerçek Webots fizik motorunda denge, iki yönlü 1.5 N / 80 ms itme, ileri/geri sürüş-frenleme,
-dönüş ve sağlamlık senaryolarında ölçülür. Boyuta ölçekli deneme bütçesi (`20 * d`) ve çok değişkenli
+dönüş ve sağlamlık senaryolarında ölçülür. Boyuta ölçekli deneme bütçesi (Webots `30 * d`, Python presweep `60 * d`) ve çok değişkenli
 Optuna TPE örneklemesi kullanılır; çalışma süresi Webots hızına bağlıdır.
 
 Kutu/eğim, tam örnekleme ve kayma denetimleri korunur. Puan, ağırlıklı senaryo maliyetlerini

@@ -5,11 +5,13 @@ All notable changes to the YTU ÇDTP Two-Wheeled Self-Balancing Patient Support 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
 ## [2.3] - 2026-12-02
 
 ### Added
-- **Cross-Platform Setup, Modular Packaging & Firmware Helper (`setup_env.sh`, `self_balancing_robot/webots_env.py`, `esp32/build_firmware.py`, `pyproject.toml`, `tests/platform/test_portability.py`):** Separated zero-dependency core runtime (`pip install -e .`) from optional extras (`analysis`, `optuna`, `test`, `firmware`, `all`), added Linux/macOS installer (`setup_env.sh`), unified Webots `runtime.ini` resolver (`--mode setup-webots`), cross-platform PlatformIO CLI builder (`esp32/build_firmware.py` pinned to `espressif32@8.0.0`), and expanded automated tests to `97` (`91` unit + `6` Webots).
-- **Webots Event Log HUD (`webots/controllers/webots_self_balancing_robot/event_log_hud.py`, `tests/platform/test_event_log_hud.py`):** Added live Webots HUD telemetry/event log overlay with dedicated unit tests.
+- **Cross-Platform Setup, Modular Packaging & Firmware Helper (`setup_env.sh`, `self_balancing_robot/webots_env.py`, `esp32/build_firmware.py`, `pyproject.toml`, `tests/platform/test_portability.py`):** Separated zero-dependency core runtime (`pip install -e .`) from optional extras (`analysis`, `optuna`, `test`, `firmware`, `all`), added Linux/macOS installer (`setup_env.sh`), unified Webots `runtime.ini` resolver (`--mode setup-webots`), cross-platform PlatformIO CLI builder (`esp32/build_firmware.py` pinned to `espressif32@8.0.0`), and expanded automated tests to `99` (`93` unit + `6` Webots).
+- **Webots Controller Mode HUD (`webots/controllers/webots_self_balancing_robot/webots_self_balancing_robot.py`, `tests/webots/test_mode_hud.py`):** Replaced the event log overlay with a single centered top controller mode banner (PID yellow, LQI green) and dedicated unit tests.
 
 ### Changed
 - **Full 6-Subsystem `30 * d` Webots Optuna Retuning (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`, `analysis/controllers/lqi/lqi_gains.json`, `analysis/controllers/optuna_utils.py`, `analysis/optuna_registry.py`):** Scaled Optuna trial budgets from `20 * d` to `30 * d` (Webots) / `60 * d` (Python presweep) and promoted all 6 canonical Webots Optuna studies in SSOT parity between Python and ESP32 C++:
@@ -19,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Shared Momentum DOB (`dob` Trial #115, `120` trials, default OFF):** `dob_omega = 0.3871`, `dob_q_omega = 2.5796`, `dob_max_slew_rad_s = 0.0075`, `dob_max_angle_rad = 0.0294` (`cost: 2.3879 -> 2.3420`).
   - **Differential Turning (`turning` Trial #91, `150` trials):** `kp_turn = 1.6694`, `ki_turn = 11.5009`, `kp_yaw_hold = 4.3313`, `turn_friction_tanh_gain = 13.5592`, `turn_damping_ke_ratio = 0.3815` (`cost: 1.9613 -> 1.9034`).
   - **38 kHz IR Homing (`homing` Trial #19, `180` trials):** `kp_ir_turn = 7.0622`, `kp_bearing_turn = 4.1886`, `cruise_speed_mps = 0.1029`, `creep_speed_mps = 0.0814`, `max_homing_turn_rate = 1.5643`, `dock_align_tolerance_rad = 0.0539` (`cost: 1.7006 -> 1.3553`, `-20.3%`).
-- **SSOT MATLAB JSON, SVG Diagrams & Documentation Sync (`analysis/matlab/ssot_params.json`, `docs/assets/*.svg`, `AGENTS.md`, `README.md`):** Regenerated `ssot_params.json` and vector architecture/flowchart SVGs from `v2.3` `CONFIG`, fixed broken TOC anchor and stale log paths, and synced all tests and CI (`91` unit + `6` Webots).
+- **SSOT MATLAB JSON, SVG Diagrams & Documentation Sync (`analysis/matlab/ssot_params.json`, `docs/assets/*.svg`, `AGENTS.md`, `README.md`):** Regenerated `ssot_params.json` and vector architecture/flowchart SVGs from `v2.3` `CONFIG`, fixed broken TOC anchor and stale log paths, and synced all tests and CI (`93` unit + `6` Webots).
 
 ## [2.2.0] - 2026-11-30
 

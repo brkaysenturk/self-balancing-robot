@@ -1,7 +1,11 @@
-"""Generate matching millimetre SVG/DXF drawings using only the standard library.
-
-CUT_* entities are through cuts; REFERENCE and POCKET are not through cuts.
-Board footprints are placement envelopes, not measured mounting patterns.
+"""
+================================================================================
+MODUL: DEKOTA SASI MILIMETRIK SVG VE DXF CIZIM URETECİ
+================================================================================
+Yalnizca Python standart kutuphanesi ile birebir olcekli SVG/DXF katman
+cizimleri uretir. `CUT_*` ogeleri tam kesimdir; `REFERENCE` ve `POCKET`
+tam kesim degildir. Kart izdusumleri montaj deligi degil yerlesim zarfidir.
+================================================================================
 """
 
 import argparse
