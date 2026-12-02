@@ -10,6 +10,7 @@ Self-Balancing Robot dijital ikiz simulasyonunu, birim/entegrasyon testlerini ve
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -87,18 +88,41 @@ def main(argv: list[str] | None = None) -> int:
         for ini_path in written:
             print(f"[SETUP] Webots runtime.ini yazildi: {ini_path}")
         if not written:
-            print("[UYARI] Hicbir Webots kontrolcu dizini bulunamadi.", file=sys.stderr)
+            print(
+                "[UYARI] Hicbir Webots kontrolcu dizini bulunamadi. "
+                "Bu komutu depo kok dizini icinden calistirdiginizdan emin olun.",
+                file=sys.stderr,
+            )
             return 1
         return 0
 
     if args.mode == "test":
+        if importlib.util.find_spec("pytest") is None:
+            print(
+                "[HATA] pytest kurulu degil. Kurmak icin: pip install -e \".[test]\"",
+                file=sys.stderr,
+            )
+            return 1
         cmd = [sys.executable, "-B", "-m", "pytest", "tests/", "-q"]
-        return subprocess.run(cmd, cwd=str(root), env=env, check=False).returncode
+        res = subprocess.run(cmd, cwd=str(root), env=env, check=False)
+        if res.returncode != 0 and not (root / "tests").is_dir():
+            print(
+                f"[HATA] tests/ dizini bulunamadi ({root}). --mode test yalnizca depo kokunde calisir.",
+                file=sys.stderr,
+            )
+        return res.returncode
 
     if args.mode == "plots":
         env.setdefault("MPLBACKEND", "Agg")
-        cmd = [sys.executable, "-B", str(root / "analysis" / "comparison" / "plot_tuned_system.py")]
-        return subprocess.run(cmd, cwd=str(root), env=env, check=False).returncode
+        plot_script = root / "analysis" / "comparison" / "plot_tuned_system.py"
+        cmd = [sys.executable, "-B", str(plot_script)]
+        res = subprocess.run(cmd, cwd=str(root), env=env, check=False)
+        if res.returncode != 0 and not plot_script.is_file():
+            print(
+                f"[HATA] Analiz grafik betigi bulunamadi: {plot_script}. --mode plots yalnizca depo kokunde calisir.",
+                file=sys.stderr,
+            )
+        return res.returncode
 
     if not world_path.is_file():
         print(f"[HATA] Webots dunya dosyasi bulunamadi: {world_path}", file=sys.stderr)

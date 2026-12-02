@@ -13,15 +13,13 @@ uygular; canli gecisler icin `sync_from()` bumpless transfer destegi sunar.
 ================================================================================
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-import json
-import math
-import os
-from pathlib import Path
 
 from ._drive_base import _DifferentialDriveBase
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import clamp
+from .env_overrides import load_dob_env_overrides, load_lqi_env_overrides, load_turn_env_overrides
 
 
 @dataclass(frozen=True)
@@ -62,28 +60,23 @@ class LQIController(_DifferentialDriveBase):
         self.k_theta_dot: float = active_gains.k_theta_dot
         self.k_i: float = active_gains.k_i
 
-        # Tekrarlanabilir DARE denemeleri için harici JSON kazanç yükleme desteği
-        gains_file = os.environ.get("LQI_GAINS_FILE")
-        if gains_file:
-            raw = json.loads(Path(gains_file).read_text(encoding="utf-8"))
-            allowed = ("k_x", "k_v", "k_theta", "k_theta_dot", "k_i")
-            for key in allowed:
-                if key not in raw:
-                    raise ValueError(f"LQI gains file missing key: {key}")
-                val = raw[key]
-                if (
-                    isinstance(val, bool)
-                    or not isinstance(val, (int, float))
-                    or not math.isfinite(val)
-                    or val <= 0
-                ):
-                    raise ValueError(f"Invalid LQI gain {key}: {val}")
-                setattr(self, key, float(val))
-
         # LQI iç durumları
         self.z_integral: float = 0.0
         self.last_ref_saturated: bool = False
         self.last_u_fwd: float = 0.0
+
+    @classmethod
+    def from_env(
+        cls,
+        cfg: RobotConfig = CONFIG,
+        gains: LQIGains | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> "LQIController":
+        """`LQI_GAINS_FILE`, `TURN_PARAMS_FILE` ve `DOB_PARAMS_FILE` ortam degiskenleriyle ornekler."""
+        resolved = load_lqi_env_overrides(cfg, env)
+        resolved = load_turn_env_overrides(resolved, env)
+        resolved = load_dob_env_overrides(resolved, env)
+        return cls(resolved, gains=gains)
 
     def sync_from(self, other: object) -> None:
         """

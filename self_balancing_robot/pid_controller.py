@@ -8,20 +8,17 @@ belirleyen, enkoder geri beslemeli denge oncelikli PI donus kontrol katmanidir.
 ================================================================================
 """
 
-import json
-import math
-import os
-from pathlib import Path
+from collections.abc import Mapping
 
 from ._drive_base import _DifferentialDriveBase
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import clamp
+from .env_overrides import load_dob_env_overrides, load_pid_env_overrides, load_turn_env_overrides
 
 
 class PIDController(_DifferentialDriveBase):
     """
-    PWM/gerilim tabanlı kaskad PID denge ve PI dönüş kontrol algoritması.
-    Donanım aktarımı ve ölçüme dayalı kalibrasyon henüz yapılmadı.
+    ESP32/Webots eslikli PWM/gerilim tabanlı kaskad PID denge ve PI dönüş kontrol algoritması.
     """
 
     def __init__(self, cfg: RobotConfig = CONFIG):
@@ -38,36 +35,19 @@ class PIDController(_DifferentialDriveBase):
         self.MAX_PITCH_TRIM: float = cfg.control.max_pitch_trim
         self.MAX_TOTAL_PITCH_TARGET: float = cfg.control.max_total_pitch_target
 
-        # Tekrarlanabilir optimizasyon koşuları için harici parametre dosyası desteği
-        parameter_file = os.environ.get("PID_PARAMS_FILE")
-        if parameter_file:
-            values = json.loads(Path(parameter_file).read_text(encoding="utf-8"))
-            allowed = {"KP_VOLT", "KD_VOLT", "KV_VEL", "KP_POS", "KP_VEL_DRIVE"}
-            if set(values) != allowed:
-                raise ValueError("Parameter file must contain exactly the five voltage gains")
-            for key, value in values.items():
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or value <= 0
-                ):
-                    raise ValueError(f"Invalid gain: {key}")
-                setattr(self, key, float(value))
-
-        trim_gain_env = os.environ.get("PID_TRIM_GAIN")
-        if trim_gain_env is not None and trim_gain_env.strip() != "":
-            try:
-                trim_gain = float(trim_gain_env)
-            except ValueError as exc:
-                raise ValueError(f"Invalid PID_TRIM_GAIN: {trim_gain_env!r}") from exc
-            if not math.isfinite(trim_gain) or trim_gain < 0.0:
-                raise ValueError(f"Invalid PID_TRIM_GAIN: {trim_gain_env!r}")
-            self.KI_VEL_TRIM = trim_gain
-
         # Durum değişkenleri
         self.pitch_trim: float = 0.0
         self.last_pitch_target: float = 0.0
+
+    @classmethod
+    def from_env(
+        cls, cfg: RobotConfig = CONFIG, env: Mapping[str, str] | None = None
+    ) -> "PIDController":
+        """`PID_PARAMS_FILE`, `PID_TRIM_GAIN`, `TURN_PARAMS_FILE` ve `DOB_PARAMS_FILE` ile ornekler."""
+        resolved = load_pid_env_overrides(cfg, env)
+        resolved = load_turn_env_overrides(resolved, env)
+        resolved = load_dob_env_overrides(resolved, env)
+        return cls(resolved)
 
     def sync_from(self, other: object) -> None:
         """

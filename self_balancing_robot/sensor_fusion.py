@@ -8,12 +8,11 @@ acisini ve EMA filtreli acisal hizi deterministik olarak kestiren saf moduldur.
 ================================================================================
 """
 
-import json
+from collections.abc import Mapping
 import math
-import os
-from pathlib import Path
 
 from .config import CONFIG, RobotConfig
+from .env_overrides import load_fusion_env_overrides
 
 
 class SensorFusion:
@@ -50,36 +49,21 @@ class SensorFusion:
     def from_config(cls, cfg: RobotConfig = CONFIG) -> "SensorFusion":
         """CONFIG.fusion parametreleriyle SensorFusion örneği oluşturur."""
         f = cfg.fusion
-        kwargs: dict[str, float] = {
-            "rate_ema_alpha": f.rate_ema_alpha,
-            "min_accel_z_g": f.min_accel_z_g,
-            "kf_q_angle": f.kf_q_angle,
-            "kf_q_bias": f.kf_q_bias,
-            "kf_r_accel": f.kf_r_accel,
-            "imu_height_m": f.imu_height_m,
-        }
-        fusion_params_file = os.environ.get("FUSION_PARAMS_FILE")
-        if fusion_params_file:
-            values = json.loads(Path(fusion_params_file).read_text(encoding="utf-8"))
-            allowed = {"kf_q_angle", "kf_q_bias", "kf_r_accel", "rate_ema_alpha"}
-            if not isinstance(values, dict) or not values:
-                raise ValueError("FUSION_PARAMS_FILE must contain a non-empty JSON object")
-            unknown = set(values) - allowed
-            if unknown:
-                raise ValueError(f"Unknown fusion parameter keys: {sorted(unknown)}")
-            for key, value in values.items():
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or float(value) <= 0.0
-                ):
-                    raise ValueError(f"Invalid fusion parameter {key}: {value!r}")
-                val_f = float(value)
-                if key == "rate_ema_alpha" and val_f > 1.0:
-                    raise ValueError(f"Invalid fusion parameter {key}: {value!r}")
-                kwargs[key] = val_f
-        return cls(**kwargs)
+        return cls(
+            rate_ema_alpha=f.rate_ema_alpha,
+            min_accel_z_g=f.min_accel_z_g,
+            kf_q_angle=f.kf_q_angle,
+            kf_q_bias=f.kf_q_bias,
+            kf_r_accel=f.kf_r_accel,
+            imu_height_m=f.imu_height_m,
+        )
+
+    @classmethod
+    def from_env(
+        cls, cfg: RobotConfig = CONFIG, env: Mapping[str, str] | None = None
+    ) -> "SensorFusion":
+        """`FUSION_PARAMS_FILE` ortam degiskeniyle SensorFusion ornegi olusturur."""
+        return cls.from_config(load_fusion_env_overrides(cfg, env))
 
     def update(
         self,

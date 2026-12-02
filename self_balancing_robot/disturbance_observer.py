@@ -15,13 +15,11 @@ aninda `set_enabled()` ile darbesiz (bumpless) gecis desteklenir.
 ================================================================================
 """
 
-import json
-import math
-import os
-from pathlib import Path
+from collections.abc import Mapping
 
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import clamp
+from .env_overrides import load_dob_env_overrides
 
 
 class DisturbanceObserver:
@@ -39,29 +37,17 @@ class DisturbanceObserver:
         self.c_w: float = c.dob_c_w
         self.vel_ema_alpha: float = cfg.fusion.rate_ema_alpha
 
-        dob_params_file = os.environ.get("DOB_PARAMS_FILE")
-        if dob_params_file:
-            values = json.loads(Path(dob_params_file).read_text(encoding="utf-8"))
-            allowed = {"omega", "q_omega", "max_slew_rad_s", "max_angle_rad"}
-            if not isinstance(values, dict) or not values:
-                raise ValueError("DOB_PARAMS_FILE must contain a non-empty JSON object")
-            unknown = set(values) - allowed
-            if unknown:
-                raise ValueError(f"Unknown DOB parameter keys: {sorted(unknown)}")
-            for key, value in values.items():
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or value <= 0
-                ):
-                    raise ValueError(f"Invalid DOB parameter {key}: {value!r}")
-                setattr(self, key, float(value))
-
         self.z_dob: float = 0.0
         self.v_ema: float = 0.0
         self.d_theta_hat: float = 0.0
         self._initialized: bool = False
+
+    @classmethod
+    def from_env(
+        cls, cfg: RobotConfig = CONFIG, env: Mapping[str, str] | None = None
+    ) -> "DisturbanceObserver":
+        """`DOB_PARAMS_FILE` ortam degiskeniyle DisturbanceObserver ornegi olusturur."""
+        return cls(load_dob_env_overrides(cfg, env))
 
     def set_enabled(
         self, enabled: bool, v_raw: float = 0.0, pitch_rate: float = 0.0

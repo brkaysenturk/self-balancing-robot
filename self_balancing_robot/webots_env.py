@@ -42,6 +42,34 @@ def find_project_root(anchor: Path | None = None) -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+def resolve_runtime_root(anchor: Path | None = None) -> Path:
+    """
+    Calisma zamani log/cikti kokunu cozumler.
+    Gercek bir depo icindeyse depo kokunu dondurur; editable olmayan wheel
+    (`site-packages` / `dist-packages`) kurulumunda ise `Path.cwd()` kullanir.
+    """
+    candidates: list[Path] = []
+    if anchor is not None:
+        a = Path(anchor).resolve()
+        candidates.append(a if a.is_dir() else a.parent)
+    candidates.append(Path(__file__).resolve().parent)
+    candidates.append(Path.cwd().resolve())
+
+    seen: set[Path] = set()
+    for start in candidates:
+        for parent in (start, *start.parents):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            if (parent / WORLD_REL_PATH).is_file() or (parent / "pyproject.toml").is_file():
+                return parent
+
+    module_parts = {p.lower() for p in Path(__file__).resolve().parts}
+    if "site-packages" in module_parts or "dist-packages" in module_parts:
+        return Path.cwd().resolve()
+    return Path(__file__).resolve().parents[1]
+
+
 def _walk_up_for_webots_root(path: Path) -> Path | None:
     """Bir calistirici/dizin yolunun ebeveynlerinde `lib/controller` iceren Webots kokunu arar."""
     resolved = path.resolve()

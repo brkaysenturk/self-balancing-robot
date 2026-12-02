@@ -12,14 +12,13 @@ otonom yanaşma komutlarını (`desired_v`, `desired_turn`) üretir.
 ================================================================================
 """
 
-from dataclasses import dataclass, replace as dc_replace
-import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 import math
-import os
-from pathlib import Path
 
 from .config import CONFIG, RobotConfig
 from .dc_motor_model import clamp
+from .env_overrides import load_homing_env_overrides
 
 
 @dataclass(frozen=True)
@@ -43,6 +42,70 @@ class IRReading:
     sees_right_led: bool = False # Sağ IR LED (b"R") paket kimliği algılandı mı?
 
 
+@dataclass(frozen=True)
+class IRReceiverSample:
+    """Donanim/simulator bagimsiz tek bir TSOP2238 alici gozlemi."""
+
+    intensity: float | None
+    sees_left_led: bool = False
+    sees_right_led: bool = False
+
+
+def decode_ir_packets(
+    packets: Sequence[tuple[bytes | bytearray | str, float, Sequence[float]]],
+    fov_half_deg: float,
+) -> IRReceiverSample:
+    """
+    Ham `(payload, signal_strength, emitter_direction)` paket listesini
+    16-seviyeli nicelemeli `IRReceiverSample` ozetine donusturur.
+    """
+    if not packets:
+        return IRReceiverSample(intensity=None, sees_left_led=False, sees_right_led=False)
+
+    fov_half_rad = math.radians(fov_half_deg)
+    saw_left_led = False
+    saw_right_led = False
+    max_intensity = 0.0
+
+    for raw_payload, raw_strength, dir_vec in packets:
+        if isinstance(raw_payload, (bytes, bytearray)):
+            payload = bytes(raw_payload)
+        else:
+            payload = str(raw_payload).encode("utf-8", errors="ignore")
+
+        strength = float(raw_strength)
+        if not dir_vec or len(dir_vec) < 3 or strength <= 0.0:
+            continue
+
+        cos_recv = clamp(float(dir_vec[0]), -1.0, 1.0)
+        d_sq = 1.0 / max(strength, 1e-6)
+        d_est = math.sqrt(d_sq)
+        eff_fov_half_rad = (
+            max(fov_half_rad, math.radians(82.0)) if d_est < 0.16 else fov_half_rad
+        )
+        cos_fov = math.cos(eff_fov_half_rad)
+        if cos_recv <= cos_fov:
+            continue
+
+        recv_gain = (cos_recv - cos_fov) / (1.0 - cos_fov)
+        atten = 1.0 / (1.0 + 4.5 * d_sq)
+        pkt_intensity = float(clamp(recv_gain * atten, 0.0, 1.0))
+        if pkt_intensity > max_intensity:
+            max_intensity = pkt_intensity
+
+        if b"L" in payload:
+            saw_left_led = True
+        elif b"R" in payload:
+            saw_right_led = True
+
+    quantized = round(clamp(max_intensity, 0.0, 1.0) * 16.0) / 16.0
+    return IRReceiverSample(
+        intensity=quantized,
+        sees_left_led=saw_left_led,
+        sees_right_led=saw_right_led,
+    )
+
+
 class IRHomingController:
     """
     2x TSOP2238 alıcı, 1x TCRT5000 yakınlık sensörü ve çift 38 kHz IR verici tabanlı
@@ -50,33 +113,6 @@ class IRHomingController:
     """
 
     def __init__(self, cfg: RobotConfig = CONFIG):
-        homing_params_file = os.environ.get("HOMING_PARAMS_FILE")
-        if homing_params_file:
-            values = json.loads(Path(homing_params_file).read_text(encoding="utf-8"))
-            allowed = {
-                "kp_ir_turn",
-                "kp_bearing_turn",
-                "cruise_speed_mps",
-                "creep_speed_mps",
-                "max_homing_turn_rate",
-                "dock_align_tolerance_rad",
-            }
-            if not isinstance(values, dict) or not values:
-                raise ValueError("HOMING_PARAMS_FILE must contain a non-empty JSON object")
-            unknown = set(values) - allowed
-            if unknown:
-                raise ValueError(f"Unknown homing parameter keys: {sorted(unknown)}")
-            overrides: dict[str, float] = {}
-            for key, value in values.items():
-                if (
-                    isinstance(value, bool)
-                    or not isinstance(value, (int, float))
-                    or not math.isfinite(value)
-                    or float(value) <= 0.0
-                ):
-                    raise ValueError(f"Invalid homing parameter {key}: {value!r}")
-                overrides[key] = float(value)
-            cfg = dc_replace(cfg, homing=dc_replace(cfg.homing, **overrides))
         self.cfg = cfg
         self.active: bool = False
         self.docked: bool = False
@@ -92,6 +128,13 @@ class IRHomingController:
         self._centerline_straightening: bool = False
         self._straighten_steps: int = 0
         self._straighten_cooldown_steps: int = 0
+
+    @classmethod
+    def from_env(
+        cls, cfg: RobotConfig = CONFIG, env: Mapping[str, str] | None = None
+    ) -> "IRHomingController":
+        """`HOMING_PARAMS_FILE` ortam degiskeniyle IRHomingController ornegi olusturur."""
+        return cls(load_homing_env_overrides(cfg, env))
 
     def start(self) -> None:
         """IR yanaşma modunu başlatır."""
@@ -130,76 +173,28 @@ class IRHomingController:
             return
         self.odo_yaw += yaw_rate * dt
 
-    def _read_receiver_device(self, dev: object) -> tuple[float | None, bool, bool]:
-        """
-        Webots Receiver kuyruğundaki her paketin payload (`b"L"` / `b"R"`) kimliğini,
-        sinyal gücünü ve geliş yönünü okuyarak yoğunluk ve LED kimliklerini döndürür.
-        """
-        if dev is None:
-            return None, False, False
-        fov_half_rad = math.radians(self.cfg.homing.receiver_fov_half_deg)
-        any_packet = False
-        saw_left_led = False
-        saw_right_led = False
-        max_intensity = 0.0
-
-        while dev.getQueueLength() > 0:
-            any_packet = True
-            payload: bytes = b""
-            if hasattr(dev, "getBytes"):
-                raw = dev.getBytes()
-                if isinstance(raw, (bytes, bytearray)):
-                    payload = bytes(raw)
-                elif isinstance(raw, str):
-                    payload = raw.encode("utf-8", errors="ignore")
-            elif hasattr(dev, "getString"):
-                payload = str(dev.getString()).encode("utf-8", errors="ignore")
-
-            strength = float(dev.getSignalStrength())
-            dir_vec = dev.getEmitterDirection()
-            dev.nextPacket()
-            if not dir_vec or len(dir_vec) < 3 or strength <= 0.0:
-                continue
-
-            cos_recv = clamp(float(dir_vec[0]), -1.0, 1.0)
-            d_sq = 1.0 / max(strength, 1e-6)
-            d_est = math.sqrt(d_sq)
-            eff_fov_half_rad = (
-                max(fov_half_rad, math.radians(82.0)) if d_est < 0.16 else fov_half_rad
-            )
-            cos_fov = math.cos(eff_fov_half_rad)
-            if cos_recv <= cos_fov:
-                continue
-
-            recv_gain = (cos_recv - cos_fov) / (1.0 - cos_fov)
-            atten = 1.0 / (1.0 + 4.5 * d_sq)
-            pkt_intensity = float(clamp(recv_gain * atten, 0.0, 1.0))
-            if pkt_intensity > max_intensity:
-                max_intensity = pkt_intensity
-
-            if b"L" in payload:
-                saw_left_led = True
-            elif b"R" in payload:
-                saw_right_led = True
-
-        if not any_packet:
-            return None, False, False
-        quantized = round(clamp(max_intensity, 0.0, 1.0) * 16.0) / 16.0
-        return quantized, saw_left_led, saw_right_led
-
-    def observe_webots_receivers(
+    def observe_receiver_samples(
         self,
-        tsop_left_dev: object,
-        tsop_right_dev: object,
+        left_sample: IRReceiverSample | None,
+        right_sample: IRReceiverSample | None,
         tcrt5000_raw: float | None = None,
     ) -> IRReading:
         """
-        Yalnızca Webots donanım sensörlerinden (`tsop_left`, `tsop_right`, `tcrt5000`)
-        paket kimliği (`L`/`R`), diferansiyel sinyal şiddeti ve yakınlık okur.
-        Supervisor konum/yönelim verisi kullanmaz.
+        Soyutlanmis TSOP2238 alici gozlemlerini (`IRReceiverSample`) ve TCRT5000
+        yakinlik degerini isleyerek `IRReading` uretir (Webots API bagimliligi yoktur).
         """
-        pkt_left, l_sees_l, l_sees_r = self._read_receiver_device(tsop_left_dev)
-        pkt_right, r_sees_l, r_sees_r = self._read_receiver_device(tsop_right_dev)
+        if left_sample is None:
+            left_sample = IRReceiverSample(intensity=None)
+        if right_sample is None:
+            right_sample = IRReceiverSample(intensity=None)
+
+        pkt_left = left_sample.intensity
+        l_sees_l = left_sample.sees_left_led
+        l_sees_r = left_sample.sees_right_led
+
+        pkt_right = right_sample.intensity
+        r_sees_l = right_sample.sees_left_led
+        r_sees_r = right_sample.sees_right_led
 
         raw_left = pkt_left if pkt_left is not None else 0.0
         raw_right = pkt_right if pkt_right is not None else 0.0

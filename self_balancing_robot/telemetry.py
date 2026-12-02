@@ -13,12 +13,15 @@ kaydeder:
 import os
 from pathlib import Path
 
+from self_balancing_robot.webots_env import resolve_runtime_root
+
 
 class TelemetryLogger:
     """Zaman serisi CSV telemetri kayıt yöneticisi."""
 
     def __init__(self, filename: str = "simulation_telemetry.csv", command_unit: str = "volts"):
-        default_log_dir = Path(__file__).resolve().parent.parent / "logs"
+        env_log_dir = os.environ.get("SELF_BALANCING_ROBOT_LOG_DIR", "").strip()
+        default_log_dir = Path(env_log_dir) if env_log_dir else (resolve_runtime_root() / "logs")
         file_path = Path(filename)
         if not file_path.is_absolute():
             file_path = default_log_dir / file_path
