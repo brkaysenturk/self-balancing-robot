@@ -437,10 +437,10 @@ void teleopTask(void* parameter) {
             Serial.println("[ARM] Robot dik konumda; odometri sifirlandi ve motorlar aktif edildi.");
         }
         if (events & EVT_SWITCH_LQI) {
-            Serial.println("[CTRL] Aktif Kontrolcu: LQI (5-Durumlu DARE #71, darbesiz gecis)");
+            Serial.println("[CTRL] Aktif Kontrolcu: LQI (5-Durumlu DARE Trial #145, darbesiz gecis)");
         }
         if (events & EVT_SWITCH_PID) {
-            Serial.println("[CTRL] Aktif Kontrolcu: PID (Kaskad Optuna #100, darbesiz gecis)");
+            Serial.println("[CTRL] Aktif Kontrolcu: PID (Kaskad Optuna Trial #154, darbesiz gecis)");
         }
         if (events & EVT_DOB_ON) {
             Serial.println("[DOB] Bozucu Gozlemleyicisi: AKTIF");
@@ -455,7 +455,10 @@ void teleopTask(void* parameter) {
             Serial.println("[IR_HOMING] Otonom yanasma manuel komutla durduruldu.");
         }
         if (events & EVT_HOMING_TIMEOUT) {
-            Serial.println("[IR_HOMING] Emniyet zaman asimi (12s doldu)! Yanasma iptal edildi.");
+            Serial.printf(
+                "[IR_HOMING] Emniyet zaman asimi (%lus doldu)! Yanasma iptal edildi.\n",
+                (unsigned long)(HOMING_DOCK_TIMEOUT_MS / 1000U)
+            );
         }
 
         robot_comm.printTelemetry(snap_imu, snap_odo, snap_ctrl, snap_mode);

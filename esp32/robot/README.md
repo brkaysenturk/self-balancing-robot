@@ -2,7 +2,7 @@
 
 Bu dizin, Yıldız Teknik Üniversitesi ÇDTP İki Tekerlekli Hasta Destek ve İlaç Taşıma Denge Robotunun **ESP32 DevKit V1** üzerinde çalışan, FreeRTOS tabanlı gerçek zamanlı gömülü kontrol yazılımını içerir.
 
-Simülasyonda ([Webots R2025a](../../webots/worlds/self_balancing_robot.wbt)) birleşik donanım-sadakatli plant üzerinde doğrulanan v2.0 kaskad PID (`66.0000 / 0.7800`), 5-durumlu ayrık zamanlı LQI (Optuna Direct Trial #119), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB` Round-2 Trial #63, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi (Trial #64), motor ters EMK ileri beslemesi (masaüstü ölçümlü `KE_MOTOR = 0.01135`, `DEADBAND_VOLTS = 0.628 V`) ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür. Tüm kazançlar Python `config.py` (SSOT) ile [robot_config.h](include/robot_config.h) arasında birebir eşzamanlıdır.
+Simülasyonda ([Webots R2025a](../../webots/worlds/self_balancing_robot.wbt)) birleşik donanım-sadakatli plant üzerinde doğrulanan v2.3 kaskad PID (`24.7725 / 0.6354`, Trial #154), 5-durumlu ayrık zamanlı LQI (Optuna Trial #145), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB` Trial #115, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi (Trial #97), motor ters EMK ileri beslemesi (masaüstü ölçümlü `KE_MOTOR = 0.01135`, `DEADBAND_VOLTS = 0.628 V`) ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür. Tüm kazançlar Python `config.py` (SSOT) ile [robot_config.h](include/robot_config.h) arasında birebir eşzamanlıdır.
 
 ---
 
@@ -17,7 +17,7 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
   |  2. 2-Durumlu [pitch, gyro_bias] Kalman Füzyonu + Kol İvmesi Düzeltmesi |
   |  3. 4x Quadrature Enkoder Odometrisi (1320 PPR, M/T Düşük Hız Kestirimi)|
   |  4. 36.0 Derece Devrilme Kilitlemeli (Latching) E-Stop Denetimi         |
-  |  5. Canlı Seçilebilir v2.0 Kaskad PID veya 5-Durumlu LQI (Trial #119)     |
+  |  5. Canlı Seçilebilir v2.3 Kaskad PID (#154) veya 5-Durumlu LQI (#145)    |
   |  6. Opsiyonel Açısal-Momentum DOB (Varsayılan Kapalı, [O] Tuşu)         |
   |  7. Ters EMK İleri Beslemesi (%85) ve Kalkış Sürtünme Telafisi           |
   |  8. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı (v2 / v3 API Uyumlu)    |
@@ -46,9 +46,9 @@ esp32/robot/
 │   ├── motor_driver.h        # TB6612FNG 20 kHz LEDC PWM motor sürücüsü
 │   ├── encoder_reader.h      # JGB37 4x quadrature kesme (M/T hız) ve odometri başlığı
 │   ├── drive_base_helper.h   # Ortak sürüş tabanı, kayan çıpa ve Back-EMF headroom yardımcıları
-│   ├── disturbance_observer.h# Paylaşılan açısal-momentum DOB (Round-2 Trial #63, varsayılan kapalı)
-│   ├── pid_controller.h      # Kaskad PID (v2.0 SSOT), pitch trim histerezisi ve LQI handoff
-│   ├── lqi_controller.h      # 5-durumlu ayrık LQI (Trial #119) ve PID handoff kontrolcüsü
+│   ├── disturbance_observer.h# Paylaşılan açısal-momentum DOB (Trial #115, varsayılan kapalı)
+│   ├── pid_controller.h      # Kaskad PID (v2.3 SSOT), pitch trim histerezisi ve LQI handoff
+│   ├── lqi_controller.h      # 5-durumlu ayrık LQI (Trial #145) ve PID handoff kontrolcüsü
 │   ├── ir_homing.h           # Modül C: 38 kHz TSOP2238 + TCRT5000 (2.5 cm) IR yanaşma
 │   └── robot_comm.h          # Seri port klavye ([M]/[O] dahil) ve ESP-NOW köprüsü
 ├── src/

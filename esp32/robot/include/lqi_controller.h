@@ -10,9 +10,9 @@
  * ================================================================================
  * 5-DURUMLU AYRIK ZAMANLI LQI DENGE VE PI DONUS KONTROLCUSU
  * ================================================================================
- * DARE (Discrete Algebraic Riccati Equation - Trial #71) cozumuyle elde edilen
+ * DARE (Discrete Algebraic Riccati Equation - Trial #145) cozumuyle elde edilen
  * 5 durumlu [pos_err, vel, pitch, pitch_rate, z_int] tam durum geri beslemeli
- * kontrol yasasini, opsiyonel DOB (Trial #39), %85 ters EMK ileri beslemesi,
+ * kontrol yasasini, opsiyonel DOB (Trial #115), %85 ters EMK ileri beslemesi,
  * surtunme telafisi ve denge oncelikli diferansiyel PI donus katmaniyla birlestirir.
  *
  * Kaskad PID ile canli darbesiz gecisler icin `syncFromPID()` destekler.

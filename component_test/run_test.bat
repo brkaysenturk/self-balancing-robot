@@ -1,19 +1,20 @@
 @echo off
 setlocal enabledelayedexpansion
 chcp 65001 >nul
+set PYTHONDONTWRITEBYTECODE=1
 cd /d "%~dp0"
 
 set "PY_CMD=python"
 if exist "..\venv\Scripts\python.exe" (
-    "..\venv\Scripts\python.exe" -m platformio --version >nul 2>&1
+    "..\venv\Scripts\python.exe" -B -m platformio --version >nul 2>&1
     if !errorlevel! equ 0 set "PY_CMD=..\venv\Scripts\python.exe"
 )
 
-%PY_CMD% -m platformio --version >nul 2>&1
+%PY_CMD% -B -m platformio --version >nul 2>&1
 if errorlevel 1 (
     echo [HATA] PlatformIO bulunamadi!
     echo Kurmak icin: python -m pip install platformio
-    pause
+    if not defined CI pause
     exit /b 1
 )
 
@@ -40,39 +41,39 @@ goto MENU
 :UPLOAD_AND_MONITOR
 echo.
 echo [1/2] Derleniyor ve ESP32'ye yukleniyor...
-%PY_CMD% -m platformio run -t upload
+%PY_CMD% -B -m platformio run -t upload
 if errorlevel 1 (
     echo.
     echo [HATA] Yukleme basarisiz! ESP32 kablosunu ve COM portunu kontrol edin.
-    pause
+    if not defined CI pause
     goto MENU
 )
 echo.
 echo [2/2] Seri Monitor aciliyor (Cikmak icin Ctrl+C)...
 echo.
-%PY_CMD% -m platformio device monitor -b 115200
-pause
+%PY_CMD% -B -m platformio device monitor -b 115200
+if not defined CI pause
 goto MENU
 
 :MONITOR_ONLY
 echo.
 echo Seri Monitor aciliyor (Cikmak icin Ctrl+C)...
 echo.
-%PY_CMD% -m platformio device monitor -b 115200
-pause
+%PY_CMD% -B -m platformio device monitor -b 115200
+if not defined CI pause
 goto MENU
 
 :BUILD_ONLY
 echo.
 echo Derleniyor...
-%PY_CMD% -m platformio run
+%PY_CMD% -B -m platformio run
 echo.
-pause
+if not defined CI pause
 goto MENU
 
 :LIST_PORTS
 echo.
-%PY_CMD% -m platformio device list
+%PY_CMD% -B -m platformio device list
 echo.
-pause
+if not defined CI pause
 goto MENU

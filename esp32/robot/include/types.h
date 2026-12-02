@@ -66,8 +66,8 @@ typedef struct {
 
 // Aktif Denge Kontrolcusu Secimi
 typedef enum {
-    CTRL_PID = 0,           // Kaskad Gerilim PID Kontrolcusu (Varsayilan, Optuna #100)
-    CTRL_LQI = 1            // 5-Durumlu Ayrik Zamanli LQI Kontrolcusu (DARE #71)
+    CTRL_PID = 0,           // Kaskad Gerilim PID Kontrolcusu (Varsayilan, Optuna Trial #154)
+    CTRL_LQI = 1            // 5-Durumlu Ayrik Zamanli LQI Kontrolcusu (Optuna Trial #145)
 } ControllerType_t;
 
 // Denge Kontrolcusu Cikis Durumu (PID veya LQI + Opsiyonel DOB)
