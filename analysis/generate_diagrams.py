@@ -227,11 +227,11 @@ def build_system_architecture() -> None:
     L = _load_lqi()
     svg = SVG(1600, 1140)
 
-    svg.text(40, 34, "Self-Balancing Medicine Carrier Robot - System Architecture (v1.3)", size=21, color=INK, weight="bold")
+    svg.text(40, 34, "Self-Balancing Medicine Carrier Robot - System Architecture (v2.3)", size=21, color=INK, weight="bold")
     svg.text(
         40,
         57,
-        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#118) & 5-State LQI (#120) + Optional DOB (#63) | 2x TSOP2238 + TCRT5000",
+        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#154) & 5-State LQI (#145) + Optional DOB (#115) | 2x TSOP2238 + TCRT5000",
         size=11.8,
         color=NOTE,
     )
@@ -264,10 +264,10 @@ def build_system_architecture() -> None:
     )
     svg.card(
         1072, 112, 482, 146,
-        "5x WAGO 221-415 & 36x12 mm Conduit Riser",
+        "2x WAGO 221-415 & 36x12 mm Conduit Riser",
         "Star-Point GND & Structural Box-Truss",
         [
-            "5x 5-way lever WAGO (12V, GND, 3.3V) + ESP32 GND pins",
+            "2x 5-way lever WAGO (+12V, Main GND) + Pertinaks 3.3V/GND rails",
             "36x12 mm internal vertical cable shaft across Decks 1-3",
             "4x M4 rods (8 mm inset) & 3 cm Deck 1 motor VM bus",
         ],
@@ -298,11 +298,11 @@ def build_system_architecture() -> None:
         "ESP32 Core 1 - Deterministic Stabilization & Homing (100 Hz / 10 ms)",
         "Real-Time Control Priority | FreeRTOS Core 1",
         [
-            f"2-State Kalman [pitch, gyro_bias] + arm comp (h={C.fusion.imu_height_m:.3f} m)",
-            f"Cascade PID (#100): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
-            f"5-State LQI (#120): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
-            f"Optional Momentum DOB (#63, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
-            f"85% Back-EMF FF + PI Turn (Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
+            f"2-State Kalman (#97) [pitch, gyro_bias] + arm comp (h={C.fusion.imu_height_m:.3f} m)",
+            f"Cascade PID (#154): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
+            f"5-State LQI (#145): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
+            f"Optional Momentum DOB (#115, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
+            f"85% Back-EMF FF + PI Turn (#91: Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
         ],
         "#0e7490",
         tag="pid / lqi / dob / main.cpp",
@@ -395,9 +395,9 @@ def build_system_architecture() -> None:
         "Unified Optuna TPE Suite",
         "optimize_controllers.py (Parallel Webots <extern>)",
         [
-            "Targets: pid, lqi, dob, fusion, turning, homing",
-            "v2.1 Optuna PID (#118) & LQI (#120) + Fusion",
-            "Shared Momentum DOB (#63), Turning (#95) & Homing (#79)",
+            "Targets: pid, lqi, dob, fusion, turning, homing (30*d)",
+            "v2.3 Optuna PID (#154), LQI (#145) & Fusion (#97)",
+            "Shared Momentum DOB (#115), Turning (#91) & Homing (#19)",
         ],
         "#0f766e",
         tag="analysis/controllers/",
@@ -409,7 +409,7 @@ def build_system_architecture() -> None:
         [
             "Unit, C++ parity & Webots hardware-fidelity tests",
             "GitHub Actions CI (Python 3.10-3.12 + Ruff + PIO)",
-            "14 thesis-style 300 DPI figures (Fig 1-8 & sweeps)",
+            "15 Python + 9 MATLAB 300 DPI thesis-style figures",
         ],
         "#0f766e",
         tag="tests/ & analysis/",
@@ -433,7 +433,7 @@ def build_state_flowchart() -> None:
     L = _load_lqi()
     svg = SVG(1440, 1140)
 
-    svg.text(40, 36, "Self-Balancing Medicine Carrier Robot - State Flow and Control Loop (v1.3)", size=21, color=INK, weight="bold")
+    svg.text(40, 36, "Self-Balancing Medicine Carrier Robot - State Flow and Control Loop (v2.3)", size=21, color=INK, weight="bold")
     svg.text(
         40,
         58,
@@ -518,7 +518,7 @@ def build_state_flowchart() -> None:
     svg.card(
         370, 562, 316, 94,
         "Cascade Voltage PID (Default)",
-        f"Optuna TPE #100 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
+        f"Optuna TPE #154 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
         [
             f"Hysteresis Hold PI + Trim (Ki_trim={C.control.ki_vel_trim:.4f})",
         ],
@@ -526,7 +526,7 @@ def build_state_flowchart() -> None:
     )
     svg.card(
         754, 562, 316, 94,
-        "5-State Discrete LQI (#120)",
+        "5-State Discrete LQI (#145)",
         f"kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
         [
             "Conditional 5th state z_int anti-windup",
@@ -539,7 +539,7 @@ def build_state_flowchart() -> None:
     svg.rect(370, 668, 700, 48, "#FFFBEB", "#B45309", rx=8, sw=1.3, dash="6 3")
     svg.text(
         720, 687,
-        "[O] Optional Shared Angular-Momentum DOB (Trial #63 - Default: OFF)",
+        "[O] Optional Shared Angular-Momentum DOB (Trial #115 - Default: OFF)",
         size=11.5, color="#B45309", weight="bold", anchor="middle",
     )
     svg.text(

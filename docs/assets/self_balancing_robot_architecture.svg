@@ -9,8 +9,8 @@
 <marker id="arrow-0F766E" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#0F766E"/></marker>
 </defs>
 <rect width="1600" height="1140" fill="#FFFFFF"/>
-<text x="40" y="34" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="21" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">Self-Balancing Medicine Carrier Robot - System Architecture (v1.3)</text>
-<text x="40" y="57" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="11.8" fill="#64748B" font-weight="normal" text-anchor="start" opacity="1.0">4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#118) &amp; 5-State LQI (#120) + Optional DOB (#63) | 2x TSOP2238 + TCRT5000</text>
+<text x="40" y="34" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="21" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">Self-Balancing Medicine Carrier Robot - System Architecture (v2.3)</text>
+<text x="40" y="57" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="11.8" fill="#64748B" font-weight="normal" text-anchor="start" opacity="1.0">4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#154) &amp; 5-State LQI (#145) + Optional DOB (#115) | 2x TSOP2238 + TCRT5000</text>
 <rect x="28" y="78" width="1544" height="198" rx="14" ry="14" fill="#FFF7ED" stroke="#FDBA74" stroke-width="1.2" stroke-dasharray="6 4" opacity="1.0"/>
 <text x="46" y="104" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="12.5" fill="#C2410C" font-weight="bold" text-anchor="start" opacity="1.0">1. POWER DISTRIBUTION AND PROTECTION LAYER (Deck 2 - Power Deck &amp; Conduit Riser)</text>
 <rect x="48" y="112" width="480" height="146" rx="10" ry="10" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.3" opacity="1.0"/>
@@ -31,9 +31,9 @@
 <text x="1026" y="248" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">Voltage Regulation</text>
 <rect x="1072" y="112" width="482" height="146" rx="10" ry="10" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.3" opacity="1.0"/>
 <rect x="1072" y="112" width="5" height="146" rx="2.5" ry="2.5" fill="#C2410C" stroke="none" stroke-width="0" opacity="1.0"/>
-<text x="1088" y="137" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">5x WAGO 221-415 &amp; 36x12 mm Conduit Riser</text>
+<text x="1088" y="137" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">2x WAGO 221-415 &amp; 36x12 mm Conduit Riser</text>
 <text x="1088" y="156" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.5" fill="#C2410C" font-weight="bold" text-anchor="start" opacity="1.0">Star-Point GND &amp; Structural Box-Truss</text>
-<text x="1088" y="176" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 5x 5-way lever WAGO (12V, GND, 3.3V) + ESP32 GND pins</text>
+<text x="1088" y="176" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 2x 5-way lever WAGO (+12V, Main GND) + Pertinaks 3.3V/GND rails</text>
 <text x="1088" y="193" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 36x12 mm internal vertical cable shaft across Decks 1-3</text>
 <text x="1088" y="210" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 4x M4 rods (8 mm inset) &amp; 3 cm Deck 1 motor VM bus</text>
 <text x="1540" y="248" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">Chassis &amp; Wiring</text>
@@ -59,11 +59,11 @@
 <rect x="862" y="340" width="5" height="218" rx="2.5" ry="2.5" fill="#0E7490" stroke="none" stroke-width="0" opacity="1.0"/>
 <text x="878" y="365" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">ESP32 Core 1 - Deterministic Stabilization &amp; Homing (100 Hz / 10 ms)</text>
 <text x="878" y="384" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.5" fill="#0E7490" font-weight="bold" text-anchor="start" opacity="1.0">Real-Time Control Priority | FreeRTOS Core 1</text>
-<text x="878" y="404" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 2-State Kalman [pitch, gyro_bias] + arm comp (h=0.083 m)</text>
-<text x="878" y="421" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Cascade PID (#100): Kp=38.16, Kd=0.92, Ki_trim=0.0075 &lt;-&gt; [M]</text>
-<text x="878" y="438" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 5-State LQI (#120): kx=7.17, kv=32.06, kth=39.21, ki=5.90</text>
-<text x="878" y="455" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Optional Momentum DOB (#63, Default: OFF, [O]): w=0.252, wQ=3.81</text>
-<text x="878" y="472" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 85% Back-EMF FF + PI Turn (Kp=0.20, Ki=11.65) | 36.0 deg E-Stop</text>
+<text x="878" y="404" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 2-State Kalman (#97) [pitch, gyro_bias] + arm comp (h=0.083 m)</text>
+<text x="878" y="421" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Cascade PID (#154): Kp=24.77, Kd=0.64, Ki_trim=0.0757 &lt;-&gt; [M]</text>
+<text x="878" y="438" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 5-State LQI (#145): kx=11.44, kv=28.33, kth=29.21, ki=3.86</text>
+<text x="878" y="455" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Optional Momentum DOB (#115, Default: OFF, [O]): w=0.387, wQ=2.58</text>
+<text x="878" y="472" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 85% Back-EMF FF + PI Turn (#91: Kp=1.67, Ki=11.50) | 36.0 deg E-Stop</text>
 <text x="1540" y="548" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">pid / lqi / dob / main.cpp</text>
 <path d="M 738 449 L 862 449" fill="none" stroke="#0E7490" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#arrow-0E7490)" marker-end="url(#arrow-0E7490)"/>
 <rect x="768.25" y="420" width="63.5" height="20" rx="5" ry="5" fill="#FFFFFF" stroke="#0E7490" stroke-width="1.1" opacity="1.0"/>
@@ -138,9 +138,9 @@
 <rect x="560" y="918" width="5" height="138" rx="2.5" ry="2.5" fill="#0F766E" stroke="none" stroke-width="0" opacity="1.0"/>
 <text x="576" y="943" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="start" opacity="1.0">Unified Optuna TPE Suite</text>
 <text x="576" y="962" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.5" fill="#0F766E" font-weight="bold" text-anchor="start" opacity="1.0">optimize_controllers.py (Parallel Webots &lt;extern&gt;)</text>
-<text x="576" y="982" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Targets: pid, lqi, dob, fusion, turning, homing</text>
-<text x="576" y="999" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- v2.1 Optuna PID (#118) &amp; LQI (#120) + Fusion</text>
-<text x="576" y="1016" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Shared Momentum DOB (#63), Turning (#95) &amp; Homing (#79)</text>
+<text x="576" y="982" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Targets: pid, lqi, dob, fusion, turning, homing (30*d)</text>
+<text x="576" y="999" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- v2.3 Optuna PID (#154), LQI (#145) &amp; Fusion (#97)</text>
+<text x="576" y="1016" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Shared Momentum DOB (#115), Turning (#91) &amp; Homing (#19)</text>
 <text x="1026" y="1046" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">analysis/controllers/</text>
 <rect x="1072" y="918" width="482" height="138" rx="10" ry="10" fill="#FFFFFF" stroke="#5EEAD4" stroke-width="1.3" opacity="1.0"/>
 <rect x="1072" y="918" width="5" height="138" rx="2.5" ry="2.5" fill="#0F766E" stroke="none" stroke-width="0" opacity="1.0"/>
@@ -148,7 +148,7 @@
 <text x="1088" y="962" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.5" fill="#0F766E" font-weight="bold" text-anchor="start" opacity="1.0">Pytest + C++ Parity + PlatformIO CI + 300 DPI</text>
 <text x="1088" y="982" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- Unit, C++ parity &amp; Webots hardware-fidelity tests</text>
 <text x="1088" y="999" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- GitHub Actions CI (Python 3.10-3.12 + Ruff + PIO)</text>
-<text x="1088" y="1016" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 14 thesis-style 300 DPI figures (Fig 1-8 &amp; sweeps)</text>
+<text x="1088" y="1016" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="10.8" fill="#334155" font-weight="normal" text-anchor="start" opacity="1.0">- 15 Python + 9 MATLAB 300 DPI thesis-style figures</text>
 <text x="1540" y="1046" font-family="Arial, Helvetica, Segoe UI, sans-serif" font-size="9" fill="#64748B" font-weight="normal" text-anchor="end" opacity="1.0">tests/ &amp; analysis/</text>
 <path d="M 528 987 L 560 987" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#arrow-0F766E)" marker-end="url(#arrow-0F766E)"/>
 <path d="M 1040 987 L 1072 987" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" marker-start="url(#arrow-0F766E)" marker-end="url(#arrow-0F766E)"/>
