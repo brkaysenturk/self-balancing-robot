@@ -6,7 +6,11 @@ import ast
 import importlib.util
 from pathlib import Path
 import sys
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 fallback (installed with pytest)
+    import tomli as tomllib  # type: ignore[no-redef]
 
 import pytest
 
