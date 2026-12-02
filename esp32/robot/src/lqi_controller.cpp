@@ -16,6 +16,7 @@ LQIController::LQIController()
       is_holding_pos_(true),
       last_ref_saturated_(false),
       was_turning_(false),
+      last_turn_sign_(0),
       dob_() {
 }
 
@@ -28,6 +29,7 @@ void LQIController::reset() {
     is_holding_pos_ = true;
     last_ref_saturated_ = false;
     was_turning_ = false;
+    last_turn_sign_ = 0;
     dob_.reset();
 }
 
@@ -39,6 +41,7 @@ void LQIController::syncFromPID(const PIDController& pid) {
     target_yaw_diff_ = pid.getTargetYawDiff();
     last_ref_saturated_ = false;
     was_turning_ = pid.wasTurning();
+    last_turn_sign_ = pid.lastTurnSign();
 
     const float z_int_max = (LQI_K_THETA * MAX_PITCH_TRIM_RAD) / fmaxf(LQI_K_I, 1e-6f);
     const float eq_volts = -LQI_K_THETA * pid.getPitchTrim();
@@ -148,6 +151,7 @@ void LQIController::compute(float pitch_angle_rad,
         &turn_integral_,
         &target_yaw_diff_,
         &was_turning_,
+        &last_turn_sign_,
         &turn_volts,
         &v_left,
         &v_right,

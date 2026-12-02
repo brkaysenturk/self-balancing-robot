@@ -44,8 +44,9 @@ static void updateOdo(OdometryState_t& odo, float omega_l, float omega_r, float 
     odo.linear_velocity_mps = raw_vel;
     odo.filtered_vel_mps = (1.0f - ODOMETRY_VEL_ALPHA) * odo.filtered_vel_mps + ODOMETRY_VEL_ALPHA * raw_vel;
     odo.linear_position_m += raw_vel * dt;
-    odo.turn_omega_rads = 0.5f * (omega_l - omega_r);
-    odo.yaw_diff_rad += odo.turn_omega_rads * dt;
+    float raw_turn = 0.5f * (omega_l - omega_r);
+    odo.yaw_diff_rad += raw_turn * dt;
+    odo.turn_omega_rads = (1.0f - TURN_OMEGA_ALPHA) * odo.turn_omega_rads + TURN_OMEGA_ALPHA * raw_turn;
 }
 
 int main() {

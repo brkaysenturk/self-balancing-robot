@@ -59,6 +59,7 @@ inline void mixTurnAndBackEmf(float u_volts,
                               float* turn_integral,
                               float* target_yaw_diff,
                               bool* was_turning,
+                              int8_t* last_turn_sign,
                               float* turn_volts_out,
                               float* v_left_out,
                               float* v_right_out,
@@ -74,12 +75,14 @@ inline void mixTurnAndBackEmf(float u_volts,
 
     const float target_turn = driveClamp(turn_command_rads, -TURN_SPEED_RADPS, TURN_SPEED_RADPS);
     float turn_volts = 0.0f;
-    const bool is_turning = (fabsf(target_turn) >= 0.001f);
-    if (is_turning != *was_turning) {
+    const int8_t turn_sign = (target_turn >= 0.001f) ? 1 : ((target_turn <= -0.001f) ? -1 : 0);
+    if (turn_sign != *last_turn_sign) {
         *turn_integral = 0.0f;
         *target_yaw_diff = odometry.yaw_diff_rad;
-        *was_turning = is_turning;
+        *last_turn_sign = turn_sign;
+        *was_turning = (turn_sign != 0);
     }
+    const bool is_turning = (turn_sign != 0);
 
     if (!is_turning) {
         *target_yaw_diff = driveClamp(

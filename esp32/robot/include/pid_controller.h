@@ -55,6 +55,7 @@ public:
     float getTurnIntegral() const { return turn_integral_; }
     float getTargetYawDiff() const { return target_yaw_diff_; }
     bool wasTurning() const { return was_turning_; }
+    int8_t lastTurnSign() const { return last_turn_sign_; }
 
 private:
     float target_pos_;
@@ -65,6 +66,7 @@ private:
     float target_yaw_diff_;
     bool is_holding_pos_;
     bool was_turning_;
+    int8_t last_turn_sign_;
     DisturbanceObserver dob_;
 
     static float clamp(float val, float min_val, float max_val);

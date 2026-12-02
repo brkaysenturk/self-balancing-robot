@@ -258,6 +258,49 @@ class IRHomingTests(unittest.TestCase):
             v_cd, _, _ = homing.compute_commands(reading)
             self.assertGreaterEqual(v_cd, 0.020)
 
+    def test_fov_drop_tie_does_not_falsely_zero_corridor_bias(self):
+        class _FakeReceiver:
+            def __init__(self, packets):
+                self._pkts = list(packets)
+
+            def getQueueLength(self):
+                return len(self._pkts)
+
+            def getBytes(self):
+                return self._pkts[0][0]
+
+            def getSignalStrength(self):
+                return self._pkts[0][1]
+
+            def getEmitterDirection(self):
+                return self._pkts[0][2]
+
+            def nextPacket(self):
+                self._pkts.pop(0)
+
+        homing = IRHomingController()
+        homing.start()
+        # Robot sol koridorda ilerlerken birkac adim L agirlikli oyu alir -> corridor_bias > 0.35
+        for _ in range(10):
+            rd = homing.observe_webots_receivers(
+                _FakeReceiver([(b"L", 9.0, [0.96, 0.0, 0.0])]),
+                _FakeReceiver([(b"L", 9.0, [0.65, 0.0, 0.0]), (b"R", 9.0, [0.64, 0.0, 0.0])]),
+                tcrt5000_raw=0.0,
+            )
+        self.assertGreater(rd.corridor_bias, 0.30)
+
+        # Buyuk yonelim acisinda sag goz yalniz R'yi cok zayif gorur, sol goz L'yi guclu gorur:
+        # l_votes == r_votes == 1 ama abs(ir_diff) >= 0.35 -> merkez koridor sanilmamali.
+        for _ in range(12):
+            rd_drop = homing.observe_webots_receivers(
+                _FakeReceiver([(b"L", 16.0, [0.95, 0.0, 0.0])]),
+                _FakeReceiver([(b"R", 16.0, [0.58, 0.0, 0.0])]),
+                tcrt5000_raw=0.0,
+            )
+            homing.compute_commands(rd_drop)
+        self.assertGreater(rd_drop.corridor_bias, 0.25)
+        self.assertFalse(homing._in_overlap_corridor)
+
 
 if __name__ == "__main__":
     unittest.main()

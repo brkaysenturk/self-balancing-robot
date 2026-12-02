@@ -200,7 +200,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
 
     // Durum 2 - ALIGN: Tek goz goruyorsa veya tarama sonrasi cift goz merkezlenene dek hizalan
     if (!(left_eye_seen && right_eye_seen)) {
-        if (!in_creep_) {
+        if (!in_creep_ && ir_sum < 0.55f) {
             aligning_in_place_ = true;
         }
     }
@@ -213,12 +213,18 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         target_bias = (r_votes == 0) ? 0.65f : 0.42f;
     } else if (r_votes > l_votes) {
         target_bias = (l_votes == 0) ? -0.65f : -0.42f;
+    } else if (l_votes == 1 && r_votes == 1 && fabsf(ir_diff) >= 0.35f &&
+               fabsf(corridor_bias_filt_) > 0.12f) {
+        target_bias = corridor_bias_filt_;
     }
     corridor_bias_filt_ = 0.65f * corridor_bias_filt_ + 0.35f * target_bias;
-    const bool in_overlap_corridor = (fabsf(corridor_bias_filt_) < 0.12f);
+    const bool in_overlap_corridor = (fabsf(corridor_bias_filt_) < 0.12f) &&
+                                     left_eye_seen && right_eye_seen &&
+                                     (fabsf(ir_diff) < 0.45f);
 
     const float align_exit_diff = fmaxf(0.06f, fminf(0.35f, HOMING_DOCK_ALIGN_TOL_RAD * 4.0f));
-    if (in_overlap_corridor && left_eye_seen && right_eye_seen && fabsf(ir_diff) <= align_exit_diff) {
+    if (in_overlap_corridor && left_eye_seen && right_eye_seen &&
+        !aligning_in_place_ && fabsf(ir_diff) <= align_exit_diff) {
         in_creep_ = true;
         aligning_in_place_ = false;
     }
@@ -233,8 +239,9 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         aligning_in_place_ = false;
     }
 
-    const float base_turn_gain = 0.5f * (HOMING_KP_IR_TURN + HOMING_KP_BEARING_TURN);
-    const float turn_gain = in_overlap_corridor ? (base_turn_gain + 1.90f) : (base_turn_gain + 1.25f);
+    const float turn_gain = (aligning_in_place_ || in_overlap_corridor)
+        ? HOMING_KP_IR_TURN
+        : HOMING_KP_BEARING_TURN;
     float raw_turn = turn_gain * turn_err;
     if (raw_turn > HOMING_MAX_TURN_RATE) {
         raw_turn = HOMING_MAX_TURN_RATE;
@@ -246,14 +253,14 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         straighten_cooldown_steps_--;
     }
     const bool rotate_first = (fabsf(turn_err) > 0.85f);
-    const float straighten_enter = fmaxf(0.08f, fminf(0.14f, HOMING_DOCK_ALIGN_TOL_RAD * 3.0f));
+    const float straighten_enter = fmaxf(0.06f, fminf(0.14f, HOMING_DOCK_ALIGN_TOL_RAD * 2.5f));
     bool centerline_straighten = (in_overlap_corridor && in_creep_ && (straighten_cooldown_steps_ == 0) && fabsf(ir_diff) > straighten_enter);
     if (centerline_straighten) {
         straighten_steps_++;
         if (straighten_steps_ >= 120) {
             centerline_straighten = false;
             straighten_steps_ = 0;
-            straighten_cooldown_steps_ = 150;
+            straighten_cooldown_steps_ = 120;
         }
     } else {
         straighten_steps_ = 0;
@@ -273,7 +280,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         if (corridor_gate < 0.32f) corridor_gate = 0.32f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
-        const float v_cmd = HOMING_CREEP_SPEED_MPS * 0.39f * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
+        const float v_cmd = HOMING_CREEP_SPEED_MPS * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
         *desired_v = fmaxf(0.020f, v_cmd);
         *desired_turn = raw_turn;
     } else {
@@ -282,8 +289,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         if (corridor_gate < 0.35f) corridor_gate = 0.35f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
-        const float v_cmd = HOMING_CRUISE_SPEED_MPS * 0.72f * corridor_gate * fmaxf(0.35f, cosf(turn_err * 1.5f));
-        *desired_v = fmaxf(0.028f, v_cmd);
+        const float v_cmd = HOMING_CRUISE_SPEED_MPS * corridor_gate * fmaxf(0.35f, cosf(turn_err * 1.5f));
+        *desired_v = fmaxf(0.024f, v_cmd);
         *desired_turn = raw_turn;
     }
 

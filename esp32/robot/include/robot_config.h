@@ -42,29 +42,29 @@
 // ================================================================================
 // 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
-// Birlesik Gercekci Donanim Profili (Webots Optuna Spec-Aligned PID #118 + LQI #120).
+// Birlesik Gercekci Donanim Profili (Webots Optuna Spec-Aligned PID #154 + LQI #145).
 // ESP32 varsayilan olarak PID (CTRL_PID) modunda kalkar; [M] ile canli LQI'ye gecilir.
-// Ic ve Dis Dongu Kaskad PID (100 Hz - Webots Optuna Spec-Aligned Trial #118)
-#define KP_VOLT                 38.1611f    // Donanim aci kazanci (V/rad) ~0.67 V/derece
-#define KD_VOLT                 0.9242f     // Donanim acisal hiz sonumleme kazanci (V/(rad/s))
-#define KP_POS                  0.1151f     // Durusta konumdan hedef egim kazanci (rad/m)
-#define KV_VEL                  0.9761f     // Durusta hiz sonumleme kazanci (rad/(m/s))
-#define KP_VEL_DRIVE            0.9801f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
-#define KI_VEL_TRIM             0.0075f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+// Ic ve Dis Dongu Kaskad PID (100 Hz - Webots Optuna Spec-Aligned Trial #154)
+#define KP_VOLT                 24.7725f    // Donanim aci kazanci (V/rad) ~0.43 V/derece
+#define KD_VOLT                 0.6354f     // Donanim acisal hiz sonumleme kazanci (V/(rad/s))
+#define KP_POS                  0.3392f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KV_VEL                  0.6864f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.8252f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0757f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
 
-// 5-Durumlu Ayrik Zamanli LQI (Webots Optuna Spec-Aligned Trial #120, [M])
-#define LQI_K_X                 7.1696f     // Donanim LQI konum geri beslemesi (V/m)
-#define LQI_K_V                 32.0590f    // Donanim LQI dogrusal hiz geri beslemesi (V/(m/s))
-#define LQI_K_THETA             39.2067f    // Donanim LQI govde egim acisi geri beslemesi (V/rad)
-#define LQI_K_THETA_DOT         0.6542f     // Donanim LQI govde acisal hiz sonumlemesi (V/(rad/s))
-#define LQI_K_I                 5.9046f     // Donanim LQI 5. durum konum/ofset integrali (V/(m*s))
+// 5-Durumlu Ayrik Zamanli LQI (Webots Optuna Spec-Aligned Trial #145, [M])
+#define LQI_K_X                 11.4386f    // Donanim LQI konum geri beslemesi (V/m)
+#define LQI_K_V                 28.3310f    // Donanim LQI dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             29.2071f    // Donanim LQI govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         0.9776f     // Donanim LQI govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 3.8641f     // Donanim LQI 5. durum konum/ofset integrali (V/(m*s))
 
-// Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Optuna Trial #63, Varsayilan Kapali)
+// Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Optuna Trial #115, Varsayilan Kapali)
 #define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
-#define DOB_OMEGA               0.2520f     // Momentum gozlemleyici bant genisligi (rad/s)
-#define DOB_Q_OMEGA             3.8065f     // 1. derece Q-filtre kesim frekansi (rad/s)
-#define DOB_MAX_SLEW_RAD_S      0.0367f     // Bozucu kestirimi azami degisim hizi (rad/s)
-#define DOB_MAX_ANGLE_RAD       0.0201f     // Bozucu esdeger aci kestirim tavani (~1.15 derece)
+#define DOB_OMEGA               0.3871f     // Momentum gozlemleyici bant genisligi (rad/s)
+#define DOB_Q_OMEGA             2.5796f     // 1. derece Q-filtre kesim frekansi (rad/s)
+#define DOB_MAX_SLEW_RAD_S      0.0075f     // Bozucu kestirimi azami degisim hizi (rad/s)
+#define DOB_MAX_ANGLE_RAD       0.0294f     // Bozucu esdeger aci kestirim tavani (~1.68 derece)
 #define DOB_C_V                 0.1961f     // Temas noktasi momentumu cizgisel hiz katsayisi (s^2/m)
 #define DOB_C_W                 0.0225f     // Temas noktasi momentumu acisal hiz katsayisi (s^2)
 
@@ -77,19 +77,20 @@
 #define HOLD_MAX_POS_ERR_M      0.1500f     // Buyuk itme sonrasi yumusak cipa yeniden hizalama siniri (m)
 #define HOLD_REANCHOR_VEL_MPS   0.1200f     // Yumusak cipa yeniden hizalama hiz esigi (m/s)
 #define ODOMETRY_VEL_ALPHA      0.1000f     // Tekerlek hiz kestirimi EMA filtre katsayisi
+#define TURN_OMEGA_ALPHA        0.3000f     // Diferansiyel donus hizi EMA filtre katsayisi
 #define STICTION_TANH_GAIN      1.5000f     // Hiz-kapili kalkis surtunme telafisi tanh egimi
 #define BREAKAWAY_OMEGA_RADPS   0.1500f     // Statik surtunme gecis tekerlek hiz esigi (rad/s)
 #define BACK_EMF_FF_RATIO       0.8500f     // Tekerlek basina ters EMK ileri besleme orani (%85)
 
-// Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu (Optuna Trial #95)
-#define KP_TURN                 0.2025f     // Donus hiz hatasi kazanci (V/(rad/s))
-#define KI_TURN                 11.6539f    // Donus integral kazanci (V/rad)
-#define KP_YAW_HOLD             1.7261f     // Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
+// Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu (Optuna Trial #91)
+#define KP_TURN                 1.6694f     // Donus hiz hatasi kazanci (V/(rad/s))
+#define KI_TURN                 11.5009f    // Donus integral kazanci (V/rad)
+#define KP_YAW_HOLD             4.3313f     // Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
 #define YAW_HOLD_MAX_ERR_RAD    0.5000f     // Duz gidis yonelim cipasi azami sapma siniri (rad)
 #define MAX_TURN_VOLTS          3.0000f     // Donus icin ayrilan tavan gerilim (V)
 #define TURN_INTEGRAL_LIMIT     2.6000f     // Donus anti-windup tavan gerilimi (V)
-#define TURN_FRICTION_TANH_GAIN 11.4494f    // Donus Coulomb surtunme tanh katsayisi
-#define TURN_DAMPING_KE_RATIO   0.3721f     // Donus viskoz/EMK sonumleme orani
+#define TURN_FRICTION_TANH_GAIN 13.5592f    // Donus Coulomb surtunme tanh katsayisi
+#define TURN_DAMPING_KE_RATIO   0.3815f     // Donus viskoz/EMK sonumleme orani
 
 // Komut Rampasi ve Yumusatma
 #define CMD_VEL_ALPHA           0.0400f     // Dogrusal hiz komut rampasi EMA katsayisi
@@ -126,12 +127,12 @@
 // ================================================================================
 // 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
 // ================================================================================
-// Joint PID+LQI Webots Optuna Trial #71 (5 ms DLPF + titreşim süzgeci)
-#define RATE_EMA_ALPHA          0.9839f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
+// Joint PID+LQI Webots Optuna Trial #97 (5 ms DLPF + titreşim süzgeci)
+#define RATE_EMA_ALPHA          0.9837f     // Jiroskop acisal hiz EMA alcak geciren filtre katsayisi
 #define MIN_ACCEL_Z_G           0.0100f     // atan2 tekillik emniyet esigi
-#define KF_Q_ANGLE              1.303e-7f   // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
-#define KF_Q_BIAS               1.328e-8f   // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
-#define KF_R_ACCEL              0.003237f   // Kalman ivmeolcer olcum varyansi (rad^2)
+#define KF_Q_ANGLE              5.4957e-7f  // Kalman aci surec gurultusu kovaryansi (rad^2 / 10ms)
+#define KF_Q_BIAS               2.7912e-8f  // Kalman gyro bias surec gurultusu ((rad/s)^2 / 10ms)
+#define KF_R_ACCEL              0.001508f   // Kalman ivmeolcer olcum varyansi (rad^2)
 #define IMU_HEIGHT_M            0.0830f     // MPU-6050 mil ekseninden yuksekligi (teget ivme kolu, m)
 #define PITCH_TRIM_STATIC_DEG   0.0f        // Gercek donanim statik denge acisi ofseti (derece)
 #define PITCH_TRIM_STEP_DEG     0.2f        // Seri '+' / '-' canli kalibrasyon adimi (derece)
@@ -140,18 +141,18 @@
 #define I2C_TIMEOUT_MS          5           // 400 kHz I2C kilitlenme zaman asimi (ms)
 
 // ================================================================================
-// 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING - Optuna Trial #77) PARAMETRELERI
+// 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING - Optuna Trial #19) PARAMETRELERI
 // ================================================================================
-#define HOMING_CRUISE_SPEED_MPS 0.0830f     // Uzak mesafe yaklasma hizi (m/s)
-#define HOMING_CREEP_SPEED_MPS  0.1155f     // Yakin mesafe (<30 cm) hassas yanasma hizi (m/s)
+#define HOMING_CRUISE_SPEED_MPS 0.1029f     // Koridor disi yaklasma hizi (m/s)
+#define HOMING_CREEP_SPEED_MPS  0.0814f     // Merkez koridor (<30 cm) hassas yanasma hizi (m/s)
 #define HOMING_FINAL_CREEP_MPS  0.013f      // Son 5.5 cm bolme golgesi sirasinda hold esigi ustu son surunme (m/s)
 #define HOMING_CREEP_BLIND_MS   3500U       // Son 5.5 cm yakin alan kor nokta duz surunme koruma penceresi (ms)
 #define HOMING_SEARCH_TURN_RATE 1.10f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
-#define HOMING_KP_IR_TURN       2.9647f     // Diferansiyel IR sinyali donus kazanci (rad/s)
-#define HOMING_KP_BEARING_TURN  4.1326f     // Yonelim acisi (bearing) donus kazanci (rad/s / rad)
-#define HOMING_MAX_TURN_RATE    1.5882f     // Yanasma sirasinda azami donus siniri (rad/s)
-#define HOMING_DOCK_ALIGN_TOL_RAD 0.0435f   // Hizalanma tamamlanma aci toleransi (~2.49 derece)
-#define HOMING_DOCK_TIMEOUT_MS  12000       // Otonom yanasma azami guvenlik zaman asimi (ms)
+#define HOMING_KP_IR_TURN       7.0622f     // Hizalama / merkez koridor diferansiyel IR donus kazanci (rad/s)
+#define HOMING_KP_BEARING_TURN  4.1886f     // Koridor disi merkeze yonlendirme donus kazanci (rad/s / rad)
+#define HOMING_MAX_TURN_RATE    1.5643f     // Yanasma sirasinda azami donus siniri (rad/s)
+#define HOMING_DOCK_ALIGN_TOL_RAD 0.0539f   // Hizalanma tamamlanma aci toleransi (~3.09 derece)
+#define HOMING_DOCK_TIMEOUT_MS  20000       // Otonom yanasma azami guvenlik zaman asimi (ms)
 #define IR_LEFT_MIN_US          400U        // Sol LED kisa burst alt suresi (us) - nominal 600 us
 #define IR_LEFT_MAX_US          900U        // Sol LED kisa burst ust suresi (us)
 #define IR_RIGHT_MIN_US         1100U       // Sag LED uzun burst alt suresi (us) - nominal 1400 us

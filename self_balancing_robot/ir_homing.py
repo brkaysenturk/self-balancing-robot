@@ -226,6 +226,14 @@ class IRHomingController:
             raw_bias = 0.65 if r_votes == 0 else 0.42
         elif r_votes > l_votes:
             raw_bias = -0.65 if l_votes == 0 else -0.42
+        elif (
+            l_votes == 1
+            and r_votes == 1
+            and abs(ir_diff) >= 0.35
+            and abs(self.corridor_bias_ema) > 0.12
+        ):
+            # Tek goz genis acida gorus alanindan dustugunde merkez koridor sanma; yon isaretini koru
+            raw_bias = self.corridor_bias_ema
         else:
             raw_bias = 0.0
         self.corridor_bias_ema = 0.80 * self.corridor_bias_ema + 0.20 * raw_bias
@@ -452,19 +460,31 @@ class IRHomingController:
 
         # Durum 2 — ALIGN: Tek göz görüyorsa veya tarama sonrası çift göz oturana dek yerinde döner.
         if not (left_seen and right_seen):
-            if not self.in_creep and reading.ir_sum < 0.85:
+            if not self.in_creep and reading.ir_sum < 0.55:
                 self.aligning_in_place = True
-
-        # Durum 3 & 4 — APPROACH / CREEP: Yakın alan şiddetine göre hassas yaklaşma
-        creep_ir_threshold = 1.864 / (1.0 + 4.5 * (hcfg.slowdown_distance_m ** 2)) - 0.175
-        if reading.ir_sum >= creep_ir_threshold or reading.distance_m <= hcfg.slowdown_distance_m:
-            self.in_creep = True
 
         if self._in_overlap_corridor:
             self._in_overlap_corridor = abs(reading.corridor_bias) < 0.18
         else:
-            self._in_overlap_corridor = abs(reading.corridor_bias) < 0.12
+            self._in_overlap_corridor = (
+                abs(reading.corridor_bias) < 0.12
+                and left_seen
+                and right_seen
+                and abs(reading.ir_diff) < 0.45
+            )
         in_overlap_corridor = self._in_overlap_corridor
+
+        align_exit_diff = max(0.06, min(0.35, hcfg.dock_align_tolerance_rad * 4.0))
+        # Durum 3 & 4 — APPROACH / CREEP: Ortusme koridorunda veya son 12 cm'de CREEP moduna gec
+        if (
+            in_overlap_corridor
+            and left_seen
+            and right_seen
+            and not self.aligning_in_place
+            and reading.distance_m <= hcfg.slowdown_distance_m
+        ) or reading.distance_m <= 0.12:
+            self.in_creep = True
+
         if self.aligning_in_place:
             # ALIGN sirasinda corridor_bias eklenmez; tek goz yakaladiginda
             # 0.55*ir_diff + 1.00*corridor_bias iptaliyle kilitlenmeyi onler.
@@ -478,7 +498,6 @@ class IRHomingController:
                 math.pi,
             )
 
-        align_exit_diff = max(0.06, min(0.35, hcfg.dock_align_tolerance_rad * 4.0))
         if (
             self.aligning_in_place
             and (left_seen and right_seen)
@@ -486,8 +505,11 @@ class IRHomingController:
         ):
             self.aligning_in_place = False
 
-        base_turn_gain = 0.5 * (hcfg.kp_ir_turn + hcfg.kp_bearing_turn)
-        turn_gain = (base_turn_gain + 1.90) if in_overlap_corridor else (base_turn_gain + 1.25)
+        turn_gain = (
+            hcfg.kp_ir_turn
+            if (self.aligning_in_place or in_overlap_corridor)
+            else hcfg.kp_bearing_turn
+        )
         desired_turn = clamp(
             turn_gain * turn_err,
             -hcfg.max_homing_turn_rate,
@@ -499,7 +521,7 @@ class IRHomingController:
         in_final_dock_zone = reading.distance_m <= 0.055
         if in_final_dock_zone:
             desired_turn = 0.0
-        elif in_overlap_corridor and self.in_creep and not self.aligning_in_place and abs(turn_err) < 0.025:
+        elif in_overlap_corridor and self.in_creep and not self.aligning_in_place and abs(turn_err) < 0.015:
             desired_turn = 0.0
 
         self._straighten_cooldown_steps = max(0, self._straighten_cooldown_steps - 1)
@@ -509,9 +531,9 @@ class IRHomingController:
             and not in_final_dock_zone
             and self._straighten_cooldown_steps == 0
         )
-        straighten_exit = max(0.04, min(0.08, hcfg.dock_align_tolerance_rad * 1.6))
+        straighten_exit = max(0.03, min(0.08, hcfg.dock_align_tolerance_rad * 1.4))
         straighten_enter = max(
-            straighten_exit + 0.04, min(0.14, hcfg.dock_align_tolerance_rad * 3.0)
+            straighten_exit + 0.03, min(0.14, hcfg.dock_align_tolerance_rad * 2.5)
         )
         if not can_straighten:
             self._centerline_straightening = False
@@ -525,7 +547,7 @@ class IRHomingController:
             if self._straighten_steps >= 120:
                 self._centerline_straightening = False
                 self._straighten_steps = 0
-                self._straighten_cooldown_steps = 150
+                self._straighten_cooldown_steps = 120
         else:
             self._straighten_steps = 0
         centerline_straighten = self._centerline_straightening
@@ -543,11 +565,9 @@ class IRHomingController:
                 if in_overlap_corridor
                 else clamp(1.0 - 1.3 * abs(reading.corridor_bias), 0.32, 1.0)
             )
-            optical_scale = clamp(0.94 - 0.38 * reading.ir_sum, 0.24, 0.39)
             desired_v = max(
                 0.020,
                 hcfg.creep_speed_mps
-                * optical_scale
                 * corridor_gate
                 * max(0.35, math.cos(turn_err * 2.0)),
             )
@@ -563,9 +583,8 @@ class IRHomingController:
                 else clamp(1.0 - 1.1 * abs(reading.corridor_bias), 0.35, 1.0)
             )
             desired_v = max(
-                0.028,
+                0.024,
                 hcfg.cruise_speed_mps
-                * 0.72
                 * corridor_gate
                 * max(0.35, math.cos(turn_err * 1.5)),
             )

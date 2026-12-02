@@ -16,6 +16,7 @@ PIDController::PIDController()
       target_yaw_diff_(0.0f),
       is_holding_pos_(true),
       was_turning_(false),
+      last_turn_sign_(0),
       dob_() {
 }
 
@@ -28,6 +29,7 @@ void PIDController::reset() {
     target_yaw_diff_ = 0.0f;
     is_holding_pos_ = true;
     was_turning_ = false;
+    last_turn_sign_ = 0;
     dob_.reset();
 }
 
@@ -38,6 +40,7 @@ void PIDController::syncFromLQI(const LQIController& lqi) {
     turn_integral_ = lqi.getTurnIntegral();
     target_yaw_diff_ = lqi.getTargetYawDiff();
     was_turning_ = lqi.wasTurning();
+    last_turn_sign_ = lqi.lastTurnSign();
 
     // LQI +LQI_K_I*z_int voltaji, LQI_K_THETA*pitch_trim_ esdegerine karsilik gelir
     const float eq_trim = (-LQI_K_I * lqi.getZIntegral()) / fmaxf(LQI_K_THETA, 1e-6f);
@@ -159,6 +162,7 @@ void PIDController::compute(float pitch_angle_rad,
         &turn_integral_,
         &target_yaw_diff_,
         &was_turning_,
+        &last_turn_sign_,
         &turn_volts,
         &v_left,
         &v_right,

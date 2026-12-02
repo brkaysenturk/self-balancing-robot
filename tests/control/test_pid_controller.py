@@ -43,7 +43,7 @@ class PIDControllerTests(unittest.TestCase):
         self.assertAlmostEqual((left + right) / 2.0, 0.0)
         # PI sönümleme + küçük yonelim tutma düzeltmesi + ters EMK ileri beslemesi
         expected_right = (
-            -(controller.KP_TURN + (controller.kp_yaw_hold + 0.25 * controller.KI_TURN * 0.01) * 0.01)
+            -(controller.KP_TURN * controller.turn_omega + (controller.kp_yaw_hold + 0.25 * controller.KI_TURN * 0.01) * 0.01)
             + 0.85 * controller.motor.ke_wheel
         )
         self.assertAlmostEqual(right, expected_right, places=6)
@@ -98,6 +98,16 @@ class PIDControllerTests(unittest.TestCase):
         # Ham aci 0.055 rad (>0.045), ancak trim ofsetine gore farki 0.025 < 0.045
         controller.compute(0.055, 0.0, 0.0, 0.0, 0.0, 0.01)
         self.assertGreater(controller.pitch_trim, 0.030)
+
+    def test_turn_direction_reversal_resets_integral(self):
+        controller = PIDController()
+        for _ in range(25):
+            controller.update_odometry(0.0, 0.0, 0.01)
+            controller.compute(0.0, 0.0, 0.0, 0.0, -1.2, 0.01)
+        self.assertLess(controller.turn_integral, -0.05)
+        # Sifirdan gecmeden dogrudan ters yone (+1.2) donus komutu integral birikimini sifirlar
+        controller.compute(0.0, 0.0, 0.0, 0.0, 1.2, 0.01)
+        self.assertGreater(controller.turn_integral, 0.0)
 
 
 if __name__ == "__main__":

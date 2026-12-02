@@ -52,6 +52,7 @@ private:
     int32_t prev_count_left_;
     int32_t prev_count_right_;
     float filtered_vel_;
+    float filtered_turn_omega_;
     float total_position_m_;
     float yaw_diff_rad_;
 };

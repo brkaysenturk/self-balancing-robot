@@ -71,6 +71,7 @@ EncoderReader::EncoderReader()
     : prev_count_left_(0),
       prev_count_right_(0),
       filtered_vel_(0.0f),
+      filtered_turn_omega_(0.0f),
       total_position_m_(0.0f),
       yaw_diff_rad_(0.0f) {
 }
@@ -112,6 +113,7 @@ void EncoderReader::reset() {
     prev_count_left_ = 0;
     prev_count_right_ = 0;
     filtered_vel_ = 0.0f;
+    filtered_turn_omega_ = 0.0f;
     total_position_m_ = 0.0f;
     yaw_diff_rad_ = 0.0f;
 }
@@ -195,8 +197,10 @@ void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state, float p
     filtered_vel_ = (1.0f - ODOMETRY_VEL_ALPHA) * filtered_vel_ + ODOMETRY_VEL_ALPHA * raw_vel;
 
     // Odometri durum yapisini doldur (+turn_omega = saga donus: sol +, sag -)
-    float turn_omega = (omega_l - omega_r) * 0.5f;
-    yaw_diff_rad_ += turn_omega * dt;
+    float raw_turn_omega = (omega_l - omega_r) * 0.5f;
+    yaw_diff_rad_ += raw_turn_omega * dt;
+    filtered_turn_omega_ = (1.0f - TURN_OMEGA_ALPHA) * filtered_turn_omega_ +
+                           TURN_OMEGA_ALPHA * raw_turn_omega;
 
     odo_state->enc_left_ticks = current_l;
     odo_state->enc_right_ticks = current_r;
@@ -205,6 +209,6 @@ void EncoderReader::updateOdometry(float dt, OdometryState_t* odo_state, float p
     odo_state->linear_velocity_mps = raw_vel;
     odo_state->filtered_vel_mps = filtered_vel_;
     odo_state->linear_position_m = total_position_m_;
-    odo_state->turn_omega_rads = turn_omega;
+    odo_state->turn_omega_rads = filtered_turn_omega_;
     odo_state->yaw_diff_rad = yaw_diff_rad_;
 }

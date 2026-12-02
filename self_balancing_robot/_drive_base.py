@@ -52,6 +52,7 @@ class _DifferentialDriveBase:
         self.hold_max_pos_err: float = c.hold_max_pos_err
         self.hold_reanchor_vel: float = c.hold_reanchor_vel
         self.odometry_vel_alpha: float = c.odometry_vel_alpha
+        self.turn_omega_alpha: float = c.turn_omega_alpha
         self.stiction_tanh_gain: float = c.stiction_tanh_gain
         self.back_emf_ff_ratio: float = c.back_emf_ff_ratio
 
@@ -80,6 +81,7 @@ class _DifferentialDriveBase:
         self.yaw_diff: float = 0.0
         self.target_yaw_diff: float = 0.0
         self._was_turning: bool = False
+        self._last_turn_sign: int = 0
 
         turn_params_file = os.environ.get("TURN_PARAMS_FILE")
         if turn_params_file:
@@ -129,8 +131,10 @@ class _DifferentialDriveBase:
         v_enc = -0.5 * (omega_left + omega_right) * wheel_radius
         raw_vel = v_enc - wheel_radius * pitch_rate
         self.raw_vel = raw_vel
-        self.turn_omega = (omega_right - omega_left) / 2.0
-        self.yaw_diff += self.turn_omega * dt
+        raw_turn_omega = (omega_right - omega_left) / 2.0
+        self.yaw_diff += raw_turn_omega * dt
+        t_alpha = self.turn_omega_alpha
+        self.turn_omega = (1.0 - t_alpha) * self.turn_omega + t_alpha * raw_turn_omega
         self.robot_pos += raw_vel * dt
         alpha = self.odometry_vel_alpha
         self.filtered_vel = (1.0 - alpha) * self.filtered_vel + alpha * raw_vel
@@ -192,11 +196,13 @@ class _DifferentialDriveBase:
         )
         max_turn_speed = self.cfg.mechanics.turn_speed
         target_turn = clamp(turn_command, -max_turn_speed, max_turn_speed)
-        is_turning = abs(target_turn) >= 0.001
-        if is_turning != self._was_turning:
+        turn_sign = 1 if target_turn >= 0.001 else (-1 if target_turn <= -0.001 else 0)
+        if turn_sign != self._last_turn_sign:
             self.turn_integral = 0.0
             self.target_yaw_diff = self.yaw_diff
-            self._was_turning = is_turning
+            self._last_turn_sign = turn_sign
+            self._was_turning = turn_sign != 0
+        is_turning = turn_sign != 0
 
         if not is_turning:
             self.target_yaw_diff = clamp(
@@ -266,6 +272,7 @@ class _DifferentialDriveBase:
         self.yaw_diff = float(getattr(other, "yaw_diff", self.yaw_diff))
         self.target_yaw_diff = float(getattr(other, "target_yaw_diff", self.target_yaw_diff))
         self._was_turning = bool(getattr(other, "_was_turning", self._was_turning))
+        self._last_turn_sign = int(getattr(other, "_last_turn_sign", self._last_turn_sign))
 
         if hasattr(other, "dob") and isinstance(other.dob, DisturbanceObserver):
             self.dob.sync_from(other.dob)
@@ -286,3 +293,4 @@ class _DifferentialDriveBase:
         self.yaw_diff = 0.0
         self.target_yaw_diff = 0.0
         self._was_turning = False
+        self._last_turn_sign = 0
