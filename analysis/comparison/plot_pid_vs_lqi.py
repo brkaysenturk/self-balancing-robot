@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODULE: CASCADE PID vs. 5-STATE LQI WEBOTS COMPARISON PLOTTER
+MODUL: KASKAD PID vs. 5-DURUMLU LQI WEBOTS KARSILASTIRMA GRAFIK URETECİ
 ================================================================================
-Runs the active Cascade PID (#15) and DARE-synthesized 5-state discrete LQI (#0)
-controllers head-to-head across 5 scenarios (push, driving, turns, imu_offset,
-homing) in Webots R2025a (Seed=42) and produces the 300 DPI thesis figure:
-- Output: `analysis/figures/python/pid_vs_lqi_comparison.png`
+Aktif Kaskad PID ve DARE ile sentezlenen 5-durumlu ayrik zamanli LQI kontrolculerini
+Webots R2025a (Seed=42) icerisinde 5 senaryoda (itme, surus, donus, imu_offset,
+homing) karsi karsiya calistirip 300 DPI tez grafigini uretir:
+- Cikti: `analysis/figures/python/pid_vs_lqi_comparison.png`
 ================================================================================
 """
 
@@ -21,21 +21,18 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PID_DIR = PROJECT_ROOT / "analysis" / "controllers" / "pid"
-COMP_DIR = Path(__file__).resolve().parent
-for p in (str(PROJECT_ROOT), str(PID_DIR), str(COMP_DIR)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+if __name__ == "__main__" and str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis.thesis_style import PALETTE, apply_thesis_style, style_axes  # noqa: E402
-from plot_tuned_system import (  # noqa: E402
+from analysis.comparison.plot_tuned_system import (  # noqa: E402
     COLOR_REF,
     FIG_DIR,
     load_csv_columns,
     safe_savefig,
 )
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
+from analysis.thesis_style import PALETTE, apply_thesis_style, style_axes  # noqa: E402
 from self_balancing_robot import CONFIG, DCMotorModel  # noqa: E402
-import simulation_runner as simulation  # noqa: E402
 
 apply_thesis_style()
 
@@ -142,7 +139,7 @@ def plot_pid_vs_lqi(
 
     fig, axes = plt.subplots(3, 2, figsize=(14.2, 12.4))
     fig.suptitle(
-        "Controller Comparison: Cascade PID (#100) vs. 5-State Discrete LQI (DARE #71, Webots Seed = 42)",
+        "Controller Comparison: Cascade PID vs. 5-State Discrete LQI (v2.3 Config, Webots Seed = 42)",
         fontsize=13.5,
         fontweight="bold",
         y=0.985,

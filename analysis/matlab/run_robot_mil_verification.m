@@ -14,10 +14,7 @@ function metrics = run_robot_mil_verification()
     ssot = load_ssot_params();
     dt = ssot.plant.dt;
     model_name = 'robot_mil_stateflow';
-    slx_file = fullfile(ssot.script_dir, [model_name '.slx']);
-    if ~exist(slx_file, 'file')
-        build_robot_mil_stateflow();
-    end
+    build_robot_mil_stateflow();
     load_system(model_name);
 
     fprintf('====================================================================\n');
@@ -51,9 +48,10 @@ function metrics = run_robot_mil_verification()
     m2 = squeeze(out2.sf_mode_id.Data);
     mot2 = squeeze(out2.sf_motor_en.Data);
     est2 = squeeze(out2.sf_estop_latched.Data);
+    v2 = squeeze(out2.sim_volts.Data);
     t2 = out2.sf_mode_id.Time;
-    pass2 = any(m2 == 8) && (m2(end) == 8) && (mot2(end) == 0) && (est2(end) == 1);
-    assert(pass2, 'MIL Test 2 (36 deg Fall E-Stop Latch) FAILED!');
+    pass2 = any(m2 == 8) && (m2(end) == 8) && (mot2(end) == 0) && (est2(end) == 1) && (max(abs(v2(end-10:end))) < 1e-9);
+    assert(pass2, 'MIL Test 2 (36 deg Fall E-Stop Latch & Motor Cutoff) FAILED!');
 
     % Test 3: Single Transient I2C Glitch Immunity vs 3-Consecutive Fault Latch
     s3 = make_sf_inputs(t_sf);

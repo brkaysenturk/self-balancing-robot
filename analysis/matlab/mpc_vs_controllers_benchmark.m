@@ -106,16 +106,16 @@ function metrics = mpc_vs_controllers_benchmark()
     % (d) Per-Step Compute Cost vs 10 ms ESP32 Budget
     nexttile(4);
     ms_vals = cellfun(@(r) r.solve_ms, res_psh);
-    bh = bar(ms_vals, 0.55);
+    bh = bar(ms_vals, 0.55, 'HandleVisibility', 'off');
     bh.FaceColor = 'flat';
     for i = 1:4, bh.CData(i, :) = cols{i}; end
     hold on; grid on;
     yline(dt * 1000.0, 'r--', 'LineWidth', 1.4, 'DisplayName', '10.0 ms ESP32 Loop Budget (100 Hz)');
     xticks(1:4); xticklabels({'PID', 'LQI', 'LQI+DOB', 'MPC'});
     ylabel('Mean Compute Time (ms/step)', 'FontWeight', 'bold');
-    title('(d) Real-Time Compute Cost vs 100 Hz ESP32 Budget', 'FontWeight', 'bold');
+    title('(d) Host x86-64 Per-Step Controller Time vs 10 ms Budget', 'FontWeight', 'bold');
     for i = 1:4
-        text(i, ms_vals(i) + 0.08, sprintf('%.3f ms', ms_vals(i)), 'HorizontalAlignment', 'center', 'FontSize', 8, 'FontWeight', 'bold');
+        text(i, ms_vals(i) + 0.35, sprintf('%.3f ms', ms_vals(i)), 'HorizontalAlignment', 'center', 'FontSize', 8, 'FontWeight', 'bold');
     end
     legend('Location', 'northwest', 'FontSize', 8);
 
@@ -162,8 +162,10 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
     z_int = 0.0;
     dob_v = 0.0; dob_z = 0.0; dob_d = 0.0; dob_init = false;
     xmpc = mpcstate(mpcobj);
+    ctrl_elapsed_s = 0.0;
+    bl_play = 0.0; half_bl_rad = deg2rad(mc.gearbox_backlash_deg) * 0.5;
+    c_lash = max(1e-6, (p.kt_wheel * p.ke_wheel) / p.r_total);
 
-    t_tic = tic;
     for k = 1:N
         tk = t(k);
         pitch_deg(k) = rad2deg(-x(3));
@@ -171,6 +173,7 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
         th_meas = (1.0 - alpha_imu) * x(3) + alpha_imu * th_prev;
         th_prev = x(3);
         v_filt = v_filt + c.odometry_vel_alpha * (x(2) - v_filt);
+        t_ctrl = tic;
 
         if strcmp(mode, 'pid')
             dyn_p = max(-c.max_pitch_target, min(c.max_pitch_target, c.kp_pos * x(1) + c.kv_vel * v_filt));
@@ -195,7 +198,8 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
                 dob_d = max(-c.dob_max_angle_rad, min(c.dob_max_angle_rad, dob_d + max(-ms, min(ms, qa * (dr - dob_d)))));
             end
             u_out = max(-c.lqi_k_theta * c.max_pitch_target, min(c.lqi_k_theta * c.max_pitch_target, c.lqi_k_x * x(1) + c.lqi_k_v * v_filt));
-            z_int = max(-0.25, min(0.25, z_int + x(1) * dt));
+            z_int_max = (c.lqi_k_theta * c.max_pitch_trim) / max(c.lqi_k_i, 1e-6);
+            z_int = max(-z_int_max, min(z_int_max, z_int + x(1) * dt));
             u_cmd = (c.lqi_k_theta * (th_meas + dob_d) + u_out + c.lqi_k_i * z_int + c.lqi_k_theta_dot * x(4));
         else
             y_meas = [x(1); th_meas];
@@ -203,6 +207,7 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
         end
 
         u_cmd = max(-mc.v_battery, min(mc.v_battery, u_cmd));
+        ctrl_elapsed_s = ctrl_elapsed_s + toc(t_ctrl);
         u_arr(k) = u_cmd;
 
         f_ext = 0.0;
@@ -213,10 +218,10 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
         h = dt / 4.0;
         for s_step = 1:4
             u_eff = u_prev + (1.0 - exp(-h * s_step / max(mc.actuator_tau_s, 1e-4))) * (u_cmd - u_prev);
-            % Apply 0.20 Ohm battery internal resistance sag + 1.5 deg backlash threshold at reversal
             i_tot = abs(2.0 * u_eff / p.r_total);
             v_scale = max(0.75, 1.0 - (i_tot * mc.battery_internal_r) / mc.v_battery);
-            tau_m = alpha_u * (u_eff * v_scale) - beta_w * (x(2) / p.wheel_radius - x(4));
+            tau_raw = alpha_u * (u_eff * v_scale) - beta_w * (x(2) / p.wheel_radius - x(4));
+            [tau_m, bl_play] = apply_wheel_backlash(tau_raw, bl_play, half_bl_rad, h, c_lash);
             cth = cos(x(3)); sth = sin(x(3));
             detM = M_tot * J_eff - (p.m_body * p.com_height * cth)^2;
             r1 = tau_m / p.wheel_radius + p.m_body * p.com_height * sth * x(4)^2 + f_ext;
@@ -226,7 +231,7 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
         end
         u_prev = u_cmd;
     end
-    elapsed_ms = toc(t_tic) * 1000.0;
+    elapsed_ms = ctrl_elapsed_s * 1000.0;
 
     out.t = t;
     out.pitch_deg = pitch_deg;
@@ -235,4 +240,32 @@ function out = sim_benchmark_ctrl(ssot, mpcobj, mode, t_end, init_th, push_f)
     out.peak_pitch_deg = max(abs(pitch_deg));
     out.slew_rms_vs = sqrt(mean((diff(u_arr) / dt).^2));
     out.solve_ms = elapsed_ms / N;
+end
+
+function [tau_out, play] = apply_wheel_backlash(tau_in, play, beta, h, c_lash)
+    if beta <= 1e-9 || abs(tau_in) <= 1e-9
+        tau_out = tau_in;
+        if beta <= 1e-9, play = 0.0; end
+        return;
+    end
+    step_gap = (abs(tau_in) / max(c_lash, 1e-6)) * h;
+    if tau_in > 0.0
+        if play >= beta - 1e-12
+            tau_out = tau_in; play = beta;
+        elseif step_gap <= (beta - play)
+            tau_out = 0.0; play = play + step_gap;
+        else
+            frac = (step_gap - (beta - play)) / max(step_gap, 1e-9);
+            tau_out = tau_in * frac; play = beta;
+        end
+    else
+        if play <= -beta + 1e-12
+            tau_out = tau_in; play = -beta;
+        elseif step_gap <= (play + beta)
+            tau_out = 0.0; play = play - step_gap;
+        else
+            frac = (step_gap - (play + beta)) / max(step_gap, 1e-9);
+            tau_out = tau_in * frac; play = -beta;
+        end
+    end
 end

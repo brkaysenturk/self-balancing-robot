@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODULE: ADVANCED THESIS VALIDATION FIGURES (FIGS 9, 10, 11)
+MODUL: ILERI TEZ DOGRULAMA GRAFIKLERI (SEKILLER 9, 10, 11)
 ================================================================================
-Generates three publication-grade 300 DPI thesis figures:
-- python_fig9_hardware_fidelity_sim_to_real.png : Sim-to-Real hardware-fidelity comparison
-- python_fig10_frequency_stability_margins.png  : Pole-zero & Bode phase/gain margin analysis
-- python_fig11_integrated_mission_module_e.png  : Continuous end-to-end Module E mission
+300 DPI akademik yayin kalitesinde uc adet tez grafigi uretir:
+- python_fig9_hardware_fidelity_sim_to_real.png : Sim-to-Real donanim sadakati karsilastirmasi
+- python_fig10_frequency_stability_margins.png  : Kutup-sifir ve Bode faz/kazanc marji analizi
+- python_fig11_integrated_mission_module_e.png  : Kesintisiz uctan uca Modul E gorev akisi
 ================================================================================
 """
 
@@ -26,17 +26,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PID_DIR = PROJECT_ROOT / "analysis" / "controllers" / "pid"
-COMP_DIR = Path(__file__).resolve().parent
-for _p in (str(PROJECT_ROOT), str(PID_DIR), str(COMP_DIR)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if __name__ == "__main__" and str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from analysis.controllers.lqi.design_lqi import (  # noqa: E402
     PlantParameters,
     build_continuous_model,
     discretize_zoh,
 )
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
 from analysis.thesis_style import (  # noqa: E402
     PALETTE,
     apply_thesis_style,
@@ -45,7 +43,6 @@ from analysis.thesis_style import (  # noqa: E402
     style_table,
 )
 from self_balancing_robot import CONFIG, DCMotorModel  # noqa: E402
-import simulation_runner as simulation  # noqa: E402
 
 apply_thesis_style()
 
@@ -398,6 +395,9 @@ def build_fig10_frequency_margins() -> Path:
     c = CONFIG.control
     av = c.odometry_vel_alpha
     ar_v2 = CONFIG.fusion.rate_ema_alpha
+    tau_d = CONFIG.fusion.imu_delay_s + CONFIG.motor.actuator_tau_s
+    _, bd0 = discretize_zoh(a_c, b_c, p.dt - tau_d)
+    bd1 = b_d - bd0
 
     specs = [
         (
@@ -409,7 +409,7 @@ def build_fig10_frequency_margins() -> Path:
             "o",
         ),
         (
-            "v2.1 PID #118 (HW-Tuned)",
+            "v2.3 Cascade PID",
             np.array([c.kp_volt * c.kp_pos, c.kp_volt * c.kv_vel, c.kp_volt, c.kd_volt], dtype=float),
             ar_v2,
             PALETTE["teal"],
@@ -417,8 +417,8 @@ def build_fig10_frequency_margins() -> Path:
             "^",
         ),
         (
-            "v2.1 LQI (#120)",
-            np.array([c.lqi_k_x, c.lqi_k_v, c.lqi_k_theta, c.lqi_k_theta_dot], dtype=float),
+            "v2.3 5-State LQI",
+            np.array([c.lqi_k_x, c.lqi_k_v, c.lqi_k_theta, c.lqi_k_theta_dot, c.lqi_k_i], dtype=float),
             ar_v2,
             PALETTE["amber"],
             "-.",
@@ -428,7 +428,6 @@ def build_fig10_frequency_margins() -> Path:
 
     freqs = np.logspace(-1, 2.0, 1600)
     w_vec = 2.0 * np.pi * freqs
-    eye4 = np.eye(4, dtype=complex)
 
     fig = plt.figure(figsize=(14.0, 9.2))
     gs = fig.add_gridspec(2, 2, hspace=0.33, wspace=0.23)
@@ -444,18 +443,34 @@ def build_fig10_frequency_margins() -> Path:
     ax_pz.axvline(0.0, color=PALETTE["light_gray"], lw=0.7)
 
     tbl_rows: list[list[str]] = []
-    for name, kp, ar, col, ls, marker in specs:
-        # 6-state discrete closed-loop eigenvalues: [x, v, theta, theta_dot, td_filt_prev, v_filt_prev]
-        k_curr = np.array([kp[0], kp[1] * av, kp[2], kp[3] * ar, kp[3] * (1.0 - ar), kp[1] * (1.0 - av)])
-        a6 = np.zeros((6, 6), dtype=float)
-        a6[:4, :4] = a_d
-        a6[4, 3] = ar
-        a6[4, 4] = 1.0 - ar
-        a6[5, 1] = av
-        a6[5, 5] = 1.0 - av
-        b6 = np.zeros((6, 1), dtype=float)
-        b6[:4, :] = b_d
-        eigs = np.linalg.eigvals(a6 + np.outer(b6[:, 0], k_curr))
+    for name, kp, _ar, col, ls, marker in specs:
+        # Exact discrete z-domain closed-loop with 8 ms delay split + optional LQI integral state
+        has_int = len(kp) == 5
+        a5 = np.zeros((5, 5), dtype=float)
+        a5[:4, :4] = a_d
+        a5[4, 1] = av
+        a5[4, 4] = 1.0 - av
+        b50 = np.vstack([bd0, [[0.0]]])
+        b51 = np.vstack([bd1, [[0.0]]])
+        if has_int:
+            a_base = np.zeros((6, 6), dtype=float)
+            a_base[:5, :5] = a5
+            a_base[5, 0] = p.dt
+            a_base[5, 5] = 1.0
+            b_z0 = np.vstack([b50, [[0.0]]])
+            b_z1 = np.vstack([b51, [[0.0]]])
+            k_vec = np.array([kp[0], 0.0, kp[2], kp[3], kp[1], kp[4], 0.0])
+        else:
+            a_base = a5
+            b_z0 = b50
+            b_z1 = b51
+            k_vec = np.array([kp[0], 0.0, kp[2], kp[3], kp[1], 0.0])
+        n_st = a_base.shape[0]
+        a_hw = np.zeros((n_st + 1, n_st + 1), dtype=float)
+        a_hw[:n_st, :n_st] = a_base
+        a_hw[:n_st, n_st:n_st + 1] = b_z1
+        b_hw = np.vstack([b_z0, [[1.0]]])
+        eigs = np.linalg.eigvals(a_hw + np.outer(b_hw[:, 0], k_vec))
         max_z = float(np.max(np.abs(eigs)))
         assert max_z < 1.0, f"{name} produced unstable discrete pole max|z|={max_z:.4f}"
 
@@ -472,18 +487,20 @@ def build_fig10_frequency_margins() -> Path:
             zorder=5,
         )
 
-        # Open-loop frequency response L0(jw) and L_hw(jw)
+        # Exact discrete z-domain open-loop frequency response L0(z) and L_hw(z)
         l_ideal = np.zeros(len(w_vec), dtype=complex)
         l_hw = np.zeros(len(w_vec), dtype=complex)
+        b_0ms = np.vstack([b_d, [[0.0]], [[0.0]]]) if has_int else np.vstack([b_d, [[0.0]]])
+        eye_hw = np.eye(n_st + 1, dtype=complex)
+        eye_0ms = np.eye(n_st, dtype=complex)
         for idx, wi in enumerate(w_vec):
-            g_jw = np.linalg.solve(1j * wi * eye4 - a_c, b_c)[:, 0]
-            z_inv = np.exp(-1j * wi * p.dt)
-            h_r = ar / (1.0 - (1.0 - ar) * z_inv)
-            h_v = av / (1.0 - (1.0 - av) * z_inv)
-            k_eff = np.array([kp[0], kp[1] * h_v, kp[2], kp[3] * h_r], dtype=complex)
-            l_ideal[idx] = -np.dot(k_eff, g_jw)
-            hw_lag = np.exp(-1j * wi * 0.005) * np.exp(-1j * wi * 0.005) / (1.0 + 1j * wi * 0.003)
-            l_hw[idx] = l_ideal[idx] * hw_lag
+            if wi * p.dt >= np.pi * 0.995:
+                l_ideal[idx] = l_ideal[idx - 1]
+                l_hw[idx] = l_hw[idx - 1]
+                continue
+            z_val = np.exp(1j * wi * p.dt)
+            l_ideal[idx] = -np.dot(k_vec[:-1], np.linalg.solve(z_val * eye_0ms - a_base, b_0ms)[:, 0])
+            l_hw[idx] = -np.dot(k_vec, np.linalg.solve(z_val * eye_hw - a_hw, b_hw)[:, 0])
 
         mag_0 = 20.0 * np.log10(np.maximum(np.abs(l_ideal), 1e-8))
         mag_hw = 20.0 * np.log10(np.maximum(np.abs(l_hw), 1e-8))

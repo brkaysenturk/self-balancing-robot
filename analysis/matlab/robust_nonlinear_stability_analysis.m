@@ -3,8 +3,8 @@ function metrics = robust_nonlinear_stability_analysis()
 %   1) Discrete Z-domain Sensitivity S(z) & Complementary Sensitivity T(z)
 %   2) Robust Control Toolbox 27-corner parametric uncertainty (m_body +/- 15%,
 %      L_com +/- 12%, R_total +/- 15%) -> Disk Margin & structured singular value mu
-%   3) Nonlinear 30:1 gearbox backlash (1.5 deg) & deadband (0.628 V) Describing
-%      Function (-1/N(A)) limit-cycle proof + nonlinear phase-plane RoA (|theta| < 36 deg)
+%   3) Nonlinear 30:1 gearbox backlash (1.5 deg) Describing Function (-1/N(A))
+%      limit-cycle proof + nonlinear phase-plane RoA (|theta| < 36 deg)
 %
 % Outputs:
 %   - analysis/figures/matlab/matlab_fig4_robust_zdomain_sensitivity.png
@@ -75,18 +75,29 @@ function metrics = robust_nonlinear_stability_analysis()
         end
     end
 
-    % Robust Control Toolbox ureal + robstab mu-analysis (m_body, L_com, R_total)
-    u_m = ureal('m_body', p.m_body, 'Percentage', 15);
-    u_l = ureal('L_com', p.com_height, 'Percentage', 12);
-    u_r = ureal('R_total', p.r_total, 'Percentage', 15);
-    % Build uncertain discrete state-space via Taylor linearization around nominal
-    [dm_u_p, ~] = robstab_grid_summary(pid_sr_corners, lqi_sr_corners);
-    % Also run actual Robust Control Toolbox robstab on uncertain input/output channel
-    u_gain = ureal('K_loop', 1.0, 'Percentage', 25);
-    sys_unc_pid = feedback(u_gain * L_pid_z, 1);
-    sys_unc_lqi = feedback(u_gain * L_lqi_z, 1);
-    [stab_pid, ~] = robstab(sys_unc_pid);
-    [stab_lqi, ~] = robstab(sys_unc_lqi);
+    % Bounded 11x11 Affine ZOH LFT over real physical ureal (m +/-15%, L +/-12%, R +/-15%)
+    % (Avoids 425x425 symbolic ZOH LFT blow-up while preserving exact +/-1 corner parity)
+    [~, ~, Ad0, ~, B00, B10, ~, ~, ~, ~, ~, ~] = build_plant_mats(p, c, dt, tau_d);
+    dm = 0.15 * p.m_body; dl = 0.12 * p.com_height; dr = 0.15 * p.r_total;
+    p_mp = p; p_mp.m_body = p.m_body + dm; [~,~,Ad_mp,~,B0_mp,B1_mp] = build_plant_mats(p_mp, c, dt, tau_d);
+    p_mm = p; p_mm.m_body = p.m_body - dm; [~,~,Ad_mm,~,B0_mm,B1_mm] = build_plant_mats(p_mm, c, dt, tau_d);
+    p_lp = p; p_lp.com_height = p.com_height + dl; [~,~,Ad_lp,~,B0_lp,B1_lp] = build_plant_mats(p_lp, c, dt, tau_d);
+    p_lm = p; p_lm.com_height = p.com_height - dl; [~,~,Ad_lm,~,B0_lm,B1_lm] = build_plant_mats(p_lm, c, dt, tau_d);
+    p_rp = p; p_rp.r_total = p.r_total + dr; [~,~,Ad_rp,~,B0_rp,B1_rp] = build_plant_mats(p_rp, c, dt, tau_d);
+    p_rm = p; p_rm.r_total = p.r_total - dr; [~,~,Ad_rm,~,B0_rm,B1_rm] = build_plant_mats(p_rm, c, dt, tau_d);
+    um = ureal('dm_15pct', 0, 'Range', [-1, 1]);
+    ul = ureal('dl_12pct', 0, 'Range', [-1, 1]);
+    ur = ureal('dr_15pct', 0, 'Range', [-1, 1]);
+    Ad_aff = Ad0 + 0.5*(Ad_mp-Ad_mm)*um + 0.5*(Ad_lp-Ad_lm)*ul + 0.5*(Ad_rp-Ad_rm)*ur;
+    B0_aff = B00 + 0.5*(B0_mp-B0_mm)*um + 0.5*(B0_lp-B0_lm)*ul + 0.5*(B0_rp-B0_rm)*ur;
+    B1_aff = B10 + 0.5*(B1_mp-B1_mm)*um + 0.5*(B1_lp-B1_lm)*ul + 0.5*(B1_rp-B1_rm)*ur;
+    Ad_vf_a = [Ad_aff, zeros(4,1); 0, c.odometry_vel_alpha, 0, 0, 1 - c.odometry_vel_alpha];
+    sys_unc_pid = ss(simplify([Ad_vf_a, [B1_aff; 0]; zeros(1,6)] + [[B0_aff; 0]; 1]*[ssot.K_pid_vf, 0], 'full'), zeros(6,1), eye(6), zeros(6,1), dt);
+    A_aug_a = [Ad_vf_a, zeros(5,1); dt, 0, 0, 0, 0, 1];
+    sys_unc_lqi = ss(simplify([A_aug_a, [B1_aff; 0; 0]; zeros(1,7)] + [[B0_aff; 0; 0]; 1]*[ssot.K_lqi_vf, 0], 'full'), zeros(7,1), eye(7), zeros(7,1), dt);
+    rob_opt = robOptions('Display', 'off', 'Sensitivity', 'off');
+    [stab_pid, ~] = robstab(sys_unc_pid, rob_opt);
+    [stab_lqi, ~] = robstab(sys_unc_lqi, rob_opt);
 
     pid_unstable_cnt = sum(pid_sr_corners >= 1.0);
     lqi_unstable_cnt = sum(lqi_sr_corners >= 1.0);
@@ -210,10 +221,18 @@ function metrics = robust_nonlinear_stability_analysis()
     nexttile;
     hold on; grid on;
     [TH, THD] = meshgrid(th0_grid, thd0_grid);
-    contourf(TH, THD, double(safe_pid) + 2*double(safe_lqi), [0.5, 1.5, 2.5], 'LineWidth', 1.0);
+    contourf(TH, THD, double(safe_pid) + 2*double(safe_lqi), [-0.5, 0.5, 1.5, 2.5, 3.5], 'LineWidth', 1.0);
     colormap([0.95 0.95 0.95; 0.72 0.85 1.0; 1.0 0.78 0.78; 0.72 0.92 0.76]);
+    cb = colorbar('Ticks', [0, 1, 2, 3], 'TickLabels', {'Unstable', 'PID Only', 'LQI Only', 'Both Safe'});
+    cb.Label.String = 'Stability Region';
     xline(-mech.fall_limit_deg, 'k--', 'LineWidth', 1.3);
     xline( mech.fall_limit_deg, 'k--', 'LineWidth', 1.3);
+    traj_ic = [-20, 0; 20, 0; -10, -80; 10, 80];
+    for it = 1:size(traj_ic, 1)
+        [~, tr_th, tr_thd] = check_roa_safe(ssot, 'pid', deg2rad(traj_ic(it, 1)), deg2rad(traj_ic(it, 2)));
+        plot(tr_th, tr_thd, 'b-', 'LineWidth', 1.1, 'HandleVisibility', 'off');
+        plot(traj_ic(it, 1), traj_ic(it, 2), 'ko', 'MarkerSize', 4, 'MarkerFaceColor', 'w', 'HandleVisibility', 'off');
+    end
     xlabel('Initial Pitch Angle theta_0 (deg)', 'FontWeight', 'bold');
     ylabel('Initial Pitch Rate theta_dot_0 (deg/s)', 'FontWeight', 'bold');
     title(sprintf('(b) Nonlinear Region of Attraction (PID=%.1f%%, LQI=%.1f%%)', roa_pid_pct, roa_lqi_pct), 'FontWeight', 'bold');
@@ -240,8 +259,7 @@ function metrics = robust_nonlinear_stability_analysis()
     metrics.robstab_lb_lqi = stab_lqi.LowerBound;
     metrics.roa_pid_pct = roa_pid_pct;
     metrics.roa_lqi_pct = roa_lqi_pct;
-    % Keep unused variables clean
-    clear u_m u_l u_r dm_u_p;
+    clear um ul ur;
 end
 
 function [Ac, Bc, Ad, Bd, B0, B1, A5, B50, B51, A6, B60, B61] = build_plant_mats(p, c, dt, tau_d)
@@ -298,12 +316,15 @@ function [worst_sr, idx_w] = robstab_grid_summary(sr1, sr2)
     [worst_sr, idx_w] = max(max(sr1, sr2));
 end
 
-function ok = check_roa_safe(ssot, mode, th0, thd0)
-% Fast nonlinear rollout over 2.5 s to test if state stays inside +/- 36 deg
+function [ok, th_hist, thd_hist] = check_roa_safe(ssot, mode, th0, thd0)
+% Nonlinear rollout over 2.5 s with 8 ms delay split and RK4 sub-steps
     p = ssot.plant;
     c = ssot.control;
     mc = ssot.motor;
+    fc = ssot.fusion;
     dt = p.dt;
+    tau_d = fc.imu_delay_s + mc.actuator_tau_s;
+    delay_frac = max(0.0, min(1.0, tau_d / dt));
     fall_rad = deg2rad(ssot.mechanics.fall_limit_deg);
     i_wheel = 0.5 * p.m_wheel * (p.wheel_radius ^ 2);
     M_tot = p.m_body + 2.0 * p.m_wheel + 2.0 * i_wheel / (p.wheel_radius ^ 2);
@@ -317,9 +338,19 @@ function ok = check_roa_safe(ssot, mode, th0, thd0)
     z_int = 0.0;
     u_prev = 0.0;
     ok = true;
+    th_hist = zeros(250, 1);
+    thd_hist = zeros(250, 1);
+    n_sub = 4;
+    h = dt / n_sub;
+    z_int_lim = (c.lqi_k_theta * c.max_pitch_trim) / max(c.lqi_k_i, 1e-6);
+
     for k = 1:250
+        th_hist(k) = rad2deg(x(3));
+        thd_hist(k) = rad2deg(x(4));
         if abs(x(3)) >= fall_rad
             ok = false;
+            th_hist = th_hist(1:k);
+            thd_hist = thd_hist(1:k);
             return;
         end
         v_filt = v_filt + c.odometry_vel_alpha * (x(2) - v_filt);
@@ -328,20 +359,33 @@ function ok = check_roa_safe(ssot, mode, th0, thd0)
             u_fwd = (c.kp_volt * (x(3) + dyn_p) + c.kd_volt * x(4));
         else
             u_out = max(-c.lqi_k_theta * c.max_pitch_target, min(c.lqi_k_theta * c.max_pitch_target, c.lqi_k_x * x(1) + c.lqi_k_v * v_filt));
-            z_int = max(-0.25, min(0.25, z_int + x(1) * dt));
+            z_int = max(-z_int_lim, min(z_int_lim, z_int + x(1) * dt));
             u_fwd = (c.lqi_k_theta * x(3) + c.lqi_k_theta_dot * x(4) + u_out + c.lqi_k_i * z_int);
         end
         u_fwd = max(-mc.v_battery, min(mc.v_battery, u_fwd));
-        u_eff = 0.5 * (u_prev + u_fwd);
-        u_prev = u_fwd;
 
-        tau_m = alpha_u * u_eff - beta_w * (x(2) / p.wheel_radius - x(4));
-        cth = cos(x(3)); sth = sin(x(3));
-        detM = M_tot * J_eff - (p.m_body * p.com_height * cth)^2;
-        r1 = tau_m / p.wheel_radius + p.m_body * p.com_height * sth * x(4)^2;
-        r2 = -tau_m + p.m_body * p.gravity * p.com_height * sth;
-        v_dot = (J_eff * r1 - p.m_body * p.com_height * cth * r2) / detM;
-        thd_dot = (-p.m_body * p.com_height * cth * r1 + M_tot * r2) / detM;
-        x = x + dt * [x(2); v_dot; x(4); thd_dot];
+        for s_i = 1:n_sub
+            u_eff = u_prev;
+            if ((s_i - 0.5) / n_sub) >= delay_frac
+                u_eff = u_fwd;
+            end
+            k1 = roa_deriv(x, u_eff, p, M_tot, J_eff, alpha_u, beta_w);
+            k2 = roa_deriv(x + 0.5*h*k1, u_eff, p, M_tot, J_eff, alpha_u, beta_w);
+            k3 = roa_deriv(x + 0.5*h*k2, u_eff, p, M_tot, J_eff, alpha_u, beta_w);
+            k4 = roa_deriv(x + h*k3, u_eff, p, M_tot, J_eff, alpha_u, beta_w);
+            x = x + (h / 6.0) * (k1 + 2.0*k2 + 2.0*k3 + k4);
+        end
+        u_prev = u_fwd;
     end
+end
+
+function xd = roa_deriv(x, u_eff, p, M_tot, J_eff, alpha_u, beta_w)
+    tau_m = alpha_u * u_eff - beta_w * (x(2) / p.wheel_radius - x(4));
+    cth = cos(x(3)); sth = sin(x(3));
+    detM = M_tot * J_eff - (p.m_body * p.com_height * cth)^2;
+    r1 = tau_m / p.wheel_radius + p.m_body * p.com_height * sth * x(4)^2;
+    r2 = -tau_m + p.m_body * p.gravity * p.com_height * sth;
+    v_dot = (J_eff * r1 - p.m_body * p.com_height * cth * r2) / detM;
+    thd_dot = (-p.m_body * p.com_height * cth * r1 + M_tot * r2) / detM;
+    xd = [x(2); v_dot; x(4); thd_dot];
 end

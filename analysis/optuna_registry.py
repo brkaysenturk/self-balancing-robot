@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
-SSOT Registry & 2-Stage Handoff Helpers for Optuna Studies.
-
-Every study in STUDY_ORDER follows the same 2-stage workflow:
-  1. Stage 1 (Python Presweep): Fast Python Optuna TPE explores the canonical
-     search_space and writes an isolated `<key>_python_presweep.json` artifact
-     (`schema_version: "2.0"`) without overwriting `self_balancing_robot/config.py`.
-  2. Stage 2 (Webots Optuna): Persistent parallel Webots Optuna TPE loads the
-     active baseline (Trial #0) plus top distinct candidates from Stage 1's
-     presweep JSON as warm-start trials (Trial #1..K), preserving the full
-     canonical search_space (or narrowing locally with `--local-refine`).
+================================================================================
+MODUL: OPTUNA CALISMALARI ICIN SSOT KAYIT DEFTERI VE 2-ASAMALI AKTARIM YARDIMCILARI
+================================================================================
+`STUDY_ORDER` icindeki her calisma ayni 2-asamali is akisini izler:
+  1. Asama 1 (Python Presweep): Hizli Python Optuna TPE kanonik `search_space`
+     uzayini tarar ve `self_balancing_robot/config.py` dosyasina dokunmadan izole
+     `<key>_python_presweep.json` (`schema_version: "2.0"`) ciktisi yazar.
+  2. Asama 2 (Webots Optuna): Kalici paralel Webots Optuna TPE aktif taban
+     adayini (Trial #0) ve Asama 1 on taramasindan secilen en iyi adaylari
+     (Trial #1..K) sicak baslangic (warm-start) olarak yukler; tam kanonik arama
+     uzayini korur (veya `--local-refine` ile daraltir).
+================================================================================
 """
 
 from __future__ import annotations

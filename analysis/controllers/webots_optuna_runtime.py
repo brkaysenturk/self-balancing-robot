@@ -1,4 +1,4 @@
-"""Shared persistent Webots <extern> runtime, parallel worker pool, and WAL checkpoint utilities."""
+"""Paylasilan kalici Webots `<extern>` calisma zamani, paralel isci havuzu ve WAL ara kayit araclari."""
 
 from __future__ import annotations
 
@@ -45,10 +45,17 @@ def setup_webots_python_env(project_root: Path, executable: str | None = None) -
         ):
             if os.path.exists(dll_dir):
                 os.add_dll_directory(dll_dir)
+    else:
+        ctrl_lib = str(webots_root / "lib" / "controller")
+        if os.path.isdir(ctrl_lib):
+            lib_env_key = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+            existing = os.environ.get(lib_env_key, "")
+            parts = [p for p in existing.split(os.pathsep) if p] if existing else []
+            if ctrl_lib not in parts:
+                os.environ[lib_env_key] = os.pathsep.join([ctrl_lib, *parts]) if parts else ctrl_lib
 
     for path_entry in (
         str(project_root),
-        str(project_root / "self_balancing_robot"),
         str(project_root / "webots" / "controllers" / "webots_self_balancing_robot"),
     ):
         if path_entry not in sys.path and os.path.exists(path_entry):

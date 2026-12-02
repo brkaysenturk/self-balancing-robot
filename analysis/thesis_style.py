@@ -1,4 +1,4 @@
-"""Unified IEEE / Bachelor's Thesis Matplotlib styling for Self-Balancing Medicine Carrier Robot."""
+"""Iki Tekerlekli Denge Robotu icin birlesik IEEE / Lisans Tezi Matplotlib stili."""
 
 from __future__ import annotations
 

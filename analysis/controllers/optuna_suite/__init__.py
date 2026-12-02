@@ -1,4 +1,4 @@
-"""Modular Optuna optimization suite for the two-wheeled balancing robot."""
+"""Iki tekerlekli denge robotu icin moduler Optuna optimizasyon paketi."""
 
 from __future__ import annotations
 

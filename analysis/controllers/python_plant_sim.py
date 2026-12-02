@@ -26,13 +26,10 @@ from typing import Any
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-PID_OPT_DIR = ROOT / "analysis" / "controllers" / "pid"
-LQI_OPT_DIR = ROOT / "analysis" / "controllers" / "lqi"
-CTRL_OPT_DIR = ROOT / "analysis" / "controllers"
-for _p in (str(ROOT), str(PID_OPT_DIR), str(LQI_OPT_DIR), str(CTRL_OPT_DIR)):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
+if __name__ == "__main__" and str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
+from analysis.controllers.lqi.design_lqi import PlantParameters  # noqa: E402
 from analysis.controllers.optuna_suite import (  # noqa: E402
     build_motor_model,
     build_runtime_controller,
@@ -43,17 +40,22 @@ from analysis.controllers.optuna_suite import (  # noqa: E402
     scoring_profile_for_target,
     should_early_stop,
 )
-from design_lqi import PlantParameters  # noqa: E402
+from analysis.controllers.pid.simulation_runner import domain_params_for_seed  # noqa: E402
 from self_balancing_robot import (  # noqa: E402
     CONFIG,
     HardwarePlantModel,
     IRHomingController,
+    IRReceiverSample,
     LQIController,
     PIDController,
     RobotConfig,
     SensorFusion,
 )
-from simulation_runner import domain_params_for_seed  # noqa: E402
+from self_balancing_robot.ir_homing import decode_ir_packets  # noqa: E402
+
+# `webots/worlds/self_balancing_robot.wbt` istasyon tamponu dunya koordinat sabitleri
+DOCK_BUMPER_HALF_WIDTH_M = 0.075
+DOCK_BUMPER_SURFACE_Y_M = 1.453
 
 
 def _synthesize_tcrt5000(front_x: float, front_y: float) -> float | None:
@@ -61,9 +63,9 @@ def _synthesize_tcrt5000(front_x: float, front_y: float) -> float | None:
     `webots/worlds/self_balancing_robot.wbt` istasyon tampon yuzeyine (Y=1.453 m)
     gore `ir_homing.py` ile uyumlu TCRT5000 ADC degeri uretir.
     """
-    if abs(front_x) > 0.075:
+    if abs(front_x) > DOCK_BUMPER_HALF_WIDTH_M:
         return None
-    d_bumper = 1.453 - front_y
+    d_bumper = DOCK_BUMPER_SURFACE_Y_M - front_y
     if d_bumper > 0.045:
         return 0.0
     if d_bumper <= 0.0:
@@ -77,29 +79,6 @@ def _synthesize_tcrt5000(front_x: float, front_y: float) -> float | None:
     if d_bumper <= 0.035:
         return 1800.0 - ((d_bumper - 0.025) / 0.010) * 1650.0
     return 150.0 * max(0.0, (0.045 - d_bumper) / 0.010)
-
-
-class _SyntheticWebotsReceiver:
-    """Webots `Receiver` API uyumlu Stage-1 sentetik 38 kHz IR alici kuyrugu."""
-
-    def __init__(self, packets: list[tuple[bytes, float, tuple[float, float, float]]]) -> None:
-        self._pkts = packets
-        self._idx = 0
-
-    def getQueueLength(self) -> int:
-        return len(self._pkts) - self._idx
-
-    def getBytes(self) -> bytes:
-        return self._pkts[self._idx][0]
-
-    def getSignalStrength(self) -> float:
-        return self._pkts[self._idx][1]
-
-    def getEmitterDirection(self) -> tuple[float, float, float]:
-        return self._pkts[self._idx][2]
-
-    def nextPacket(self) -> None:
-        self._idx += 1
 
 
 # Webots `webots/worlds/self_balancing_robot.wbt` ile birebir cift-LED verici geometrisi
@@ -119,7 +98,7 @@ def _build_synthetic_webots_ir_receivers(
     yaw_rad: float,
     pitch_rad: float,
     cfg: RobotConfig,
-) -> tuple[_SyntheticWebotsReceiver, _SyntheticWebotsReceiver]:
+) -> tuple[IRReceiverSample, IRReceiverSample]:
     """Webots `ir_emitter_left/right` -> `tsop_left/right` 3B optik paket ureticisi."""
     c_yaw, s_yaw = math.cos(yaw_rad), math.sin(yaw_rad)
     c_pit, s_pit = math.cos(pitch_rad), math.sin(pitch_rad)
@@ -133,7 +112,7 @@ def _build_synthetic_webots_ir_receivers(
     recv_z_local = 0.088
     axle_z = cfg.mechanics.wheel_radius
 
-    eyes: list[_SyntheticWebotsReceiver] = []
+    eyes: list[IRReceiverSample] = []
     for side_sign in (-1.0, 1.0):
         rx_lat = side_sign * half_space
         rpos = (
@@ -176,7 +155,7 @@ def _build_synthetic_webots_ir_receivers(
             dir_y = (-vx * rx_y[0] - vy * rx_y[1] - vz * rx_y[2]) / d
             dir_z = (-vx * rx_z[0] - vy * rx_z[1] - vz * rx_z[2]) / d
             pkts.append((payload, 1.0 / d_sq, (dir_x, dir_y, dir_z)))
-        eyes.append(_SyntheticWebotsReceiver(pkts))
+        eyes.append(decode_ir_packets(pkts, fov_half_deg=cfg.homing.receiver_fov_half_deg))
     return eyes[0], eyes[1]
 
 
@@ -531,7 +510,7 @@ class FastPythonPlantEvaluator:
                 rx_left, rx_right = _build_synthetic_webots_ir_receivers(
                     pos_x, pos_y, yaw, true_pitch_rad, cfg
                 )
-                ir_reading = homing.observe_webots_receivers(
+                ir_reading = homing.observe_receiver_samples(
                     rx_left,
                     rx_right,
                     tcrt5000_raw=tcrt_val,

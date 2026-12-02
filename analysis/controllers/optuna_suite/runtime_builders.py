@@ -1,4 +1,4 @@
-"""Controller, LQI synthesis, and motor builders shared across evaluators."""
+"""Degerlendiriciler arasinda paylasilan kontrolcu, LQI sentezi ve motor olusturucular."""
 
 from __future__ import annotations
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODULE: WEBOTS DIGITAL TWIN & SYSTEM DYNAMICS PLOTTER (PLOT TUNED SYSTEM)
+MODUL: WEBOTS DIJITAL IKIZ VE SISTEM DINAMIGI GRAFIK URETECİ (PLOT TUNED SYSTEM)
 ================================================================================
-Executes the Webots R2025a physics simulator across all specification modules
-and generates publication-grade 300 DPI thesis figures in English:
+Webots R2025a fizik benzetimcisini tum sartname modullerinde calistirir ve
+yayin kalitesinde 300 DPI tez figurleri uretir:
 - python_fig1_static_balance_and_push_recovery.png
 - python_fig2_driving_and_position_hold.png
 - python_fig3_differential_turning_and_slip.png
@@ -28,11 +28,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PID_DIR = PROJECT_ROOT / "analysis" / "controllers" / "pid"
-for p in (str(PROJECT_ROOT), str(PID_DIR)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+if __name__ == "__main__" and str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
+from analysis.controllers.pid.simulation_runner import KEYS  # noqa: E402
 from analysis.thesis_style import (  # noqa: E402
     PALETTE,
     apply_thesis_style,
@@ -40,8 +40,6 @@ from analysis.thesis_style import (  # noqa: E402
     style_axes,
 )
 from self_balancing_robot import CONFIG, DCMotorModel, IRHomingController, PIDController  # noqa: E402
-import simulation_runner as simulation  # noqa: E402
-from simulation_runner import KEYS  # noqa: E402
 
 FIG_DIR = PROJECT_ROOT / "analysis" / "figures" / "python"
 FIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -555,7 +553,8 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
     # Panel (1,1): Deadband and Smooth Tanh Friction Compensation
     ax = axes[1, 1]
     u_raw = np.linspace(-3.0, 3.0, 400)
-    u_comp = u_raw + 0.75 * motor.deadband_volts * np.tanh(CONFIG.control.stiction_tanh_gain * u_raw)
+    stiction_scale = 0.65
+    u_comp = u_raw + stiction_scale * motor.deadband_volts * np.tanh(CONFIG.control.stiction_tanh_gain * u_raw)
     tau_uncomp = [motor.compute_torque(u, 0.0)[0] for u in u_raw]
     tau_comp = [motor.compute_torque(u, 0.0)[0] for u in u_comp]
     ax.plot(u_raw, tau_uncomp, color=COLOR_ACCENT, ls="--", lw=1.6, label="Uncompensated Breakaway Torque")
@@ -564,7 +563,7 @@ def plot_fig4_fusion_and_motor(data: dict[str, dict[str, np.ndarray]]) -> Path:
         tau_comp,
         color=COLOR_PRIMARY,
         lw=1.7,
-        label=f"Tanh-Compensated (0.75× deadband = {motor.deadband_volts:.2f} V)",
+        label=f"Tanh-Compensated ({stiction_scale:.2f}x deadband = {stiction_scale * motor.deadband_volts:.2f} V)",
     )
     ax.set_xlabel("Raw Controller Voltage Command u_balance (V)", fontweight="bold")
     ax.set_ylabel("Breakaway Shaft Torque (N·m, ω = 0)", fontweight="bold")

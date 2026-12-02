@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-Automatically regenerates the thesis-grade English vector SVG diagrams for the
-Two-Wheeled Self-Balancing Medicine Carrier Robot from live `CONFIG` and LQI
-parameters, matching the publication style of `turret-multimission`.
-
-Outputs:
-  docs/assets/self_balancing_robot_architecture.svg
-  docs/assets/self_balancing_robot_flowchart.svg
+================================================================================
+MODUL: TEZ TIPI VEKTOREL SVG MIMARI VE AKIS DIYAGRAMI URETECİ
+================================================================================
+Iki Tekerlekli Denge Robotu icin canli `CONFIG` ve LQI parametrelerinden
+`turret-multimission` yayin stiliyle uyumlu Ingilizce vektorel SVG diyagramlarini
+otomatik olarak yeniden uretir:
+- docs/assets/self_balancing_robot_architecture.svg
+- docs/assets/self_balancing_robot_flowchart.svg
+================================================================================
 """
 
 from __future__ import annotations

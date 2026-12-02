@@ -1,4 +1,4 @@
-"""Persistent Webots <extern> simulation session for Optuna optimization."""
+"""Optuna optimizasyonu icin kalici Webots `<extern>` benzetim oturumu."""
 
 from __future__ import annotations
 
@@ -47,6 +47,9 @@ from self_balancing_robot import (
     PIDController,
     RobotConfig,
     SensorFusion,
+)
+from webots.controllers.webots_self_balancing_robot.webots_ir_adapter import (
+    observe_webots_receivers,
 )
 
 
@@ -489,7 +492,8 @@ class PersistentWebotsRobotSession:
             if homing.active and self.dock_node is not None:
                 homing.update_odometry(gyro_vals[2], dt)
                 tcrt_val = self.tcrt5000.getValue() if self.tcrt5000 else None
-                ir_reading = homing.observe_webots_receivers(
+                ir_reading = observe_webots_receivers(
+                    homing,
                     self.tsop_left,
                     self.tsop_right,
                     tcrt5000_raw=tcrt_val,

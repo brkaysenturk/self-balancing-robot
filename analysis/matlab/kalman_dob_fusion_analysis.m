@@ -67,16 +67,18 @@ function metrics = kalman_dob_fusion_analysis()
     [est_v21, bias_v21] = sim_kf(A_kf, C_kf, Q_v21, R_v21, dt, gyro_meas, accel_meas);
     rmse_t71_deg = rad2deg(sqrt(mean((est_t71(200:end) - true_pitch(200:end)).^2)));
     rmse_v21_deg = rad2deg(sqrt(mean((est_v21(200:end) - true_pitch(200:end)).^2)));
+    bias_rmse_t71_degs = rad2deg(sqrt(mean((bias_t71(200:end) - bias_true).^2)));
+    bias_rmse_v21_degs = rad2deg(sqrt(mean((bias_v21(200:end) - bias_true).^2)));
 
-    % Shared DOB (Trial #63) Q-filter disturbance sensitivity reduction
-    % Q(s) = omega_q / (s + omega_q) or 1st-order momentum observer:
-    % d_hat(s) / d(s) = omega_dob / (s + omega_dob) -> rejection |1 - Q_dob(jw)|
+    % Shared DOB (Trial #63) effective cascade Q_eff(s) = Q_mom(s) * Q_dob(s)
     s = tf('s');
     Q_dob = c.dob_q_omega / (s + c.dob_q_omega);
     Q_mom = c.dob_omega / (s + c.dob_omega);
+    Q_eff = Q_mom * Q_dob;
     w_dob = logspace(-2, 2, 400);
     mag_q = 20*log10(squeeze(bode(Q_dob, w_dob)));
-    mag_rej = 20*log10(squeeze(bode(1 - Q_dob, w_dob)));
+    mag_rej_ideal = 20*log10(squeeze(bode(1 - Q_dob, w_dob)));
+    mag_rej = 20*log10(squeeze(bode(1 - Q_eff, w_dob)));
     mag_mom = 20*log10(squeeze(bode(Q_mom, w_dob)));
 
     fprintf('  * Kalman DARE (Trial #71): SS std = %.4f deg, K = [%.5f, %.5f], tau_eff = %.1f ms\n', ...
@@ -108,20 +110,21 @@ function metrics = kalman_dob_fusion_analysis()
 
     % (b) Gyro Bias Tracking under 0.015 rad/s Drift
     nexttile(2);
-    plot(t, rad2deg(bias_t71), 'b-', 'LineWidth', 1.8, 'DisplayName', sprintf('SSOT T#71 (RMSE=%.4f deg)', rmse_t71_deg));
+    plot(t, rad2deg(bias_t71), 'b-', 'LineWidth', 1.8, 'DisplayName', sprintf('SSOT (Bias RMSE=%.4f deg/s | Pitch=%.4f deg)', bias_rmse_t71_degs, rmse_t71_deg));
     hold on; grid on;
-    plot(t, rad2deg(bias_v21), 'r--', 'LineWidth', 1.6, 'DisplayName', sprintf('v2.1 Base (RMSE=%.4f deg)', rmse_v21_deg));
+    plot(t, rad2deg(bias_v21), 'r--', 'LineWidth', 1.6, 'DisplayName', sprintf('v2.1 Base (Bias RMSE=%.4f deg/s | Pitch=%.4f deg)', bias_rmse_v21_degs, rmse_v21_deg));
     yline(rad2deg(bias_true), 'k:', 'LineWidth', 1.4, 'DisplayName', sprintf('True Bias (%.3f deg/s)', rad2deg(bias_true)));
     xlabel('Time (s)'); ylabel('Estimated Gyro Bias (deg/s)', 'FontWeight', 'bold');
     title('(b) Online Gyro Bias Convergence (2-State Kalman)', 'FontWeight', 'bold');
     legend('Location', 'southeast', 'FontSize', 8);
 
-    % (c) DOB Q-Filter & Disturbance Sensitivity |1 - Q(jw)|
+    % (c) DOB Cascade Sensitivity |1 - Q_mom(jw)*Q_dob(jw)|
     nexttile(3);
-    semilogx(w_dob, mag_q, 'b-', 'LineWidth', 1.8, 'DisplayName', sprintf('Q-Filter |Q(jw)| (wc=%.2f rad/s)', c.dob_q_omega));
+    semilogx(w_dob, mag_q, 'b-', 'LineWidth', 1.8, 'DisplayName', sprintf('Q-Filter |Q_dob(jw)| (wc=%.2f rad/s)', c.dob_q_omega));
     hold on; grid on;
-    semilogx(w_dob, mag_rej, 'g-', 'LineWidth', 1.8, 'DisplayName', 'Disturbance Sensitivity |1 - Q(jw)|');
-    semilogx(w_dob, mag_mom, 'r--', 'LineWidth', 1.5, 'DisplayName', sprintf('Momentum Loop (w_dob=%.4f rad/s)', c.dob_omega));
+    semilogx(w_dob, mag_rej, 'g-', 'LineWidth', 1.8, 'DisplayName', 'True Cascade Sensitivity |1 - Q_mom*Q_dob|');
+    semilogx(w_dob, mag_rej_ideal, 'g:', 'LineWidth', 1.3, 'DisplayName', 'Q-Filter Alone |1 - Q_dob|');
+    semilogx(w_dob, mag_mom, 'r--', 'LineWidth', 1.5, 'DisplayName', sprintf('Momentum Loop |Q_mom| (w_dob=%.4f rad/s)', c.dob_omega));
     xline(c.dob_q_omega, 'k:', 'LineWidth', 1.1, 'HandleVisibility', 'off');
     ylim([-35, 5]); xlabel('Frequency (rad/s)'); ylabel('Magnitude (dB)', 'FontWeight', 'bold');
     title('(c) Shared Momentum DOB (Trial #63) Frequency Shaping', 'FontWeight', 'bold');

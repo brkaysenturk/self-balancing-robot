@@ -8,6 +8,7 @@ function summary = run_all_matlab_analysis()
 % offline batch.)
 
     ssot = load_ssot_params();
+    apply_thesis_theme();
     summary = struct();
     summary.ssot_parity_max_err = ssot.parity_max_err;
 

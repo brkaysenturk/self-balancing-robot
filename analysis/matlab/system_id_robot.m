@@ -226,7 +226,7 @@ function identified_model = system_id_robot(csv_file)
     G_wheel_id = (K_w_id / (tau_w_id * s + 1.0)) * exp(-tau_lag_id * s);
 
     wn = 1.0 / tau_w_id;
-    zeta = 0.76;
+    zeta = 0.76; % Reference bench damping ratio for SOPDT visualization (FOPDT-equivalent pole pair)
     G_wheel_sopdt = (K_w_id * (wn ^ 2) / (s ^ 2 + 2.0 * zeta * wn * s + wn ^ 2)) * exp(-tau_lag_id * s);
 
     % Coupled MIMO/SISO linearized plant transfer functions (control-equivalent convention)
@@ -596,7 +596,7 @@ function best_path = select_best_candidate(candidates)
                 best_clean_score = score;
                 best_clean_path = fpath;
             end
-            if score > best_any_score
+            if (max(abs(p_col(valid))) <= 25.0) && score > best_any_score
                 best_any_score = score;
                 best_any_path = fpath;
             end

@@ -1,4 +1,6 @@
 {
+  "_status": "historical_pre_v2.3_candidate",
+  "_active_ssot": "self_balancing_robot/config.py (v2.3 Trial #154)",
   "KP_VOLT": 38.1611,
   "KD_VOLT": 0.9242,
   "KV_VEL": 0.9761,

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
 ================================================================================
-MODULE: BEFORE / AFTER WEBOTS PERFORMANCE COMPARISON PLOTTER
+MODUL: ONCESI / SONRASI WEBOTS PERFORMANS KARSILASTIRMA GRAFIK URETECİ
 ================================================================================
-Compares pre-upgrade Webots validation traces (`--before-dir`, `BEFORE_TRACES_DIR`,
-or `--before-git-ref` e.g. `5b7b70c`) against live Webots runs of the current
-system to produce the 300 DPI thesis figure `before_after_comparison.png`.
+Guncelleme oncesi Webots dogrulama izlerini (`--before-dir`, `BEFORE_TRACES_DIR`
+veya `--before-git-ref`, orn. `5b7b70c`) mevcut sistemin canli Webots kosulariyla
+karsilastirarak 300 DPI `before_after_comparison.png` tez grafigini uretir.
 ================================================================================
 """
 
@@ -23,14 +23,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PID_DIR = PROJECT_ROOT / "analysis" / "controllers" / "pid"
-COMP_DIR = Path(__file__).resolve().parent
-for p in (str(PROJECT_ROOT), str(PID_DIR), str(COMP_DIR)):
-    if p not in sys.path:
-        sys.path.insert(0, p)
+if __name__ == "__main__" and str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis.thesis_style import PALETTE, apply_thesis_style, style_axes  # noqa: E402
-from plot_tuned_system import (  # noqa: E402
+from analysis.comparison.plot_tuned_system import (  # noqa: E402
     COLOR_ACCENT,
     COLOR_REF,
     COLOR_SECONDARY,
@@ -39,7 +35,8 @@ from plot_tuned_system import (  # noqa: E402
     run_webots_scenarios,
     safe_savefig,
 )
-import simulation_runner as simulation  # noqa: E402
+from analysis.controllers.pid import simulation_runner as simulation  # noqa: E402
+from analysis.thesis_style import PALETTE, apply_thesis_style, style_axes  # noqa: E402
 
 apply_thesis_style()
 

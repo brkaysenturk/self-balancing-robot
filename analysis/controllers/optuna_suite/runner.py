@@ -1,4 +1,4 @@
-"""Optuna TPE study runner, seed handling, checkpoints, and report generation."""
+"""Optuna TPE calisma yurutucusu, tohum yonetimi, ara kayit (checkpoint) ve rapor uretimi."""
 
 from __future__ import annotations
 

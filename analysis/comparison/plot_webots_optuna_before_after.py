@@ -493,13 +493,18 @@ def plot_canonical_all6_figures(
     apply_thesis_style()
     studies = _load_canonical_all6(canon_root)
     order = ("pid", "lqi", "dob", "turning", "homing", "fusion")
+    dims = {"pid": 6, "lqi": 5, "dob": 4, "turning": 5, "homing": 6, "fusion": 4}
+    short_names = {
+        "pid": "Cascade PID",
+        "lqi": "5-State LQI",
+        "dob": "Momentum DOB",
+        "turning": "PI Turning",
+        "homing": "IR Homing",
+        "fusion": "Joint PID+LQI Fusion",
+    }
     titles = {
-        "pid": "Cascade PID (6D, 120t)",
-        "lqi": "5-State LQI (5D, 120t)",
-        "dob": "Momentum DOB (4D, 80t)",
-        "turning": "PI Turning (5D, 100t)",
-        "homing": "IR Homing (6D, 80t)",
-        "fusion": "Joint PID+LQI Fusion (4D, 80t)",
+        k: f"{short_names[k]} ({dims[k]}D, {int(studies[k]['report']['n_trials'])}t)"
+        for k in order
     }
     colors = {
         "pid": PALETTE["navy"],
@@ -509,15 +514,7 @@ def plot_canonical_all6_figures(
         "homing": PALETTE["emerald"],
         "fusion": PALETTE["crimson"],
     }
-    # Final v2.2 Webots verification costs measured in persistent Webots sessions (fail costs clipped for readability)
-    applied_costs = {
-        "pid": 2.0560,
-        "lqi": 2.5088,
-        "dob": 2.3685,
-        "turning": 3.3877,
-        "homing": 7.9660,
-        "fusion": 3.3873,  # Applied T#71 (beat v2_fus on 5/6 suites + co-tuned Homing T#77)
-    }
+    applied_costs = {k: float(studies[k]["report"]["best_cost"]) for k in order}
 
     # --- Figure A: All-6 Before vs After + Summary Table ---
     fig = plt.figure(figsize=(15.4, 9.8))
@@ -579,14 +576,14 @@ def plot_canonical_all6_figures(
 
     ax_bar.set_xticks(x)
     ax_bar.set_xticklabels([titles[k] for k in order], fontsize=9.2, fontweight="bold")
-    ax_bar.set_ylim(0, 42.5)
+    ax_bar.set_ylim(0, 46.0)
     ax_bar.set_ylabel("Multi-Scenario Webots Cost (Lower = Better)", fontweight="bold")
     ax_bar.set_title(
-        "v2.2 Spec-Aligned Webots Optuna Suite: Pre-Sweep Baseline vs. Applied v2.2 (Homing 9.98->7.97, Fusion 3.81->3.39)",
+        f"Canonical Webots Optuna Suite ({sum(int(studies[k]['report']['n_trials']) for k in order)} Trials): Baseline vs. Best Cost",
         fontsize=11.0,
         fontweight="bold",
     )
-    ax_bar.legend(loc="upper right", fontsize=8.8)
+    ax_bar.legend(loc="upper left", fontsize=8.8)
 
     ax_tbl = fig.add_subplot(gs[1])
     ax_tbl.axis("off")
@@ -640,7 +637,6 @@ def plot_canonical_all6_figures(
     # --- Figure B: 2x3 Convergence Curves Across All 6 Studies ---
     fig2, axes = plt.subplots(2, 3, figsize=(15.6, 9.4))
     fig2.subplots_adjust(hspace=0.36, wspace=0.23, top=0.90, bottom=0.08, left=0.06, right=0.98)
-    dims = {"pid": 6, "lqi": 5, "dob": 4, "turning": 5, "homing": 6, "fusion": 4}
     for ax, k in zip(axes.flat, order, strict=True):
         style_axes(ax, grid_axis="both")
         trials = studies[k]["trials"]
@@ -678,8 +674,9 @@ def plot_canonical_all6_figures(
         ax.set_ylabel("Webots Cost", fontsize=9.0)
         ax.legend(loc="upper right", fontsize=7.5, framealpha=0.92)
 
+    total_trials_6 = sum(int(studies[k]["report"]["n_trials"]) for k in order)
     fig2.suptitle(
-        "Multivariate Optuna TPE Convergence Across All 6 Spec-Aligned Webots Studies (580 Total Trials)",
+        f"Multivariate Optuna TPE Convergence Across All 6 Canonical Webots Studies ({total_trials_6} Total Trials)",
         y=0.96,
         fontsize=13.2,
         fontweight="bold",
@@ -703,7 +700,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.canonical_all6:
+    if args.canonical_all6 or not args.sweep_dir.is_dir():
         p1, p2 = plot_canonical_all6_figures(args.canonical_root, FIG_DIR)
         print(f"[OK] Saved: {p1}")
         print(f"[OK] Saved: {p2}")

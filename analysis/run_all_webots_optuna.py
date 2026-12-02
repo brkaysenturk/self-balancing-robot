@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Compatibility wrapper for running the Webots Optuna suite via `run_optuna_pipeline.py`.
+Webots Optuna paketini `run_optuna_pipeline.py` uzerinden calistiran uyumluluk
+sarmalayicisi.
 
-Defaults to `--stage webots` to preserve historical CLI behavior; pass `--with-presweep`
-to run Stage 1 (fast Python Optuna) before Stage 2 (Webots Optuna).
+Tarihsel CLI davranisini korumak icin varsayilan olarak `--stage webots` ile
+calisir; Asama 1 (hizli Python Optuna) on taramasini once kosturmak icin
+`--with-presweep` bayragini ekleyin.
 """
 
 from __future__ import annotations

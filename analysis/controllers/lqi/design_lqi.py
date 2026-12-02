@@ -35,7 +35,7 @@ class PlantParameters:
     """Webots iki tekerlekli denge robotunun fiziksel durum-uzayi parametreleri."""
 
     m_body: float = 0.855        # Govde (0.83 kg) + ilac kutusu (0.025 kg)
-    m_wheel: float = 0.070       # Tek tekerlek kutlesi (kg)
+    m_wheel: float = 0.070       # Tek tekerlek kutlesi (kg); webots/worlds/self_balancing_robot.wbt ile eslesir (fiziksel pirinc kaplinli olcum: 0.095 kg, docs/hardware_measurements.md)
     wheel_radius: float = CONFIG.mechanics.wheel_radius  # 0.0425 m
     com_height: float = 0.056    # Tekerlek milinden efektif CoM yuksekligi (m)
     i_body: float = 0.0022       # Govde yunuslama (pitch) eylemsizlik momenti (kg*m^2)
@@ -176,10 +176,19 @@ def design_lqi(
     }
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+    parser = argparse.ArgumentParser(description="5-Durumlu DARE LQI Tasarimi")
+    parser.add_argument("--write-gains", action="store_true", help="Mevcut lqi_gains.json uzerine yazmaya izin ver.")
+    args = parser.parse_args(argv)
+
     res = design_lqi()
     out_path = Path(__file__).resolve().parent / "lqi_gains.json"
-    out_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+    if args.write_gains or not out_path.exists():
+        out_path.write_text(json.dumps(res, indent=2) + "\n", encoding="utf-8")
+        print(f"  Kaydedildi: {out_path}")
+    else:
+        print(f"  [KORUMA] {out_path} mevcut (direct_gains ezilmedi). Yazmak icin --write-gains verin.")
     print("5-Durumlu Ayrik Zamanli LQI (DARE) Tasarim Ozeti:")
     print(f"  k_x         = {res['k_x']:.4f} V/m")
     print(f"  k_v         = {res['k_v']:.4f} V/(m/s)")
@@ -187,7 +196,6 @@ def main() -> None:
     print(f"  k_theta_dot = {res['k_theta_dot']:.4f} V/(rad/s)")
     print(f"  k_i         = {res['k_i']:.4f} V/(m*s)")
     print(f"  Spektral yaricap max|lambda| = {res['spectral_radius']:.6f} (< 1.0 kararli)")
-    print(f"  Kaydedildi: {out_path}")
 
 
 if __name__ == "__main__":

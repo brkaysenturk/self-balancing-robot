@@ -30,30 +30,32 @@ Bu dizin, iki tekerlekli denge robotunun tek kaynak (SSOT) mimarisiyle (`self_ba
 
 ## 2. Doğrulanmış Sayısal Sonuçlar (`matlab_verification_summary.json`)
 
+> **Not (v2.3 Arşiv Anlık Görüntüsü):** `ssot_params.json` güncel v2.3 `config.py` (`Trial #154 / #145 / #115 / #97`) ile senkronizedir; aşağıdaki sayısal ölçütler ve `matlab_fig1..9` / `matlab_verification_summary.json` çıktıları ise son tam MATLAB R2025b koşusunun anlık görüntüsünü yansıtır (`run_all_matlab_analysis.m` yeniden çalıştırıldığında v2.3 için güncellenir).
+
 - **Python <-> MATLAB SSOT Matris Eşleşmesi:** Azami fark `2.842e-14` (`< 1e-9` eşiği).
 - **Açık Çevrim & Kapalı Çevrim Kararlılık (`control_stability_analysis.m`):**
   - Açık çevrim kararsız kutup: `s = +8.8678 rad/s`.
-  - **Kaskad PID (`Trial #118`, `8 ms` gecikme + `v_filt`):** `max|z| = 0.99873`, `HF GM = 2.82 dB (@ 125.61 rad/s)`, `LF GM = -10.87 dB`, `PM = 31.50 derece (@ 89.22 rad/s)`, `Disk PM = 16.14 derece`, `Disk GM = 2.48 dB`; `1.5 N` itme tepe açısı `2.35 derece`, 5 s sürüş mesafesi `1.095 m`.
-  - **5-Durumlu LQI (`Trial #120`, `8 ms` gecikme + `v_filt`):** `max|z| = 0.99891`, `HF GM = 5.08 dB (@ 120.35 rad/s)`, `LF GM = -16.51 dB`, `PM = 47.23 derece (@ 61.51 rad/s)`, `Disk PM = 27.80 derece`, `Disk GM = 4.39 dB`; `1.5 N` itme tepe açısı `2.51 derece`, 5 s sürüş mesafesi `1.104 m`.
+  - **Kaskad PID (`Trial #118`, `8 ms` gecikme + `v_filt`):** `max|z| = 0.99363`, `HF GM = 6.14 dB (@ 122.08 rad/s)`, `LF GM = -14.87 dB`, `PM = 54.41 derece (@ 55.29 rad/s)`, `Disk PM = 32.95 derece`, `Disk GM = 5.29 dB`; `1.5 N` itme tepe açısı `2.52 derece`, 5 s sürüş mesafesi `1.188 m`.
+  - **5-Durumlu LQI (`Trial #120`, `8 ms` gecikme + `v_filt`):** `max|z| = 0.99780`, `HF GM = 2.80 dB (@ 127.22 rad/s)`, `LF GM = -9.26 dB`, `PM = 31.40 derece (@ 91.28 rad/s)`, `Disk PM = 16.06 derece`, `Disk GM = 2.47 dB`; `1.5 N` itme tepe açısı `2.63 derece`, 5 s sürüş mesafesi `1.134 m`.
 - **27-Köşeli Gürbüzlük & Doğrusal Olmayan Analiz (`robust_nonlinear_stability_analysis.m`):**
-  - Duyarlılık zirveleri: `PID Ms = 3.976 (Mt = 3.108)`, `LQI Ms = 2.476 (Mt = 1.639)`.
-  - `m_body (+/- 15%)`, `L_com (+/- 12%)`, `R_total (+/- 15%)` 27 köşe taramasında **0/27 kararsız köşe** (`PID max|z| = 0.99874`, en kötü `Disk PM = 8.33 derece`; `LQI max|z| = 0.99894`, en kötü `Disk PM = 20.57 derece`).
-  - `robstab` `mu`-kararlılık alt sınırı: `PID = 1.534`, `LQI = 3.180`.
+  - Duyarlılık zirveleri: `PID Ms = 2.150 (Mt = 1.454)`, `LQI Ms = 3.994 (Mt = 3.126)`.
+  - `m_body (+/- 15%)`, `L_com (+/- 12%)`, `R_total (+/- 15%)` 27 köşe taramasında **0/27 kararsız köşe** (`PID max|z| = 0.99381`, en kötü `Disk PM = 26.24 derece`; `LQI max|z| = 0.99781`, en kötü `Disk PM = 8.23 derece`).
+  - Fiziksel `ureal` (`11x11` afin ZOH LFT) `robstab` `mu`-kararlılık alt sınırı: `PID = 2.874`, `LQI = 1.415`.
   - `+/- 36 derece` faz düzlemi Çekim Bölgesi (RoA): Hem PID hem LQI için `%98.3`.
 - **Simulink + Stateflow MIL (`run_robot_mil_verification.m`):**
   - **4/4 güvenlik ve görev MIL doğrulaması geçti:** (1) Modül A->B->C->D tam sekans + şarj LED'i, (2) `|pitch| > 36.0 derece` kalıcı `ESTOP_FALL` mandalı (`motor_en = 0`), (3) tek adımlık I2C parazit bağışıklığı ve 3 ardışık hatada `I2C_FAULT`, (4) ayrılışta `0.000 s` (`< 2.0 s`) içinde şarj LED'i sönmesi.
-  - Simulink `+10 derece` toparlanma (`8 ms` gecikmeli sürekli zaman tesisi): `PID Pitch RMS = 3.135 derece`, `LQI Pitch RMS = 2.770 derece`.
+  - Simulink `+10 derece` toparlanma (`8 ms` gecikmeli sürekli zaman tesisi): `PID Pitch RMS = 2.431 derece`, `LQI Pitch RMS = 3.050 derece`.
 - **Kısıtlı MPC Kıyaslaması (`mpc_vs_controllers_benchmark.m`):**
-  - Donanım-sadakatli tesiste `+10 derece` RMS / `1.5 N` tepe / gerilim değişim hızı / işlem süresi:
-    - **Cascade PID (`T#118`):** `0.805 derece` / `2.344 derece` / `2.13 V/s` / `0.008 ms/adım`
-    - **5-Durumlu LQI (`T#120`):** `0.846 derece` / `2.514 derece` / `2.83 V/s` / `0.006 ms/adım`
-    - **LQI + DOB (`T#63`):** `0.839 derece` / `2.799 derece` / `2.89 V/s` / `0.006 ms/adım`
-    - **Constrained MPC:** `0.988 derece` / `4.139 derece` / `1.25 V/s` / `0.228 ms/adım` (`10 ms` ESP32 bütçesinin altında ancak `LQI`/`PID`'e göre `~30-38x` daha maliyetli).
+  - Donanım-sadakatli (`1.5 derece` backlash dahil) tesiste `+10 derece` RMS / `1.5 N` tepe / gerilim değişim hızı / ana bilgisayar x86-64 işlem süresi:
+    - **Cascade PID (`T#118`):** `0.866 derece` / `2.405 derece` / `2.23 V/s` / `0.002 ms/adım`
+    - **5-Durumlu LQI (`T#120`):** `0.908 derece` / `2.639 derece` / `2.77 V/s` / `0.004 ms/adım`
+    - **LQI + DOB (`T#63`):** `0.897 derece` / `2.939 derece` / `2.76 V/s` / `0.004 ms/adım`
+    - **Constrained MPC:** `1.067 derece` / `4.393 derece` / `1.82 V/s` / `0.339 ms/adım` (`10 ms` bütçesinin altında ancak LQI/PID'e göre x86-64 üzerinde ~85-170x daha maliyetli).
 - **Simscape Multibody Çapraz Doğrulaması (`simscape_robot_dynamics.m`):**
   - Simscape Multibody vs. Euler-Lagrange azami farkı: `max|dQ_x| = 0.1106 N`, `max|dQ_theta| = 0.0054 N*m`.
   - Motor başına tepe tork: `0.0777 N*m` (`12 V` durma torku `0.739 N*m` ile `9.5x`, `3 A` sigorta sınırı ile `5.6x` emniyet katsayısı).
 - **Kalman DARE & DOB (`kalman_dob_fusion_analysis.m`):**
-  - `Trial #71` DARE kararlı durum açı standart sapması `0.3097 derece` (`v2.1`: `0.3523 derece`); `Trial #63` DOB Q-filtre kesim frekansı `0.61 Hz` (`3.8065 rad/s`).
+  - `Trial #71` DARE kararlı durum açı standart sapması `0.3259 derece` (`v2.1`: `0.3523 derece`), bias RMSE `0.1352 deg/s`; `Trial #63` DOB Q-filtre kesim frekansı `0.41 Hz` (`2.5796 rad/s`, gerçek kaskat `Q_mom * Q_dob` ile birlikte çizilir).
 
 ---
 

@@ -1,4 +1,4 @@
-"""Canonical search spaces, scenario suites, and target resolution for Optuna."""
+"""Optuna icin kanonik arama uzaylari, senaryo paketleri ve hedef cozumleme."""
 
 from __future__ import annotations
 

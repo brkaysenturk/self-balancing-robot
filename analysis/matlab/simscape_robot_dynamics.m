@@ -226,14 +226,17 @@ function metrics = simscape_robot_dynamics()
     legend('Location', 'northeast', 'FontSize', 8);
 
     nexttile(4);
-    bar_cats = {'Stall SF (12V)', '3A Fuse SF', 'Gravity Tau @10d'};
     tau_grav_10 = p.m_body * p.gravity * p.com_height * sind(10.0);
-    vals = [sf_stall, sf_fuse, tau_grav_10 * 10];
-    bh = bar(vals, 0.5);
-    bh.FaceColor = 'flat';
-    bh.CData = [0.12 0.55 0.35; 0.15 0.45 0.80; 0.85 0.50 0.12];
-    grid on; xticklabels(bar_cats);
-    ylabel('Factor / Scaled Torque', 'FontWeight', 'bold');
+    bar_cats = {'Stall SF (12V)', '3A Fuse SF', 'Gravity Tau @10d'};
+    yyaxis left;
+    bh_sf = bar([1, 2], [sf_stall, sf_fuse], 0.5);
+    bh_sf.FaceColor = 'flat';
+    bh_sf.CData = [0.12 0.55 0.35; 0.15 0.45 0.80];
+    ylabel('Safety Factor (x)', 'FontWeight', 'bold');
+    yyaxis right;
+    bar(3, tau_grav_10, 0.5, 'FaceColor', [0.85 0.50 0.12]);
+    ylabel('Static Gravity Torque (N*m)', 'FontWeight', 'bold');
+    grid on; xticks(1:3); xticklabels(bar_cats);
     title(sprintf('(d) Safety Factors (Stall=%.1fx, Fuse=%.1fx) & 10d Gravity (%.3f N*m)', sf_stall, sf_fuse, tau_grav_10), 'FontWeight', 'bold');
 
     sgtitle('Self-Balancing Robot — Simscape Multibody Cross-Validation & Actuator Margins', 'FontWeight', 'bold', 'FontSize', 13);

@@ -250,25 +250,28 @@ function metrics = control_stability_analysis()
 
     % Row 2: Control voltage
     nexttile(4);
-    plot(sim_rec_pid.t, sim_rec_pid.u, 'b-', 'LineWidth', 1.4); hold on; grid on;
-    plot(sim_rec_lqi.t, sim_rec_lqi.u, 'r--', 'LineWidth', 1.4);
-    plot(sim_rec_dob.t, sim_rec_dob.u, 'g-.', 'LineWidth', 1.3);
+    plot(sim_rec_pid.t, sim_rec_pid.u, 'b-', 'LineWidth', 1.4, 'DisplayName', 'PID'); hold on; grid on;
+    plot(sim_rec_lqi.t, sim_rec_lqi.u, 'r--', 'LineWidth', 1.4, 'DisplayName', 'LQI');
+    plot(sim_rec_dob.t, sim_rec_dob.u, 'g-.', 'LineWidth', 1.3, 'DisplayName', 'LQI+DOB');
     xlabel('Time (s)'); ylabel('Motor Voltage (V)', 'FontWeight', 'bold');
     title('(d) +10 deg Recovery Control Effort', 'FontWeight', 'bold');
+    legend('Location', 'northeast', 'FontSize', 8);
 
     nexttile(5);
-    plot(sim_psh_pid.t, sim_psh_pid.u, 'b-', 'LineWidth', 1.4); hold on; grid on;
-    plot(sim_psh_lqi.t, sim_psh_lqi.u, 'r--', 'LineWidth', 1.4);
-    plot(sim_psh_dob.t, sim_psh_dob.u, 'g-.', 'LineWidth', 1.3);
+    plot(sim_psh_pid.t, sim_psh_pid.u, 'b-', 'LineWidth', 1.4, 'DisplayName', 'PID'); hold on; grid on;
+    plot(sim_psh_lqi.t, sim_psh_lqi.u, 'r--', 'LineWidth', 1.4, 'DisplayName', 'LQI');
+    plot(sim_psh_dob.t, sim_psh_dob.u, 'g-.', 'LineWidth', 1.3, 'DisplayName', 'LQI+DOB');
     xlabel('Time (s)'); ylabel('Motor Voltage (V)', 'FontWeight', 'bold');
     title('(e) 1.5 N Push Recovery Control Effort', 'FontWeight', 'bold');
+    legend('Location', 'northeast', 'FontSize', 8);
 
     nexttile(6);
-    plot(sim_drv_pid.t, sim_drv_pid.v, 'b-', 'LineWidth', 1.5); hold on; grid on;
-    plot(sim_drv_lqi.t, sim_drv_lqi.v, 'r--', 'LineWidth', 1.5);
-    plot(sim_drv_dob.t, sim_drv_dob.v, 'g-.', 'LineWidth', 1.4);
+    plot(sim_drv_pid.t, sim_drv_pid.v, 'b-', 'LineWidth', 1.5, 'DisplayName', 'PID'); hold on; grid on;
+    plot(sim_drv_lqi.t, sim_drv_lqi.v, 'r--', 'LineWidth', 1.5, 'DisplayName', 'LQI');
+    plot(sim_drv_dob.t, sim_drv_dob.v, 'g-.', 'LineWidth', 1.4, 'DisplayName', 'LQI+DOB');
     xlabel('Time (s)'); ylabel('Linear Velocity v (m/s)', 'FontWeight', 'bold');
     title('(f) Drive Linear Velocity Profile (0.20 m/s)', 'FontWeight', 'bold');
+    legend('Location', 'southeast', 'FontSize', 8);
 
     sgtitle('Self-Balancing Robot — Nonlinear Hardware-Fidelity Time-Domain Verification', 'FontWeight', 'bold', 'FontSize', 13);
     out3 = fullfile(ssot.fig_dir, 'matlab_fig3_stability_step_push_response.png');

@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """
-Master 2-Stage Optuna Pipeline Orchestrator (Python Presweep -> Webots Optuna).
+================================================================================
+MODUL: ANA 2-ASAMALI OPTUNA BORU HATTI ORKESTRATORU (PYTHON PRESWEEP -> WEBOTS)
+================================================================================
+Tum calismalar `analysis/optuna_registry.py` icinde tanimli 2-asamali akisi izler:
+  1. Asama 1 (`presweep`): Hizli Python Optuna TPE kanonik arama uzayini tarar
+     ve `self_balancing_robot/config.py` dosyasini degistirmeden
+     `logs/optuna/canonical/` altina `<key>_python_presweep.json` yazar.
+  2. Asama 2 (`webots`): Kalici paralel Webots Optuna TPE aktif tabani (Trial #0)
+     ve Asama 1 on taramasinin en iyi adaylarini (Trial #1..K) sicak baslangic
+     olarak yukler; tam gercekci arama uzayini korur (veya `--local-refine`
+     ile yerel olarak daraltir).
 
-All studies follow the same systematic 2-stage flow defined in `analysis/optuna_registry.py`:
-  1. Stage 1 (`presweep`): Fast Python Optuna TPE explores the canonical search space
-     and writes an isolated `<key>_python_presweep.json` (`schema_version: "2.0"`)
-     artifact under `logs/optuna/canonical/` without touching `self_balancing_robot/config.py`.
-  2. Stage 2 (`webots`): Persistent parallel Webots Optuna TPE loads the active
-     baseline (Trial #0) plus top distinct candidates from Stage 1's presweep JSON
-     (Trial #1..K) as warm-start trials while keeping the full realistic search space
-     (or narrowing locally with `--local-refine`).
-
-Usage:
+Kullanim:
   python -B analysis/run_optuna_pipeline.py --dry-run
   python -B analysis/run_optuna_pipeline.py --stage all --study pid,fusion --workers 3
   python -B analysis/run_optuna_pipeline.py --stage presweep --study all
   python -B analysis/run_optuna_pipeline.py --stage webots --study all --workers 3
+================================================================================
 """
 
 from __future__ import annotations

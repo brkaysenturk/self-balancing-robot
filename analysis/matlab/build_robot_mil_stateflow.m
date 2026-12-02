@@ -48,6 +48,7 @@ function build_robot_mil_stateflow()
     t_def = (0:p.dt:8.0)';
     z_def = zeros(size(t_def));
     mw.assignin('ts_pitch_deg',  timeseries(z_def, t_def));
+    mw.assignin('use_live_pitch_val', 0.0);
     mw.assignin('ts_drive_cmd',  timeseries(z_def, t_def));
     mw.assignin('ts_homing_cmd', timeseries(z_def, t_def));
     mw.assignin('ts_ir_seen',    timeseries(z_def, t_def));
@@ -184,7 +185,14 @@ function build_robot_mil_stateflow()
     t_k2b = mk_trans(s_op, s_dck, s_bal, '[tcrt_docked < 0.5 && homing_cmd < 0.5]');
     t_k2b.SourceOClock = 12; t_k2b.DestinationOClock = 6;
 
-    for i = 1:length(sf_in_names)
+    add_block('simulink/Sources/Constant', [model_name '/Use_Live_Pitch'], ...
+        'Position', [35, 390, 145, 415], 'Value', 'use_live_pitch_val', 'SampleTime', num2str(p.dt));
+    add_block('simulink/Signal Routing/Switch', [model_name '/Pitch_Source_Switch'], ...
+        'Position', [185, 25, 225, 65], 'Threshold', '0.5');
+    add_line(model_name, 'Use_Live_Pitch/1', 'Pitch_Source_Switch/2');
+    add_line(model_name, 'In_pitch_deg/1', 'Pitch_Source_Switch/3');
+    add_line(model_name, 'Pitch_Source_Switch/1', 'Robot_Mission_Safety_FSM/1');
+    for i = 2:length(sf_in_names)
         add_line(model_name, ['In_' sf_in_names{i} '/1'], ['Robot_Mission_Safety_FSM/' num2str(i)]);
     end
     for i = 1:length(sf_out_names)
@@ -234,15 +242,26 @@ function build_robot_mil_stateflow()
     add_line(model_name, 'Const_Vbatt/1', 'Balance_Ctrl_100Hz/5');
     add_line(model_name, 'Const_Dt/1', 'Balance_Ctrl_100Hz/6');
     add_line(model_name, 'Const_AlphaV/1', 'Balance_Ctrl_100Hz/7');
-    add_line(model_name, 'Balance_Ctrl_100Hz/1', 'Lag_8ms/1');
+    add_block('simulink/Math Operations/Product', [model_name '/Motor_En_Gate'], ...
+        'Position', [375, 575, 400, 605], 'Inputs', '**');
+    add_line(model_name, 'Balance_Ctrl_100Hz/1', 'Motor_En_Gate/1');
+    add_line(model_name, 'Robot_Mission_Safety_FSM/2', 'Motor_En_Gate/2');
+    add_line(model_name, 'Motor_En_Gate/1', 'Lag_8ms/1');
     add_line(model_name, 'Lag_8ms/1', 'Robot_Plant/1');
+    add_block('simulink/Signal Routing/Demux', [model_name '/State_Demux'], ...
+        'Position', [625, 520, 632, 570], 'Outputs', '4');
+    add_block('simulink/Math Operations/Gain', [model_name '/Rad2Deg_Pitch'], ...
+        'Position', [655, 535, 705, 560], 'Gain', '180/pi');
+    add_line(model_name, 'Robot_Plant/1', 'State_Demux/1');
+    add_line(model_name, 'State_Demux/3', 'Rad2Deg_Pitch/1');
+    add_line(model_name, 'Rad2Deg_Pitch/1', 'Pitch_Source_Switch/1');
 
     add_block('simulink/Sinks/To Workspace', [model_name '/Out_State'], ...
         'Position', [665, 575, 765, 605], 'VariableName', 'sim_state', 'SaveFormat', 'Timeseries');
     add_block('simulink/Sinks/To Workspace', [model_name '/Out_Volts'], ...
         'Position', [405, 640, 505, 668], 'VariableName', 'sim_volts', 'SaveFormat', 'Timeseries');
     add_line(model_name, 'Robot_Plant/1', 'Out_State/1');
-    add_line(model_name, 'Balance_Ctrl_100Hz/1', 'Out_Volts/1');
+    add_line(model_name, 'Motor_En_Gate/1', 'Out_Volts/1');
 
     save_system(model_name, slx_path);
     close_system(model_name);
@@ -270,7 +289,8 @@ function s = build_ctrl_em_script()
         'if ctrl_mode < 1.5\n' ...
         '    u_raw = (K_pid(1)*x_state(1) + K_pid(2)*v_filt + K_pid(3)*x_state(3) + K_pid(4)*x_state(4));\n' ...
         'else\n' ...
-        '    z_int = max(-0.25, min(0.25, z_int + x_state(1) * dt));\n' ...
+        '    z_int_lim = (K_lqi(3) * 0.035) / max(K_lqi(5), 1e-6);\n' ...
+        '    z_int = max(-z_int_lim, min(z_int_lim, z_int + x_state(1) * dt));\n' ...
         '    u_raw = (K_lqi(1)*x_state(1) + K_lqi(2)*v_filt + K_lqi(3)*x_state(3) + K_lqi(4)*x_state(4) + K_lqi(5)*z_int);\n' ...
         'end\n' ...
         'u_fwd = max(-v_batt, min(v_batt, u_raw));\n' ...

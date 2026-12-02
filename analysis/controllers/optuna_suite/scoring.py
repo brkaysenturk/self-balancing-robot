@@ -1,4 +1,4 @@
-"""Physical telemetry scoring, hard eligibility gates, and early-stop rules."""
+"""Fiziksel telemetri puanlamasi, kesin uygunluk kapilari ve erken durdurma kurallari."""
 
 from __future__ import annotations
 
@@ -275,6 +275,14 @@ def parse_and_measure_trace(
         dock_hits = np.where(trace["homing_docked"] >= 0.5)[0]
         if len(dock_hits) > 0:
             dock_time = float(trace["time"][int(dock_hits[0])])
+    yaw_deg_arr = np.degrees(np.unwrap(trace["yaw"])) if "yaw" in trace else None
+    if "yaw_target" in trace:
+        mech = _robot_cfg_mod.CONFIG.mechanics
+        turn_target_arr: np.ndarray | None = -trace["yaw_target"] * (
+            mech.track_width / (2.0 * mech.wheel_radius)
+        )
+    else:
+        turn_target_arr = None
     return score_arrays(
         step=trace["step"],
         time_arr=trace["time"],
@@ -288,7 +296,8 @@ def parse_and_measure_trace(
         yaw_rate=trace.get("yaw_rate"),
         slip_speed=trace.get("slip_speed"),
         turn_omega=trace.get("turn_omega"),
-        yaw_deg=trace.get("yaw"),
+        turn_target=turn_target_arr,
+        yaw_deg=yaw_deg_arr,
         steps=steps,
         scenario_name=scenario_name,
         weight=weight,

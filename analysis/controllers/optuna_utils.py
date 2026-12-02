@@ -1,4 +1,4 @@
-"""Shared Optuna hyperparameter search helpers."""
+"""Ortak Optuna hiperparametre arama yardimcilari."""
 
 from __future__ import annotations
 
