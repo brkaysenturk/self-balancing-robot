@@ -79,6 +79,107 @@ def _synthesize_tcrt5000(front_x: float, front_y: float) -> float | None:
     return 150.0 * max(0.0, (0.045 - d_bumper) / 0.010)
 
 
+class _SyntheticWebotsReceiver:
+    """Webots `Receiver` API uyumlu Stage-1 sentetik 38 kHz IR alici kuyrugu."""
+
+    def __init__(self, packets: list[tuple[bytes, float, tuple[float, float, float]]]) -> None:
+        self._pkts = packets
+        self._idx = 0
+
+    def getQueueLength(self) -> int:
+        return len(self._pkts) - self._idx
+
+    def getBytes(self) -> bytes:
+        return self._pkts[self._idx][0]
+
+    def getSignalStrength(self) -> float:
+        return self._pkts[self._idx][1]
+
+    def getEmitterDirection(self) -> tuple[float, float, float]:
+        return self._pkts[self._idx][2]
+
+    def nextPacket(self) -> None:
+        self._idx += 1
+
+
+# Webots `webots/worlds/self_balancing_robot.wbt` ile birebir cift-LED verici geometrisi
+_IR_EMITTER_SPECS: tuple[tuple[bytes, tuple[float, float, float], tuple[float, float, float]], ...] = (
+    (b"L", (-0.012, 1.462, 0.168), (-0.3635, -0.8996, -0.2419)),
+    (b"R", (0.012, 1.462, 0.168), (0.3635, -0.8996, -0.2419)),
+)
+_IR_EMITTER_COS_HALF = math.cos(1.36 * 0.5)
+_IR_EMITTER_RANGE_M = 1.2
+_IR_RECV_COS_HALF = math.cos(2.10 * 0.5)
+_IR_RECV_CANT_RAD = math.radians(15.0)
+
+
+def _build_synthetic_webots_ir_receivers(
+    pos_x: float,
+    pos_y: float,
+    yaw_rad: float,
+    pitch_rad: float,
+    cfg: RobotConfig,
+) -> tuple[_SyntheticWebotsReceiver, _SyntheticWebotsReceiver]:
+    """Webots `ir_emitter_left/right` -> `tsop_left/right` 3B optik paket ureticisi."""
+    c_yaw, s_yaw = math.cos(yaw_rad), math.sin(yaw_rad)
+    c_pit, s_pit = math.cos(pitch_rad), math.sin(pitch_rad)
+    right_ax = (c_yaw, s_yaw, 0.0)
+    fwd_h = (-s_yaw, c_yaw, 0.0)
+    fwd_ax = (fwd_h[0] * c_pit, fwd_h[1] * c_pit, -s_pit)
+    up_ax = (fwd_h[0] * s_pit, fwd_h[1] * s_pit, c_pit)
+
+    half_space = 0.5 * cfg.homing.receiver_spacing_m
+    fwd_off = cfg.homing.receiver_forward_offset_m
+    recv_z_local = 0.088
+    axle_z = cfg.mechanics.wheel_radius
+
+    eyes: list[_SyntheticWebotsReceiver] = []
+    for side_sign in (-1.0, 1.0):
+        rx_lat = side_sign * half_space
+        rpos = (
+            pos_x + right_ax[0] * rx_lat + fwd_ax[0] * fwd_off + up_ax[0] * recv_z_local,
+            pos_y + right_ax[1] * rx_lat + fwd_ax[1] * fwd_off + up_ax[1] * recv_z_local,
+            axle_z + right_ax[2] * rx_lat + fwd_ax[2] * fwd_off + up_ax[2] * recv_z_local,
+        )
+        # Sol goz +15 deg sola, sag goz +15 deg saga bakar (local +X)
+        look_ang = side_sign * _IR_RECV_CANT_RAD
+        c_lk, s_lk = math.cos(look_ang), math.sin(look_ang)
+        rx_x = (
+            fwd_ax[0] * c_lk + right_ax[0] * s_lk,
+            fwd_ax[1] * c_lk + right_ax[1] * s_lk,
+            fwd_ax[2] * c_lk + right_ax[2] * s_lk,
+        )
+        rx_y = (
+            right_ax[0] * (-c_lk) + fwd_ax[0] * s_lk,
+            right_ax[1] * (-c_lk) + fwd_ax[1] * s_lk,
+            right_ax[2] * (-c_lk) + fwd_ax[2] * s_lk,
+        )
+        rx_z = up_ax
+
+        pkts: list[tuple[bytes, float, tuple[float, float, float]]] = []
+        for payload, epos, edir in _IR_EMITTER_SPECS:
+            vx = rpos[0] - epos[0]
+            vy = rpos[1] - epos[1]
+            vz = rpos[2] - epos[2]
+            d_sq = vx * vx + vy * vy + vz * vz
+            if d_sq <= 1e-8:
+                continue
+            d = math.sqrt(d_sq)
+            if d > _IR_EMITTER_RANGE_M:
+                continue
+            cos_emit = (vx * edir[0] + vy * edir[1] + vz * edir[2]) / d
+            if cos_emit < _IR_EMITTER_COS_HALF:
+                continue
+            dir_x = (-vx * rx_x[0] - vy * rx_x[1] - vz * rx_x[2]) / d
+            if dir_x < _IR_RECV_COS_HALF:
+                continue
+            dir_y = (-vx * rx_y[0] - vy * rx_y[1] - vz * rx_y[2]) / d
+            dir_z = (-vx * rx_z[0] - vy * rx_z[1] - vz * rx_z[2]) / d
+            pkts.append((payload, 1.0 / d_sq, (dir_x, dir_y, dir_z)))
+        eyes.append(_SyntheticWebotsReceiver(pkts))
+    return eyes[0], eyes[1]
+
+
 class FastPythonPlantEvaluator:
     """
     Dogrusal-olmayan RK4 govde-tekerlek dinamigi ve sentetik sensor modeliyle
@@ -280,7 +381,8 @@ class FastPythonPlantEvaluator:
         last_right_pos = 0.0
         prev_raw_vel = 0.0
         linear_accel_est = 0.0
-        box_accel_ema = 0.0
+        box_z_rel = 0.0
+        box_vz_rel = 0.0
         x_ddot_prev = 0.0
         theta_ddot_prev = 0.0
         first_step = True
@@ -365,14 +467,21 @@ class FastPythonPlantEvaluator:
             pitch_deg = math.degrees(pitch_angle)
             controller.update_odometry(omega_left, omega_right, dt, pitch_rate=filtered_rate)
 
-            # Katman 4 Aspirin kutusu muhafazakar devrilme / surekli ivme kontrolu
-            box_accel = (
-                x_ddot_prev * math.cos(true_pitch_rad)
-                + 0.135 * theta_ddot_prev
-                + self.plant.gravity * math.sin(true_pitch_rad)
+            # Katman 4 Aspirin kaset yuvasi (20 mm duvar yuksekligi, kutu CoM = 12 mm):
+            # Kutu 4 duvarli yuvanin icine gomulu oldugundan yalnizca dikey normal kuvvet
+            # bosalmasiyla 20 mm duvari asarsa veya govde asiri egilirse duser.
+            a_box_norm = (
+                self.plant.gravity * math.cos(theta_fwd)
+                + x_ddot_prev * math.sin(theta_fwd)
+                - 0.135 * (theta_dot_fwd * theta_dot_fwd)
             )
-            box_accel_ema = 0.80 * box_accel_ema + 0.20 * box_accel
-            if abs(true_pitch_deg) > 22.0 or abs(box_accel_ema) > 7.5:
+            box_vz_rel += (-a_box_norm) * dt
+            box_z_rel += box_vz_rel * dt
+            if box_z_rel <= 0.0:
+                box_z_rel = 0.0
+                if box_vz_rel < 0.0:
+                    box_vz_rel = 0.0
+            if abs(true_pitch_deg) > 26.0 or box_z_rel > 0.020:
                 return {
                     "scenario": scen_name,
                     "weight": float(weight),
@@ -419,11 +528,12 @@ class FastPythonPlantEvaluator:
                 front_x = pos_x - math.sin(yaw) * cfg.homing.receiver_forward_offset_m
                 front_y = pos_y + math.cos(yaw) * cfg.homing.receiver_forward_offset_m
                 tcrt_val = _synthesize_tcrt5000(front_x, front_y)
-                ir_reading = homing.read_receivers(
-                    (pos_x, pos_y),
-                    yaw,
-                    (0.0, 1.462),
-                    (0.0, -1.0),
+                rx_left, rx_right = _build_synthetic_webots_ir_receivers(
+                    pos_x, pos_y, yaw, true_pitch_rad, cfg
+                )
+                ir_reading = homing.observe_webots_receivers(
+                    rx_left,
+                    rx_right,
                     tcrt5000_raw=tcrt_val,
                 )
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
@@ -439,7 +549,7 @@ class FastPythonPlantEvaluator:
                 vel_alpha = cfg.control.cmd_vel_alpha
                 turn_alpha = (
                     min(cfg.control.cmd_turn_alpha, 0.05)
-                    if (homing.active and homing.state not in ("SCAN", "ALIGN"))
+                    if (homing.active and homing.state not in ("SCAN", "ALIGN") and abs(desired_v) > 1e-4)
                     else cfg.control.cmd_turn_alpha
                 )
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v
@@ -471,6 +581,9 @@ class FastPythonPlantEvaluator:
             if push_remaining_steps > 0:
                 push_remaining_steps -= 1
                 active_push = push_force_y
+
+            # Webots `robot_node.getVelocity()` govde kutle merkezinin +Y_body eksenindeki hizidir
+            v_body_fwd = v_cur * math.cos(theta_fwd) + com_l * theta_dot_fwd
 
             state, x_ddot_prev, theta_ddot_prev = self._rk4_step(
                 state,
@@ -509,7 +622,7 @@ class FastPythonPlantEvaluator:
                 time_arr[rec_idx] = sim_time
                 pitch_arr[rec_idx] = true_pitch_deg
                 est_err_arr[rec_idx] = pitch_deg - (true_pitch_deg + domain_pitch_offset_deg)
-                vel_arr[rec_idx] = v_cur
+                vel_arr[rec_idx] = v_body_fwd
                 target_arr[rec_idx] = target_velocity
                 left_v_arr[rec_idx] = v_left
                 right_v_arr[rec_idx] = v_right

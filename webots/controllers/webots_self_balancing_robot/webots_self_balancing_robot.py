@@ -14,7 +14,6 @@ CALISMA ZAMANI SOZLESMESI:
 ================================================================================
 """
 
-from collections import deque
 import csv
 from datetime import datetime
 import math
@@ -23,15 +22,28 @@ from pathlib import Path
 import random
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 from controller import Keyboard, Supervisor
 
-# Proje kokunu ve venv site-packages'i sys.path'e ekle (Webots dahili Python korumasi)
-project_root = Path(__file__).resolve().parents[3]
-venv_site = project_root / "venv" / "Lib" / "site-packages"
+# Proje kokunu, kontrolcu dizinini ve Windows/POSIX venv site-packages yollarini sys.path'e ekle
+controller_dir = Path(__file__).resolve().parent
+project_root = controller_dir.parents[2]
+extra_paths: list[Path] = [project_root, controller_dir]
+for venv_name in ("venv", ".venv"):
+    venv_dir = project_root / venv_name
+    extra_paths.append(venv_dir / "Lib" / "site-packages")
+    venv_lib = venv_dir / "lib"
+    if venv_lib.is_dir():
+        extra_paths.extend(sorted(venv_lib.glob("python*/site-packages")))
 
-for p in (str(project_root), str(venv_site)):
-    if p not in sys.path and Path(p).exists():
-        sys.path.insert(0, p)
+for p in extra_paths:
+    p_str = str(p)
+    if p_str not in sys.path and p.exists():
+        sys.path.insert(0, p_str)
 
 from self_balancing_robot import (
     CONFIG,
@@ -42,6 +54,14 @@ from self_balancing_robot import (
     PIDController,
     SensorFusion,
     TelemetryLogger,
+)
+from event_log_hud import (
+    EVENT_COLOR_CMD,
+    EVENT_COLOR_INFO,
+    EVENT_COLOR_MODE,
+    EVENT_COLOR_SYS,
+    EVENT_COLOR_WARN,
+    EventLogPanel,
 )
 
 
@@ -174,6 +194,7 @@ def main() -> None:
     tsop_right = robot.getDevice("tsop_right")
     if tsop_right:
         tsop_right.enable(timestep)
+    event_display = robot.getDevice("event_log_display")
 
     robot_node = robot.getSelf()
     physics_field = robot_node.getField("physics")
@@ -222,7 +243,7 @@ def main() -> None:
             led_base_field.setSFColor([0.22, 0.25, 0.28])
             led_emissive_field.setSFColor([0.0, 0.0, 0.0])
 
-    event_log: deque[str] = deque(maxlen=5)
+    event_panel = EventLogPanel(max_lines=5)
     sim_time = 0.0
 
     def controller_hud_text() -> str:
@@ -234,12 +255,10 @@ def main() -> None:
         color = 0x2ECC71 if active_mode == "lqi" else 0x4FC3F7
         try:
             robot.setLabel(0, controller_hud_text(), 0.015, 0.015, 0.072, color, 0.0, "Arial")
-            log_ys = (0.770, 0.805, 0.840, 0.875, 0.910)
-            lines = list(event_log)
-            for idx, y_pos in enumerate(log_ys):
-                text = lines[idx] if idx < len(lines) else ""
-                line_color = 0xD0D7DE if (lines and idx == len(lines) - 1) else 0x9BA3AE
-                robot.setLabel(1 + idx, text, 0.015, y_pos, 0.044, line_color, 0.0, "Arial")
+            if event_display is not None:
+                event_panel.render_display(event_display)
+            else:
+                event_panel.render_labels_fallback(robot)
             robot.setLabel(
                 6,
                 "[W/S] Drive   [A/D] Turn   [Space] Stop   [H] IR Dock   [M] PID/LQI   [O] Toggle DOB   [P] Push   [R] Reset",
@@ -253,12 +272,9 @@ def main() -> None:
         except Exception:
             pass
 
-    def push_event(msg: str) -> None:
-        entry = f"[{sim_time:5.1f}s] {msg}"
-        if event_log and event_log[-1].endswith(f"] {msg}"):
-            return
-        event_log.append(entry)
-        render_hud()
+    def push_event(msg: str, color: int = EVENT_COLOR_CMD) -> None:
+        if event_panel.push(msg, color):
+            render_hud()
 
     def toggle_controller_mode() -> None:
         nonlocal active_mode, controller
@@ -272,7 +288,7 @@ def main() -> None:
             controller = pid_controller
         hud_str = controller_hud_text()
         print(f"[MOD] Switched to {hud_str}")
-        push_event(f"Switched to {hud_str}")
+        push_event(f"[MODE] {hud_str.upper()}", EVENT_COLOR_MODE)
 
     def toggle_dob_mode() -> None:
         new_state = not controller.dob.enabled
@@ -283,9 +299,13 @@ def main() -> None:
             pid_controller.dob.sync_from(lqi_controller.dob)
         msg = "DOB enabled" if new_state else "DOB disabled"
         print(f"[DOB] {msg} -> {controller_hud_text()}")
-        push_event(msg)
+        push_event(
+            "[DOB] DISTURBANCE OBSERVER ACTIVE" if new_state else "[DOB] DISTURBANCE OBSERVER OFF",
+            EVENT_COLOR_INFO,
+        )
 
-    push_event("System initialized - Balancing")
+    push_event("[SYS] DIGITAL TWIN READY - BALANCING", EVENT_COLOR_SYS)
+    push_event(f"[MODE] {controller_hud_text().upper()}", EVENT_COLOR_MODE)
     init_spawn_pose = os.environ.get("TEST_INIT_POSE", "")
     init_pitch_deg = float(os.environ.get("TEST_INIT_PITCH_DEG", "0.0"))
     passive_test = os.environ.get("ROBOT_PASSIVE_TEST", "0").strip().lower() in (
@@ -450,7 +470,7 @@ def main() -> None:
                 ):
                     if not box_dropped:
                         box_dropped = True
-                        push_event("WARNING: Medicine box dropped")
+                        push_event("[WARN] MEDICINE BOX DROPPED", EVENT_COLOR_WARN)
                         print(
                             f"[HATA] Ilac kutusu hazneden dustu! "
                             f"Yerel sapma: dx={dx_loc:+.3f}m, dy={dy_loc:+.3f}m, dz={dz_loc:+.3f}m"
@@ -474,7 +494,7 @@ def main() -> None:
                         if step_count == int(s_str):
                             push_remaining_steps = 8
                             push_force_y = float(f_str)
-                            push_event("Disturbance: External push applied")
+                            push_event(f"[DIST] EXTERNAL PUSH ({push_force_y:+.1f} N)", EVENT_COLOR_INFO)
                             print(
                                 f"[DURTME] Adim {step_count}: "
                                 f"Robota {push_force_y:+.1f} N test kuvveti uygulaniyor!"
@@ -501,7 +521,7 @@ def main() -> None:
                         homing.start()
                         last_homing_state = "SCAN"
                         was_docked = False
-                        push_event("IR Homing started (SCAN)")
+                        push_event("[IR] HOMING STARTED (SCAN)", EVENT_COLOR_INFO)
                         print("[IR HOMING] 38 kHz IR alici-verici yanasma modu AKTIF!")
                 elif key in (ord("M"), ord("m")):
                     m_pressed_this_step = True
@@ -511,7 +531,7 @@ def main() -> None:
                     push_remaining_steps = 8
                     push_force_y = 4.0 * push_sign
                     push_sign = -push_sign
-                    push_event("Disturbance: External push applied")
+                    push_event(f"[DIST] EXTERNAL PUSH ({push_force_y:+.1f} N)", EVENT_COLOR_INFO)
                     print(f"[DURTME] Robot ust govdesine {push_force_y:+.1f} N anlik kuvvet uygulandi!")
                 elif key == ord(" "):
                     space_pressed_this_step = True
@@ -534,22 +554,22 @@ def main() -> None:
 
             if not homing.active:
                 if desired_v > 0.01:
-                    drive_evt = "Command received: Drive Forward"
+                    drive_evt = "[CMD] DRIVE FORWARD"
                 elif desired_v < -0.01:
-                    drive_evt = "Command received: Drive Reverse"
+                    drive_evt = "[CMD] DRIVE REVERSE"
                 elif desired_turn < -0.01:
-                    drive_evt = "Command received: Turn Left"
+                    drive_evt = "[CMD] TURN LEFT"
                 elif desired_turn > 0.01:
-                    drive_evt = "Command received: Turn Right"
+                    drive_evt = "[CMD] TURN RIGHT"
                 elif space_pressed_this_step:
-                    drive_evt = "Command received: Stop / Hold"
+                    drive_evt = "[CMD] STOP / POSITION HOLD"
                 else:
                     drive_evt = ""
                 if drive_evt and drive_evt != last_drive_event:
-                    push_event(drive_evt)
+                    push_event(drive_evt, EVENT_COLOR_CMD)
                 last_drive_event = drive_evt
                 if not drive_evt and not was_holding and controller.is_holding_pos:
-                    push_event("State: Balancing (Position Hold)")
+                    push_event("[STATE] BALANCING (POSITION HOLD)", EVENT_COLOR_CMD)
                 was_holding = controller.is_holding_pos
 
             # Otonom 38 kHz IR Alıcı-Verici İstasyona Yanaşma (Modül C - Yalnızca Sensör Verisi)
@@ -564,11 +584,11 @@ def main() -> None:
                 desired_v, desired_turn, is_docked = homing.compute_commands(ir_reading)
                 set_status_led("DOCKED" if is_docked else "HOMING")
                 if is_docked and not was_docked:
-                    push_event("Docked at charging station")
+                    push_event("[DOCK] DOCKED AT CHARGING STATION", EVENT_COLOR_SYS)
                     was_docked = True
                 elif not is_docked and homing.state != last_homing_state:
                     last_homing_state = homing.state
-                    push_event(f"IR Homing: {homing.state}")
+                    push_event(f"[IR] HOMING STATE: {homing.state}", EVENT_COLOR_INFO)
                 if step_count % 20 == 0:
                     if is_docked:
                         print(
@@ -624,7 +644,7 @@ def main() -> None:
                 was_docked = False
                 was_holding = True
                 estop_logged = False
-                push_event("Simulation reset - Balancing")
+                push_event("[SYS] SIMULATION RESET - BALANCING", EVENT_COLOR_SYS)
                 continue
 
             # Devrilme emniyet kesicisi (gerçek ve kestirim açıların ikisi de denetlenir)
@@ -633,7 +653,7 @@ def main() -> None:
                 right_motor.setTorque(0.0)
                 if not estop_logged:
                     estop_logged = True
-                    push_event("E-STOP: Tilt limit exceeded")
+                    push_event("[E-STOP] TILT LIMIT EXCEEDED", EVENT_COLOR_WARN)
                 print(f"[EMNIYET] Robot devrildi! Egim: {true_pitch_deg:.1f} deg. Tork sifirlandi.")
                 if max_test_steps > 0:
                     robot.simulationQuit(1)

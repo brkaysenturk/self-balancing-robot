@@ -22,13 +22,15 @@ import sys
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT / "tests" / "webots") not in sys.path:
-    sys.path.insert(0, str(ROOT / "tests" / "webots"))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from test_simulation_pid import (
-    get_webots_executable as get_webots_executable,
+from self_balancing_robot.webots_env import (  # noqa: E402
+    find_webots_executable,
     webots_subprocess_kwargs,
 )
+
+get_webots_executable = find_webots_executable
 
 KEYS = ("KP_VOLT", "KD_VOLT", "KV_VEL", "KP_POS", "KP_VEL_DRIVE")
 SPACE = {

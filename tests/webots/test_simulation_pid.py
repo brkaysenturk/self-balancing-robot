@@ -7,59 +7,21 @@ ESP32 PWM / Gerilim tabanlı kontrolcünün statik denge ve yük güvenliği per
 import csv
 from datetime import datetime
 import os
-import shutil
+from pathlib import Path
 import subprocess
+import sys
 
 import pytest
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-def get_webots_executable() -> str:
-    """Webots çalıştırılabilir dosya yolunu sistem ve ortam değişkenlerinden bulur."""
-    env_path = os.environ.get("WEBOTS_EXECUTABLE") or os.environ.get("WEBOTS_HOME")
-    if env_path:
-        if os.path.isfile(env_path):
-            return env_path
-        candidate_win = os.path.join(env_path, "msys64", "mingw64", "bin", "webots.exe")
-        if os.path.isfile(candidate_win):
-            return candidate_win
-        candidate_nix = os.path.join(env_path, "bin", "webots")
-        if os.path.isfile(candidate_nix):
-            return candidate_nix
-
-    which_path = shutil.which("webots")
-    if which_path and os.path.isfile(which_path):
-        return which_path
-
-    candidates = [
-        r"C:\Program Files\Webots\msys64\mingw64\bin\webots.exe",
-        "/usr/local/bin/webots",
-        "/usr/bin/webots",
-        "/snap/bin/webots",
-        "/Applications/Webots.app/Contents/MacOS/webots",
-    ]
-    for candidate in candidates:
-        if os.path.exists(candidate):
-            return candidate
-
-    raise FileNotFoundError(
-        "Webots çalıştırılabilir dosyası bulunamadı! Lütfen WEBOTS_EXECUTABLE ortam değişkenini ayarlayın."
-    )
-
-
-def has_webots() -> bool:
-    """Webots çalıştırılabilir dosyasının sistemde kurulu olup olmadığını kontrol eder."""
-    try:
-        get_webots_executable()
-        return True
-    except FileNotFoundError:
-        return False
-
-
-def webots_subprocess_kwargs() -> dict[str, int]:
-    """Windows üzerinde masaüstünü kilitlememek için düşük işlem önceliği bayrağı döndürür."""
-    if os.name == "nt":
-        return {"creationflags": getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)}
-    return {}
+from self_balancing_robot.webots_env import (  # noqa: E402
+    find_webots_executable as get_webots_executable,
+    has_webots,
+    webots_subprocess_kwargs,
+)
 
 
 def run_pid_test() -> None:
@@ -73,6 +35,7 @@ def run_pid_test() -> None:
     telemetry_path = os.path.join(telemetry_dir, f"pid_balance_{timestamp}.csv")
 
     env = os.environ.copy()
+    env["PYTHONUTF8"] = "1"
     env["PID_LOG_PATH"] = telemetry_path
     env["WEBOTS_TEST_STEPS"] = "3000"
     # t=15s (adım 1500) anında 1.5 N impuls dürtme kuvveti
@@ -100,6 +63,8 @@ def run_pid_test() -> None:
         env=env,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=75,
         **webots_subprocess_kwargs(),
     )
@@ -146,6 +111,7 @@ def run_pid_test() -> None:
     for idx, init_deg in enumerate((10.0, -10.0), start=1):
         tilt_path = os.path.join(telemetry_dir, f"pid_tilt_{int(init_deg)}_{timestamp}.csv")
         env_tilt = os.environ.copy()
+        env_tilt["PYTHONUTF8"] = "1"
         env_tilt["PID_LOG_PATH"] = tilt_path
         env_tilt["WEBOTS_TEST_STEPS"] = "1000"
         env_tilt["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
@@ -167,6 +133,8 @@ def run_pid_test() -> None:
             env=env_tilt,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=75,
             **webots_subprocess_kwargs(),
         )
@@ -210,6 +178,7 @@ def run_passive_instability_pretest() -> None:
 
     for idx, init_deg in enumerate((10.0, -10.0), start=1):
         env = os.environ.copy()
+        env["PYTHONUTF8"] = "1"
         env["PID_LOG_PATH"] = os.path.join(telemetry_dir, f"passive_{int(init_deg)}_{timestamp}.csv")
         env["WEBOTS_TEST_STEPS"] = "500"
         env["TEST_INIT_PITCH_DEG"] = f"{init_deg:.1f}"
@@ -231,6 +200,8 @@ def run_passive_instability_pretest() -> None:
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=60,
             **webots_subprocess_kwargs(),
         )

@@ -132,7 +132,6 @@ class TwoStagePipelineTests(unittest.TestCase):
                     IRHomingController(CONFIG)
 
     def test_fast_python_plant_baseline_eligibility_all_targets(self) -> None:
-        core_python_targets = {"pid", "dob", "lqi_dob", "pid_dob", "turning"}
         for target in opt.TARGETS:
             include_trim = target in ("pid", "pid_dob")
             ev = FastPythonPlantEvaluator(target=target, seeds=(42,), fast=True)
@@ -141,16 +140,31 @@ class TwoStagePipelineTests(unittest.TestCase):
             self.assertEqual(summary.get("backend"), "python")
             self.assertIn("per_scenario", summary)
             self.assertTrue(math.isfinite(cost) and cost > 0.0)
-            if target in core_python_targets:
-                self.assertTrue(
-                    elig,
-                    f"Baseline failed for target={target}: {summary.get('failed_reasons')}",
-                )
-                self.assertLess(
-                    cost,
-                    500.0,
-                    f"Unexpectedly high cost for target={target}: {cost}",
-                )
+            self.assertTrue(
+                elig,
+                f"Baseline failed for target={target}: {summary.get('failed_reasons')}",
+            )
+            self.assertLess(
+                cost,
+                500.0,
+                f"Unexpectedly high cost for target={target}: {cost}",
+            )
+
+    def test_fast_python_plant_full_scenarios_baseline_eligibility(self) -> None:
+        for target in ("fusion", "dob", "pid", "lqi"):
+            include_trim = target == "pid"
+            ev = FastPythonPlantEvaluator(target=target, seeds=(42,), fast=False)
+            base_params = opt.baseline_trial_params(target, include_trim=include_trim)
+            elig, cost, summary = ev(0, target, None, base_params)
+            self.assertTrue(
+                elig,
+                f"Full-scenario baseline failed for target={target}: {summary.get('failed_reasons')}",
+            )
+            self.assertLess(
+                cost,
+                15.0,
+                f"Unexpectedly high full-scenario cost for target={target}: {cost}",
+            )
 
     def test_backend_python_generates_top_candidates_and_stage2_handoff(self) -> None:
         tmp = self._tempdir_path()
@@ -232,7 +246,15 @@ class TwoStagePipelineTests(unittest.TestCase):
             self.assertGreaterEqual(r_hi, s1_best_params[k] - 1e-12)
 
     def test_optuna_registry_contract_and_schema_v2(self) -> None:
+        from analysis.controllers.optuna_utils import recommended_total_trials
+
         self.assertEqual(reg.STUDY_ORDER, ("fusion", "pid", "lqi", "dob", "turning", "homing"))
+        for key in reg.ALL_STUDY_KEYS:
+            spec = reg.get_study_spec(key)
+            dim = len(spec.search_space)
+            self.assertEqual(spec.default_presweep_trials, 60 * dim)
+            self.assertEqual(spec.default_webots_trials, 30 * dim)
+            self.assertEqual(recommended_total_trials(dim), 30 * dim)
         spec_pid = reg.get_study_spec("pid")
         self.assertIn("canonical", str(spec_pid.presweep_json))
         self.assertNotIn("canonical_hw", str(spec_pid.presweep_json))

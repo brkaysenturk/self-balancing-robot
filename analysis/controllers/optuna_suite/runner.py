@@ -447,6 +447,7 @@ def _run_worker_process(
         seed=optuna_seed + int(port),
         n_startup_trials=n_startup,
         multivariate=True,
+        constant_liar=True,
     )
     storage = make_rdb_storage(db_path)
     study = optuna.load_study(study_name=study_name, storage=storage, sampler=sampler)
@@ -653,7 +654,7 @@ def run_optimization(
     n_dim = len(search_space)
     if int(trials) <= 0:
         n_trials = (
-            max(recommended_total_trials(n_dim), 30 * n_dim)
+            max(recommended_total_trials(n_dim), 60 * n_dim)
             if backend == "python"
             else recommended_total_trials(n_dim)
         )

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 
 def recommended_total_trials(n_dim: int) -> int:
-    """Scale total trial budget proportionally with parameter dimension (20 * d)."""
-    return max(20, 20 * int(n_dim))
+    """Scale total trial budget proportionally with parameter dimension (30 * d)."""
+    return max(30, 30 * int(n_dim))
 
 
 def recommended_startup_trials(n_dim: int, n_trials: int) -> int:

@@ -16,22 +16,18 @@ from typing import Any, Callable
 
 import optuna
 
-DEFAULT_WEBOTS_ROOT = Path(r"C:\Program Files\Webots")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from self_balancing_robot.webots_env import find_webots_root  # noqa: E402
+
+DEFAULT_WEBOTS_ROOT = find_webots_root()
 
 
 def resolve_webots_root(executable: str | None = None) -> Path:
-    """Resolves the Webots installation root from an executable path or default install."""
-    if executable:
-        exe_path = Path(executable).resolve()
-        # Typical layout: <WEBOTS_ROOT>/msys64/mingw64/bin/webots.exe
-        if len(exe_path.parents) >= 4 and (exe_path.parents[3] / "lib" / "controller").is_dir():
-            return exe_path.parents[3]
-        if len(exe_path.parents) >= 2 and (exe_path.parents[1] / "lib" / "controller").is_dir():
-            return exe_path.parents[1]
-    env_home = os.environ.get("WEBOTS_HOME")
-    if env_home and (Path(env_home) / "lib" / "controller").is_dir():
-        return Path(env_home)
-    return DEFAULT_WEBOTS_ROOT
+    """Resolves the Webots installation root from an executable path or system defaults."""
+    return find_webots_root(executable)
 
 
 def setup_webots_python_env(project_root: Path, executable: str | None = None) -> Path:
@@ -166,7 +162,7 @@ def cleanup_webots(robot: Any, proc: subprocess.Popen[str] | None) -> None:
         try:
             proc.wait(timeout=4.0)
         except Exception:
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+            _kill_process_tree(proc)
 
 
 def make_rdb_storage(db_path: Path) -> optuna.storages.RDBStorage:

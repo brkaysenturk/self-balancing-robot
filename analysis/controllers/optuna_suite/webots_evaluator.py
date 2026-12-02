@@ -516,7 +516,7 @@ class PersistentWebotsRobotSession:
                 vel_alpha = cfg.control.cmd_vel_alpha
                 turn_alpha = (
                     min(cfg.control.cmd_turn_alpha, 0.05)
-                    if (homing.active and homing.state not in ("SCAN", "ALIGN"))
+                    if (homing.active and homing.state not in ("SCAN", "ALIGN") and abs(desired_v) > 1e-4)
                     else cfg.control.cmd_turn_alpha
                 )
                 target_velocity = (1.0 - vel_alpha) * target_velocity + vel_alpha * desired_v

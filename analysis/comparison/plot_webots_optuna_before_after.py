@@ -50,6 +50,23 @@ SCENARIO_LABELS = {
 
 
 def _load_sweep_bundle(sweep_dir: Path) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    required_files = [
+        sweep_dir / key / fname
+        for key in ("pid", "lqi", "dob")
+        for fname in ("report.json", "best_params.json", "trials.json")
+    ]
+    val_path = sweep_dir / "validation_seed73" / "validation_summary.json"
+    required_files.append(val_path)
+    missing = [p for p in required_files if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Optuna sweep verisi bulunamadi ({sweep_dir}). "
+            "`logs/optuna/` dizini temiz klonlarda gitignored oldugundan once "
+            "`python -B analysis/run_optuna_pipeline.py --stage webots --study all` calistirin "
+            "veya `--sweep-dir <yol>` ile mevcut bir arsiv dizini gosterin. "
+            f"Eksik ilk dosya: {missing[0]}"
+        )
+
     studies: dict[str, dict[str, Any]] = {}
     for key in ("pid", "lqi", "dob"):
         sub = sweep_dir / key
@@ -58,7 +75,6 @@ def _load_sweep_bundle(sweep_dir: Path) -> tuple[dict[str, dict[str, Any]], dict
             "best": json.loads((sub / "best_params.json").read_text(encoding="utf-8")),
             "trials": json.loads((sub / "trials.json").read_text(encoding="utf-8")),
         }
-    val_path = sweep_dir / "validation_seed73" / "validation_summary.json"
     validation = json.loads(val_path.read_text(encoding="utf-8"))
     return studies, validation
 
@@ -431,6 +447,21 @@ def _load_canonical_all6(
     canon_root: Path,
 ) -> dict[str, dict[str, Any]]:
     keys = ("fusion", "pid", "lqi", "dob", "turning", "homing")
+    required_files = []
+    for key in keys:
+        sub = canon_root / key
+        required_files.append(sub / f"{key}_webots_optuna_results.json")
+        required_files.append(sub / "stage2_webots" / "study.db")
+    missing = [p for p in required_files if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f"Kanonik Webots Optuna verileri bulunamadi ({canon_root}). "
+            "`logs/optuna/` dizini temiz klonlarda gitignored oldugundan once "
+            "`python -B analysis/run_optuna_pipeline.py --stage webots --study all` calistirin "
+            "veya `--canonical-root <yol>` ile mevcut dizini gosterin. "
+            f"Eksik ilk dosya: {missing[0]}"
+        )
+
     studies: dict[str, dict[str, Any]] = {}
     for key in keys:
         sub = canon_root / key
