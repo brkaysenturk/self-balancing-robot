@@ -22,14 +22,16 @@ echo ==============================================================
 echo.
 
 rem ------------------------------------------------------------------
-rem 1) Python 3.12, 3.11 veya 3.10 surumunu bul.
+rem 1) Python 3.10 - 3.14 surumunu bul (tercihen 3.12).
 rem ------------------------------------------------------------------
 set "PY_CMD="
 call :try_py 3.12
 call :try_py 3.11
 call :try_py 3.10
+call :try_py 3.13
+call :try_py 3.14
 if not defined PY_CMD (
-    python -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,13) else 1)" >nul 2>nul
+    python -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>nul
     if not errorlevel 1 set "PY_CMD=python"
 )
 
@@ -44,7 +46,7 @@ rem ------------------------------------------------------------------
 set "VENV_PY=venv\Scripts\python.exe"
 if not exist "%VENV_PY%" goto :build_venv
 
-"%VENV_PY%" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,13) else 1)" >nul 2>nul
+"%VENV_PY%" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>nul
 if errorlevel 1 goto :broken_venv
 echo [INFO] Mevcut venv kullanilabilir.
 goto :have_venv
@@ -81,8 +83,14 @@ rem ------------------------------------------------------------------
 rem 5) Paketlerin ice aktarilabildigini dogrula.
 rem ------------------------------------------------------------------
 echo [Dogrulama] Proje ve ana bagimliliklar kontrol ediliyor...
-"%VENV_PY%" -B -c "import matplotlib, numpy, optuna, pytest, self_balancing_robot; print('[OK] numpy', numpy.__version__, '| matplotlib', matplotlib.__version__, '| optuna', optuna.__version__, '| pytest', pytest.__version__)"
+"%VENV_PY%" -B -c "import matplotlib, numpy, optuna, platformio, pytest, self_balancing_robot; print('[OK] numpy', numpy.__version__, '| matplotlib', matplotlib.__version__, '| optuna', optuna.__version__, '| pytest', pytest.__version__, '| pio', platformio.__version__)"
 if errorlevel 1 goto :verify_failed
+
+where g++ >nul 2>nul
+if errorlevel 1 (
+    echo [UYARI] PATH uzerinde g++ derleyicisi bulunamadi.
+    echo         C++/Python sayisal eslik testleri ^(test_cpp_python_parity.py^) atlanacaktir.
+)
 
 rem ------------------------------------------------------------------
 rem 6) Webots runtime.ini dosyalarini yerel mutlak yola gore yapilandir.
@@ -102,7 +110,7 @@ echo ==============================================================
 goto :done
 
 :no_python
-echo [HATA] Python 3.10 - 3.12 bulunamadi.
+echo [HATA] Python 3.10 - 3.14 bulunamadi.
 echo        https://www.python.org/downloads/ adresinden kurun ve
 echo        kurulumda "Add python.exe to PATH" secenegini isaretleyin.
 goto :fail

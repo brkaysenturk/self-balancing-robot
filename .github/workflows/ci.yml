@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
 
     steps:
     - uses: actions/checkout@v4
@@ -34,6 +34,12 @@ jobs:
       run: |
         pip install -e ".[all]"
 
+    - name: Verify Webots runtime.ini generation
+      run: |
+        python -B -m self_balancing_robot.launcher --mode setup-webots
+        test -f webots/controllers/ir_beacon/runtime.ini
+        test -f webots/controllers/webots_self_balancing_robot/runtime.ini
+
     - name: Lint (ruff)
       run: |
         python -B -m ruff check robot_launcher.py self_balancing_robot tests analysis webots docs/cad esp32/build_firmware.py
@@ -42,6 +48,7 @@ jobs:
       env:
         PYTHONPATH: .
         MPLBACKEND: Agg
+        REQUIRE_CPP_PARITY: "1"
       run: |
         python -B -m pytest tests/ -v
 

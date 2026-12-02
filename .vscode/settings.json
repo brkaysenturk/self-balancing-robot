@@ -6,9 +6,18 @@
     "*.svg": "xml"
   },
   "editor.formatOnSave": true,
-  "python.defaultInterpreterPath": "${workspaceFolder}/venv/Scripts/python.exe",
   "python.terminal.activateEnvironment": true,
   "terminal.integrated.env.windows": {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "RUFF_NO_CACHE": "true",
+    "PIP_NO_CACHE_DIR": "1"
+  },
+  "terminal.integrated.env.linux": {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "RUFF_NO_CACHE": "true",
+    "PIP_NO_CACHE_DIR": "1"
+  },
+  "terminal.integrated.env.osx": {
     "PYTHONDONTWRITEBYTECODE": "1",
     "RUFF_NO_CACHE": "true",
     "PIP_NO_CACHE_DIR": "1"
