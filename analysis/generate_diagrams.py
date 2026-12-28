@@ -229,11 +229,11 @@ def build_system_architecture() -> None:
     L = _load_lqi()
     svg = SVG(1600, 1140)
 
-    svg.text(40, 34, "Self-Balancing Medicine Carrier Robot - System Architecture (v2.3)", size=21, color=INK, weight="bold")
+    svg.text(40, 34, "Self-Balancing Medicine Carrier Robot - System Architecture (v3.0)", size=21, color=INK, weight="bold")
     svg.text(
         40,
         57,
-        "4-Deck 150x100 mm Dekota Chassis | ESP32 Dual-Core FreeRTOS (100 Hz) | Cascade PID (#154) & 5-State LQI (#145) + Optional DOB (#115) | 2x TSOP2238 + TCRT5000",
+        "4-Deck 150x100 mm Dekota Chassis (1100 g / 2.5 cm) | ESP32 FreeRTOS (100 Hz) | PID (#164) & LQI (#111) + DOB (#115) | WebPanel/WS + ESP-NOW",
         size=11.8,
         color=NOTE,
     )
@@ -284,27 +284,27 @@ def build_system_architecture() -> None:
     svg.card(
         48, 340, 690, 218,
         "ESP32 Core 0 - Teleoperation & Telemetry (20 Hz)",
-        "Wireless ESP-NOW Link + USB Serial Bridge",
+        "Wi-Fi WebPanel (:80) + WsBridge (:81) + ESP-NOW + Serial",
         [
-            "ESP-NOW 2.4 GHz MAC link (1-2 ms latency): 8-byte GlovePacket_t",
-            "Packet integrity: XOR checksum verification & sequence deduplication",
-            "USB Serial keyboard bridge: W/S/A/D/Space/H/R/E/T + [M] + [O]",
-            f"EMA command ramp: vel alpha={C.control.cmd_vel_alpha:.2f}, turn alpha={C.control.cmd_turn_alpha:.2f}",
+            "Wi-Fi SoftAP/STA WebPanel (:80) + NVS + 50 Hz RAM CSV + WsBridge (:81)",
+            "ESP-NOW 2.4 GHz (1-2 ms): 8-byte GlovePacket_t (XOR + seq dedup)",
+            "Serial bridge: W/S/A/D/Space/H/R/E/T + [M]/[O] | 500 ms cmd timeout",
+            f"EMA ramp: vel alpha={C.control.cmd_vel_alpha:.2f}, turn alpha={C.control.cmd_turn_alpha:.2f} | VBAT ADC (GPIO 32)",
             "Deck 4 Status LED control (DOCKED = ON, ESTOP = 5 Hz) & Plotter CSV",
         ],
         "#2563eb",
-        tag="robot_comm.cpp",
+        tag="robot_comm / web_panel / ws_bridge",
     )
     svg.card(
         862, 340, 692, 218,
         "ESP32 Core 1 - Deterministic Stabilization & Homing (100 Hz / 10 ms)",
         "Real-Time Control Priority | FreeRTOS Core 1",
         [
-            f"2-State Kalman (#97) [pitch, gyro_bias] + arm comp (h={C.fusion.imu_height_m:.3f} m)",
-            f"Cascade PID (#154): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
-            f"5-State LQI (#145): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
+            f"2-State Kalman (#97, capped innov) + arm comp (h={C.fusion.imu_height_m:.3f} m)",
+            f"Cascade PID (#164): Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f}, Ki_trim={C.control.ki_vel_trim:.4f} <-> [M]",
+            f"5-State LQI (#111): kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
             f"Optional Momentum DOB (#115, Default: OFF, [O]): w={C.control.dob_omega:.3f}, wQ={C.control.dob_q_omega:.2f}",
-            f"85% Back-EMF FF + PI Turn (#91: Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
+            f"85% Back-EMF FF + PI Turn (#38: Kp={C.control.kp_turn:.2f}, Ki={C.control.ki_turn:.2f}) | {C.mechanics.fall_limit_deg:.1f} deg E-Stop",
         ],
         "#0e7490",
         tag="pid / lqi / dob / main.cpp",
@@ -324,8 +324,8 @@ def build_system_architecture() -> None:
         "TB6612FNG + 2x JGB37-520",
         "Deck 1 Center (3 cm Short PWM Lines)",
         [
-            "20 kHz 10-bit LEDC PWM (GPIO 25, 14)",
-            "STBY GPIO 4 | 1.2 A cont. / 3.2 A peak",
+            "20 kHz 10-bit LEDC PWM (GPIO 4, 14)",
+            "STBY GPIO 25 | 1.2 A cont. / 3.2 A peak",
             f"{C.motor.gear_ratio:.0f}:1 metal gearbox + {C.mechanics.wheel_radius*2000:.0f} mm wheels",
             f"{C.mechanics.track_width*1000:.0f} mm track (2.5 mm side clearance)",
         ],
@@ -350,8 +350,8 @@ def build_system_architecture() -> None:
         "2x TSOP2238 + TCRT5000",
         "Sensor-Only Optical Homing (Module C)",
         [
-            f"2x TSOP2238 (GPIO 32/33, {C.homing.receiver_spacing_m*1000:.0f} mm span)",
-            "Left 400-900 us / Right 1100-1700 us",
+            f"2x TSOP2238 (GPIO 18/33, {C.homing.receiver_spacing_m*1000:.0f} mm span)",
+            "Pulse-pair 2x600 us: Left 1.2 ms / Right 2.4 ms",
             "TCRT5000 (GPIO 13 DO, active LOW)",
             "2.5 cm contactless lock (no bumper switch)",
         ],
@@ -398,8 +398,8 @@ def build_system_architecture() -> None:
         "optimize_controllers.py (Parallel Webots <extern>)",
         [
             "Targets: pid, lqi, dob, fusion, turning, homing (30*d)",
-            "v2.3 Optuna PID (#154), LQI (#145) & Fusion (#97)",
-            "Shared Momentum DOB (#115), Turning (#91) & Homing (#19)",
+            "v3.0 Optuna PID (#164), LQI (#111) & Fusion (#97)",
+            "Shared Momentum DOB (#115), Turning (#38) & Homing (#19)",
         ],
         "#0f766e",
         tag="analysis/controllers/",
@@ -409,8 +409,8 @@ def build_system_architecture() -> None:
         "Regression & Thesis Figures",
         "Pytest + C++ Parity + PlatformIO CI + 300 DPI",
         [
-            "Unit, C++ parity & Webots hardware-fidelity tests",
-            "GitHub Actions CI (Python 3.10-3.12 + Ruff + PIO)",
+            "119 tests (113 unit/parity + 6 Webots)",
+            "GitHub Actions CI (Python 3.10-3.13 + Ruff + PIO)",
             "15 Python + 9 MATLAB 300 DPI thesis-style figures",
         ],
         "#0f766e",
@@ -435,7 +435,7 @@ def build_state_flowchart() -> None:
     L = _load_lqi()
     svg = SVG(1440, 1140)
 
-    svg.text(40, 36, "Self-Balancing Medicine Carrier Robot - State Flow and Control Loop (v2.3)", size=21, color=INK, weight="bold")
+    svg.text(40, 36, "Self-Balancing Medicine Carrier Robot - State Flow and Control Loop (v3.0)", size=21, color=INK, weight="bold")
     svg.text(
         40,
         58,
@@ -455,8 +455,9 @@ def build_state_flowchart() -> None:
             "USB Serial & Webots keys:",
             "W/S/A/D/Space/H",
             "[M] PID <-> LQI | [O] DOB",
+            "HTTP WebPanel :80 / WS :81",
             "[E] E-Stop | [R] Reset",
-            "600 ms cmd timeout guard",
+            "500 ms cmd timeout guard",
             "portMUX 20 Hz HUD & CSV",
         ],
         "#2563eb",
@@ -520,7 +521,7 @@ def build_state_flowchart() -> None:
     svg.card(
         370, 562, 316, 94,
         "Cascade Voltage PID (Default)",
-        f"Optuna TPE #154 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
+        f"Optuna TPE #164 (Kp={C.control.kp_volt:.2f}, Kd={C.control.kd_volt:.2f})",
         [
             f"Hysteresis Hold PI + Trim (Ki_trim={C.control.ki_vel_trim:.4f})",
         ],
@@ -528,7 +529,7 @@ def build_state_flowchart() -> None:
     )
     svg.card(
         754, 562, 316, 94,
-        "5-State Discrete LQI (#145)",
+        "5-State Discrete LQI (#111)",
         f"kx={L['k_x']:.2f}, kv={L['k_v']:.2f}, kth={L['k_theta']:.2f}, ki={L['k_i']:.2f}",
         [
             "Conditional 5th state z_int anti-windup",
@@ -601,8 +602,8 @@ def build_state_flowchart() -> None:
         [
             "SCAN -> ALIGN -> APPROACH",
             "-> CREEP -> DOCK (12 s limit)",
-            "2x TSOP2238 + 28 mm septum",
-            "12.5% Left / 27.5% Right burst",
+            "2x TSOP2238 + ESP32-C3 station",
+            "2x600 us @ 1.2 / 2.4 ms",
             "Final 5.5 cm parallax lock",
         ],
         "#7c3aed",
@@ -614,7 +615,7 @@ def build_state_flowchart() -> None:
         "Module D: TCRT5000 & Charge",
         [
             "TCRT5000 <= 2.5 cm triggered",
-            "Contactless zero-velocity lock",
+            "+ 1 s settle motor cutoff",
             "(v = 0, omega = 0, upright)",
             "Deck 4 Charge LED = ON",
             "No physical bumper switch",

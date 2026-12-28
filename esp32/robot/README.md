@@ -2,7 +2,7 @@
 
 Bu dizin, Yıldız Teknik Üniversitesi ÇDTP İki Tekerlekli Hasta Destek ve İlaç Taşıma Denge Robotunun **ESP32 DevKit V1** üzerinde çalışan, FreeRTOS tabanlı gerçek zamanlı gömülü kontrol yazılımını içerir.
 
-Simülasyonda ([Webots R2025a](../../webots/worlds/self_balancing_robot.wbt)) birleşik donanım-sadakatli plant üzerinde doğrulanan v2.3 kaskad PID (`24.7725 / 0.6354`, Trial #154), 5-durumlu ayrık zamanlı LQI (Optuna Trial #145), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB` Trial #115, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi (Trial #97), motor ters EMK ileri beslemesi (masaüstü ölçümlü `KE_MOTOR = 0.01135`, `DEADBAND_VOLTS = 0.628 V`) ve kesme tabanlı darbe genişlikli 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür. Tüm kazançlar Python `config.py` (SSOT) ile [robot_config.h](include/robot_config.h) arasında birebir eşzamanlıdır.
+Simülasyonda ([Webots R2025a](../../webots/worlds/self_balancing_robot.wbt)) `1100 g / 2.5 cm` donanım-sadakatli plant üzerinde doğrulanan v3.0 kaskad PID (`25.4201 / 0.9766`, Trial #164), 5-durumlu ayrık zamanlı LQI (Optuna Trial #111), opsiyonel paylaşılan açısal-momentum bozucu gözlemleyicisi (`DOB` Trial #115, varsayılan kapalı), 2-durumlu Kalman eğim kestirimi (Trial #97, üst tavanlı yenilik terimi), diferansiyel dönüş (Trial #38), motor ters EMK ileri beslemesi (masaüstü ölçümlü `KE_MOTOR = 0.01135`, `DEADBAND_VOLTS = 0.628 V`), batarya gerilim ölçümü (`VBAT_ADC`), Wi-Fi WebPanel/WsBridge arayüzü ve çift-darbe (`2x600 us @ 1.2 / 2.4 ms`) 38 kHz IR yanaşma + `TCRT5000` (2.5 cm) algoritmaları bu yazılımda C/C++ donanım koduna dönüştürülmüştür. Tüm kazançlar Python `config.py` (SSOT) ile [robot_config.h](include/robot_config.h) arasında birebir eşzamanlıdır.
 
 ---
 
@@ -17,7 +17,7 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
   |  2. 2-Durumlu [pitch, gyro_bias] Kalman Füzyonu + Kol İvmesi Düzeltmesi |
   |  3. 4x Quadrature Enkoder Odometrisi (1320 PPR, M/T Düşük Hız Kestirimi)|
   |  4. 36.0 Derece Devrilme Kilitlemeli (Latching) E-Stop Denetimi         |
-  |  5. Canlı Seçilebilir v2.3 Kaskad PID (#154) veya 5-Durumlu LQI (#145)    |
+  |  5. Canlı Seçilebilir v3.0 Kaskad PID (#164) veya 5-Durumlu LQI (#111)    |
   |  6. Opsiyonel Açısal-Momentum DOB (Varsayılan Kapalı, [O] Tuşu)         |
   |  7. Ters EMK İleri Beslemesi (%85) ve Kalkış Sürtünme Telafisi           |
   |  8. TB6612FNG 20 kHz Donanımsal LEDC PWM Çıkışı (v2 / v3 API Uyumlu)    |
@@ -26,9 +26,10 @@ ESP32'nin çift çekirdekli (Dual-Core Xtensa LX6) mimarisi tam kapasiteyle kull
        ESP32 CORE 0 (Düşük Öncelik - 20 Hz / 50 ms İletişim ve Telemetri)
   +-------------------------------------------------------------------------+
   |  1. USB Seri Port Klavye Dinleyici (W/S/A/D/Space/H/M/O/R/E/T)          |
-  |  2. ESP-NOW Doğrulamalı Paket Alıcısı (XOR Checksum + Sıra Tekilleyici) |
-  |  3. Katman 4 Durum / Şarj LED'i Yönetimi                                 |
-  |  4. Seri Telemetri Yazımı (Metin veya Arduino Serial Plotter CSV)        |
+  |  2. Wi-Fi SoftAP/STA WebPanel (HTTP :80, NVS, 50 Hz RAM CSV Telemetri)  |
+  |  3. WebSocket Telemetri ve Kontrol Köprüsü (WsBridge, Port 81)          |
+  |  4. ESP-NOW Doğrulamalı Paket Alıcısı (XOR Checksum + Sıra Tekilleyici) |
+  |  5. Batarya Gerilim Okuma (VBAT ADC), Durum / Şarj LED'i & CSV Yayını   |
   +-------------------------------------------------------------------------+
 ```
 
@@ -47,10 +48,13 @@ esp32/robot/
 │   ├── encoder_reader.h      # JGB37 4x quadrature kesme (M/T hız) ve odometri başlığı
 │   ├── drive_base_helper.h   # Ortak sürüş tabanı, kayan çıpa ve Back-EMF headroom yardımcıları
 │   ├── disturbance_observer.h# Paylaşılan açısal-momentum DOB (Trial #115, varsayılan kapalı)
-│   ├── pid_controller.h      # Kaskad PID (v2.3 SSOT), pitch trim histerezisi ve LQI handoff
-│   ├── lqi_controller.h      # 5-durumlu ayrık LQI (Trial #145) ve PID handoff kontrolcüsü
+│   ├── pid_controller.h      # Kaskad PID (v3.0 SSOT), pitch trim histerezisi ve LQI handoff
+│   ├── lqi_controller.h      # 5-durumlu ayrık LQI (Trial #111) ve PID handoff kontrolcüsü
 │   ├── ir_homing.h           # Modül C: 38 kHz TSOP2238 + TCRT5000 (2.5 cm) IR yanaşma
-│   └── robot_comm.h          # Seri port klavye ([M]/[O] dahil) ve ESP-NOW köprüsü
+│   ├── robot_comm.h          # Seri port klavye ([M]/[O] dahil), Wi-Fi ve ESP-NOW köprüsü
+│   ├── web_panel.h           # HTTP :80 kontrol paneli, NVS kazanç kaydı ve 50 Hz RAM CSV
+│   ├── ws_bridge.h           # WebSocket :81 telemetri ve teleoperasyon köprüsü
+│   └── wifi_secrets.example.h# Yerel Wi-Fi STA şablonu (wifi_secrets.h gitignored)
 ├── src/
 │   ├── sensor_fusion.cpp     # 2-durumlu Kalman + ivmeölçer kol kompanzasyonu
 │   ├── mpu6050_driver.cpp    # 14-byte burst read ve jiroskop kalibrasyonu
@@ -59,12 +63,18 @@ esp32/robot/
 │   ├── disturbance_observer.cpp # Q-filtreli slew-rate sınırlı momentum DOB uygulaması
 │   ├── pid_controller.cpp    # Gerilim kaskad PID, pitch_trim, DOB ve ters EMK
 │   ├── lqi_controller.cpp    # 5-durumlu tam durum geri beslemeli LQI ve PI dönüş
-│   ├── ir_homing.cpp         # CHANGE ISR burst genişlik çözme + TCRT5000 son duruş kilidi
+│   ├── ir_homing.cpp         # Çift-darbe (2x600 us) CHANGE ISR + otomatik homing + TCRT5000 kilidi
 │   ├── robot_comm.cpp        # Komut rampalama, portMUX kilidi ve telemetri formatlayıcı
-│   └── main.cpp              # FreeRTOS görevleri ve güvenli setup() başlatıcısı
+│   ├── web_panel.cpp         # SoftAP/STA web arayüzü, canlı PID/LQI ayarı ve CSV indirme
+│   ├── ws_bridge.cpp         # JSON ping/tel/cmd WebSocket işleyicisi
+│   └── main.cpp              # FreeRTOS görevleri, manyetik dock motor kesici ve güvenli setup()
 ├── platformio.ini            # PlatformIO derleme ve yükleme yapılandırması
 └── README.md                 # Bu kılavuz ve test dokümanı
 ```
+
+Kardeş firmware dizinleri:
+- `esp32/station/`: Şarj istasyonu çift hüzmeli 38 kHz IR verici (`ESP32-C3 SuperMini` varsayılan, `ESP32 DevKit V1` alternatif; `2x600 us @ 1.2 / 2.4 ms`).
+- `esp32/glove/eldiven_verici/`: Giyilebilir eldiven ESP-NOW verici taslağı (`GlovePacket_t`, 20 Hz, `eldiven_verici.ino`).
 
 ---
 
@@ -74,8 +84,8 @@ esp32/robot/
 | :--- | :--- | :--- | :--- |
 | **MPU-6050 SDA** | GPIO 21 | I2C Data | 400 kHz Fast-Mode I2C veri hattı |
 | **MPU-6050 SCL** | GPIO 22 | I2C Clock | 400 kHz Fast-Mode I2C saat hattı |
-| **TB6612 STBY** | GPIO 4 | Çıkış | Sürücü aktif (HIGH) / Acil kapatma (LOW) |
-| **Sol Motor PWM** | GPIO 25 | LEDC PWM | Sol tekerlek 20 kHz donanımsal PWM (Kanal 0) |
+| **TB6612 STBY** | GPIO 25 | Çıkış | Sürücü aktif (HIGH) / Acil kapatma (LOW) |
+| **Sol Motor PWM** | GPIO 4 | LEDC PWM | Sol tekerlek 20 kHz donanımsal PWM (Kanal 0) |
 | **Sol Motor AIN1**| GPIO 26 | Çıkış | Sol motor yön pini 1 |
 | **Sol Motor AIN2**| GPIO 27 | Çıkış | Sol motor yön pini 2 |
 | **Sağ Motor PWM** | GPIO 14 | LEDC PWM | Sağ tekerlek 20 kHz donanımsal PWM (Kanal 1) |
@@ -85,9 +95,11 @@ esp32/robot/
 | **Sol Enkoder B** | GPIO 35 | Giriş / Kesme | Sol tekerlek Faz B (4x Quadrature CHANGE) |
 | **Sağ Enkoder A** | GPIO 36 | Giriş / Kesme | Sağ tekerlek Faz A (VP, 4x Quadrature CHANGE) |
 | **Sağ Enkoder B** | GPIO 39 | Giriş / Kesme | Sağ tekerlek Faz B (VN, 4x Quadrature CHANGE) |
-| **Sol TSOP2238**  | GPIO 32 | Giriş (Pullup)| Sol 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
-| **Sağ TSOP2238**  | GPIO 33 | Giriş (Pullup)| Sağ 38 kHz IR alıcı (CHANGE Darbe Genişliği) |
+| **Sol TSOP2238**  | GPIO 18 | Giriş (Pullup)| Sol 38 kHz IR alıcı (CHANGE çift-darbe çözme) |
+| **Sağ TSOP2238**  | GPIO 33 | Giriş (Pullup)| Sağ 38 kHz IR alıcı (CHANGE çift-darbe çözme) |
+| **Batarya Voltaj ADC (VBAT)** | GPIO 32 | Giriş (ADC1_CH4) | 3S Li-ion gerilim bölücü ölçümü (`VBAT_DIVIDER_RATIO = 5.68`) |
 | **TCRT5000 Yakınlık** | GPIO 13 | Giriş (Pullup) | Ön alt 2.5 cm IR yakınlık (DO Aktif LOW; tampon butonu yok) |
+| **Şarj Temas Algılama (Opsiyonel)** | GPIO 19 | Giriş (Pulldown) | `ENABLE_CHG_DETECT_PIN=1` olduğunda şarj pedi HIGH algılama |
 | **Durum LED'i**   | GPIO 2 | Çıkış | Katman 4 şarj / durum gösterge LED'i |
 
 ---
@@ -132,6 +144,8 @@ Eldivene ihtiyaç duymadan USB seri terminal üzerinden aşağıdaki tuşlarla s
 ### Çapraz Platform Yardımcı Betik (`esp32/build_firmware.py`)
 ```bash
 python -B esp32/build_firmware.py --target robot --action build
+python -B esp32/build_firmware.py --target station --action build
+python -B esp32/build_firmware.py --target all --action build
 python -B esp32/build_firmware.py --target robot --action upload-monitor
 ```
 
