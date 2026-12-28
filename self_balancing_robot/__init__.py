@@ -26,7 +26,7 @@ from self_balancing_robot.pid_controller import PIDController
 from self_balancing_robot.sensor_fusion import SensorFusion
 from self_balancing_robot.telemetry import TelemetryLogger
 
-__version__ = "2.3"
+__version__ = "3.0"
 
 __all__ = [
     "__version__",

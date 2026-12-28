@@ -4,11 +4,11 @@
 
 Çok Disiplinli Tasarım Projesi (ÇDTP)
 
-[![Release: v2.3](https://img.shields.io/badge/Release-v2.3%20Pre--release-f59e0b.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v2.3)
+[![Release: v3.0](https://img.shields.io/badge/Release-v3.0%20Production-16a34a.svg)](https://github.com/brkaysenturk/self-balancing-robot/releases/tag/v3.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.10-3.12](https://img.shields.io/badge/Python-3.10--3.12-blue.svg)](https://www.python.org/)
+[![Python 3.10-3.14](https://img.shields.io/badge/Python-3.10--3.14-blue.svg)](https://www.python.org/)
 [![CI](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml/badge.svg)](https://github.com/brkaysenturk/self-balancing-robot/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/Tests-117%20passed-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-119%20passed-brightgreen.svg)](tests/)
 [![Hardware](https://img.shields.io/badge/Hardware-ESP32%20DevKit%20V1-002B49.svg)](https://www.espressif.com/)
 [![Simulation](https://img.shields.io/badge/Simulation-Webots%20R2025a-red.svg)](https://cyberbotics.com/)
 [![MATLAB](https://img.shields.io/badge/MATLAB%20%26%20Simulink-R2025b-0076A8.svg)](analysis/matlab/)
@@ -18,7 +18,7 @@
 
 Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disiplinli Tasarım Projesi (ÇDTP) kapsamında geliştirilen, **ters sarkaç (Inverted Pendulum) prensibiyle iki tekerleği üzerinde aktif dengelenen, giyilebilir eldiven arayüzüyle yönlendirilen ve ev içinde standart bir ilaç kutusunu otonom olarak taşıyıp şarj istasyonuna yanaşan mobil sağlık asistanı robotudur**.
 
-> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. It runs on a unified always-realistic hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between v2.3 low-chatter cascade dual-loop PID (`Trial #154`: `KP_VOLT = 24.7725`, `KD_VOLT = 0.6354`, `wb_pid = 1.7866`) and 2-stage Optuna discrete-time 5-state LQI (`Trial #145`, `wb_lqi = 1.8822`), an optional shared angular-momentum Disturbance Observer (`Trial #115`, disabled by default, `wb_dob = 2.3420`), 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Trial #97` validated via joint `PID+LQI` optimization, `wb_fus = 3.0938`), differential yaw hold/turning (`Trial #91`, `wb_trn = 1.9034`), ESP-NOW gesture teleoperation (`6` command IDs via `GlovePacket_t`), sensor-only 38 kHz dual-beam infrared homing (`Trial #19` on active `dock_align_tolerance_rad = 0.0539 rad`, `wb_hom = 1.3553`) with `TCRT5000` (2.5 cm) proximity dock locking, physical payload security, and Webots R2025a official specification verification across 117 tests (111 non-simulation + 6 Webots including passive instability pre-test and `+10/-10 deg` recovery).
+> **English Overview:** Autonomous Two-Wheeled Self-Balancing Indoor Patient Support and Medicine Carrier Robot developed as a senior multidisciplinary design project at Yildiz Technical University. Production release `v3.0` runs on the weighed `1100 g / 2.5 cm` hardware-fidelity plant (`5 ms` IMU lag, `3 ms` actuator lag, `1.5 deg` backlash, `1320 PPR` encoder quantization, `0.20 Ohm` 3S battery sag) with active inverted pendulum stabilization selectable live between cascade dual-loop PID (`Trial #164`: `KP_VOLT = 25.4201`, `KD_VOLT = 0.9766`) and discrete-time 5-state LQI (`Trial #111`), an optional shared angular-momentum Disturbance Observer (`Trial #115`, disabled by default), capped-innovation 2-state `[pitch, gyro_bias]` Kalman sensor fusion (`Trial #97`), differential yaw hold/turning (`Trial #38`), Wi-Fi SoftAP/STA HTTP WebPanel (`:80`) + WebSocket bridge (`:81`) + NVS tuning + 50 Hz RAM CSV logging, ESP-NOW gesture teleoperation (`esp32/glove/`), pulse-pair (`2x600 us @ 1.2 / 2.4 ms`) 38 kHz dual-beam IR station (`esp32/station/`) and `TCRT5000` (2.5 cm) homing with magnetic dock motor cutoff, and Webots R2025a / C++ parity verification across `119` tests (`113` non-simulation + `6` Webots).
 
 ---
 
@@ -28,9 +28,9 @@ Bu proje; Yıldız Teknik Üniversitesi Elektrik-Elektronik Fakültesi Çok Disi
 | :--- | :--- | :--- | :--- |
 | **Modül A (Statik Denge)** | Pasif kararsızlık ön-testi, dış desteksiz 30 saniye dik denge, `+10/-10 derece` toparlanma (10 s) ve 1.5 N darbe sönümleme | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid.py`) |
 | **Modül B (Sürüş & Duruş)** | 0.8 m – 1.2 m mesafe katetme, 3 sn hareketsiz duruş ve geri sürüş | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid_driving.py`) |
-| **Modül B (Giyilebilir Eldiven)** | ESP32 + MPU-6050 ile ESP-NOW üzerinden kablosuz el jesti kontrolü | **KAPSAM DIŞI / PLANLAMA** | Robot alıcısı hazır (`esp32/robot/`); eldiven donanımı takım kapsamında harici |
-| **ESP32 Robot Firmware** | FreeRTOS çift çekirdekli 100 Hz PID/LQI (+ opsiyonel DOB), Kalman füzyonu, 4x enkoder (1320 PPR) ve 5 durumlu TSOP2238 + TCRT5000 IR homing | **YAZILIM HAZIR; DONANIM BEKLİYOR** | `esp32/robot/` ve `component_test/` |
-| **Modül C (Otonom IR Yanaşma)** | 38 kHz dual-beam IR verici, 2x TSOP2238 ve TCRT5000 (2.5 cm temassız kilit, fiziksel tampon butonu yok) ile 5 durumlu salt sensör tabanlı yanaşma | **SİMÜLASYON DOĞRULANDI; DONANIM BEKLİYOR** | Webots R2025a (`tests/webots/test_simulation_ir_homing.py`) |
+| **Modül B (Giyilebilir Eldiven)** | ESP32 + MPU-6050 ile ESP-NOW üzerinden kablosuz el jesti kontrolü | **YAZILIM HAZIR** | `esp32/glove/eldiven_verici/` + robot alıcısı (`esp32/robot/`) |
+| **ESP32 Robot Firmware** | FreeRTOS çift çekirdekli 100 Hz PID/LQI (+ opsiyonel DOB), WebPanel `:80` / WS `:81`, `VBAT_ADC`, Kalman füzyonu, 4x enkoder (1320 PPR) ve çift-darbe 38 kHz IR homing | **ÜRETİM HAZIR (v3.0)** | `esp32/robot/` ve `component_test/` |
+| **Modül C (Otonom IR Yanaşma)** | Çift hüzmeli `2x600 us` 38 kHz IR istasyon (`esp32/station/`), 2x TSOP2238 ve TCRT5000 (2.5 cm) + manyetik dock motor kesici | **SİMÜLASYON DOĞRULANDI; YAZILIM HAZIR** | Webots R2025a (`tests/webots/test_simulation_ir_homing.py`) ve `esp32/station/` |
 | **Modül D (Şarj Göstergesi)** | Fiziksel temasla şarj başlangıcı/ayrılış durum LED'i | **DONANIM ŞEMASI HAZIR** | Katman 4 durum LED devresi |
 | **Modül E (İlaç Kutusu Taşıma)** | Standart kapalı karton ilaç (Aspirin) kutusunun düşmeden taşınması | **DOĞRULANDI** | Katman 4 dinamik hazne + yerel eksen denetimi |
 | **DC Motor Tork/PWM Modeli** | TB6612 PWM, JGB37 Ters-EMK, armatür direnci ve sürekli kalkış ölü bölgesi | **DOĞRULANDI** | Webots R2025a (`tests/webots/test_simulation_pid.py`) |
@@ -75,7 +75,7 @@ Sistem, ev veya hastane ortamında yatağa bağımlı bir hastanın ihtiyacı ol
 | :--- | :--- | :--- |
 | **Gövde & Şasi** | 150 × 100 mm 4 katmanlı 5 mm Beyaz Dekota, 4x M4 tij | Darbe emici, rijit kutu kafes ve 36×12 mm dikey kablo bacası (Katman 1–3) |
 | **Sensör Füzyonu** | GY-521 MPU-6050 (X=0, Y=0 merkezinde), 2-Durumlu Kalman Filtresi | `[pitch, gyro_bias]` durum kestirimi + tekerlek kol ivmesi telafisi |
-| **Kontrol Mimarisi** | v2.3 Düşük Titreşimli Kaskad PID (#154) <-> 5-Durumlu LQI (#145) + Opsiyonel DOB (#115) | Canlı `[M]`/`[O]` darbesiz geçişli 100 Hz denge, konum tutma ve enkoderli PI dönüş |
+| **Kontrol Mimarisi** | v3.0 Kaskad PID (#164) <-> 5-Durumlu LQI (#111) + Opsiyonel DOB (#115) | Canlı `[M]`/`[O]` darbesiz geçişli 100 Hz denge, konum tutma ve enkoderli PI dönüş (#38) |
 | **Tahrik Sistemi** | 2x JGB37-520 12V DC Redüktörlü Motor, 4x Enkoder (1320 PPR), 85 mm Tekerlek | Yüksek torklu diferansiyel sürüş ve düşük hız M/T odometrisi |
 | **Sürücü & Güç** | TB6612FNG Pertinaks (85 × 48 mm, Katman 1 merkezde 3 cm hatla EMI izolasyonu) + ESP32 Pertinaks (70 × 35 mm) dahili 3.3V/GND baraları + XL4016 8A | 12V motor ve 5V lojik besleme hatları, Katman 2'de 2x WAGO 221-415 (`+12 V` / `Ana GND`) |
 | **Batarya Paketi** | 3S1P 18650 Li-ion (11.1V, 2000 mAh) + 3S 10A BMS + 3A Cam Sigorta | Gerçek donanım yükünde (~1.0 A) ~1.5–2 saat; düz zemin ideal modelinde (~0.18–0.23 A) 8.6–11.4 saat |
@@ -159,8 +159,8 @@ Motor sürücü (TB6612FNG) Katman 1 tabanına yerleştirilmiştir. Bu sayede mo
 Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek paket Webots'tan bağımsızdır:
 
 - [config.py](self_balancing_robot/config.py): SSOT merkezi konfigürasyon (`CONFIG` / `RobotConfig`); mekanik, PID/DOB, motor, sensör füzyonu ve IR yanaşma parametreleri.
-- [pid_controller.py](self_balancing_robot/pid_controller.py): v2.3 şartname uyumlu, düşük titreşimli 2 aşamalı Webots Optuna kazançlı (Trial #154) kaskad denge/sürüş kontrolü ve enkoder geri beslemeli PI dönüş kontrolü.
-- [lqi_controller.py](self_balancing_robot/lqi_controller.py): Webots Optuna Trial #145 kazançlı 5-durumlu ayrık zamanlı LQI tam durum geri beslemeli kontrolcü ve canlı darbesiz (`sync_from`) geçiş katmanı.
+- [pid_controller.py](self_balancing_robot/pid_controller.py): v3.0 `1100 g / 2.5 cm` şartname uyumlu Webots Optuna kazançlı (Trial #164) kaskad denge/sürüş kontrolü ve enkoder geri beslemeli PI dönüş kontrolü (Trial #38).
+- [lqi_controller.py](self_balancing_robot/lqi_controller.py): Webots Optuna Trial #111 kazançlı 5-durumlu ayrık zamanlı LQI tam durum geri beslemeli kontrolcü ve canlı darbesiz (`sync_from`) geçiş katmanı.
 - [disturbance_observer.py](self_balancing_robot/disturbance_observer.py): Temas noktası açısal momentumu tabanlı paylaşılan Q-filtreli bozucu gözlemleyicisi (Trial #115, `enable_dob = False` varsayılan).
 - [hardware_plant.py](self_balancing_robot/hardware_plant.py): Birleşik donanım faz gecikmesi (`5 ms` IMU DLPF+I2C, `3 ms` eyleyici tau), 30:1 dişli boşluğu (`1.5 derece`), `1320 PPR` enkoder nicemleme ve `0.20 Ohm` 3S pil iç direnci çökmesi modeli (varsayılan her zaman aktif).
 - [dc_motor_model.py](self_balancing_robot/dc_motor_model.py): JGB37 motor direnci, ters EMK, redüktör ve sürtünme modeli.
@@ -175,7 +175,7 @@ Tek simülasyon modeli gerilim/PWM komutundan motor torku üretir. Çekirdek pak
 
 ![İki Tekerlekli Denge Robotu Durum Akışı ve Kontrol Döngüsü](docs/assets/self_balancing_robot_flowchart.svg)
 
-İç döngü 100 Hz hızında seçili kontrolcüyle (v2.3 Kaskad PID Trial #154: `KP_VOLT = 24.7725`, `KD_VOLT = 0.6354`, `KV_VEL = 0.6864`, `KP_POS = 0.3392`, `KP_VEL_DRIVE = 0.8252`, `KI_VEL_TRIM = 0.0757`, `max_pitch_target = 0.040`; veya 5-Durumlu LQI Trial #145: `k_x = 11.4386`, `k_v = 28.3310`, `k_theta = 29.2071`, `k_theta_dot = 0.9776`, `k_i = 3.8641`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (Trial #115, `[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve 10-bit PWM (`max_pwm = 1023`) nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir (`Trial #91`: `kp_turn = 1.6694`, `ki_turn = 11.5009`, `kp_yaw_hold = 4.3313`, `turn_friction_tanh_gain = 13.5592`, `turn_damping_ke_ratio = 0.3815`); gerilim doyumunda dengeye öncelik verilir.
+İç döngü 100 Hz hızında seçili kontrolcüyle (v3.0 Kaskad PID Trial #164: `KP_VOLT = 25.4201`, `KD_VOLT = 0.9766`, `KV_VEL = 0.9957`, `KP_POS = 0.4300`, `KP_VEL_DRIVE = 0.9954`, `KI_VEL_TRIM = 0.0725`, `max_pitch_target = 0.040`; veya 5-Durumlu LQI Trial #111: `k_x = 12.4370`, `k_v = 31.0978`, `k_theta = 26.3069`, `k_theta_dot = 0.9549`, `k_i = 5.8755`) gerilim üretir. Sürüşte hız hatası hedef eğimi belirler; duruşta histerezisli konum tutma, hız sönümleme ve kalıcı sapmaları telafi eden `pitch_trim` / `z_integral` ile opsiyonel açısal-momentum `DOB` (Trial #115, `[O]` ile canlı açılır, varsayılan kapalı) kullanılır. Yüzde 85 ters EMK ileri beslemesi, sürtünme telafisi ve 10-bit PWM (`max_pwm = 1023`) nicemlemesi uygulanır. Dönüş hızı enkoderlerle takip edilir (`Trial #38`: `kp_turn = 1.4081`, `ki_turn = 11.0468`, `kp_yaw_hold = 4.9710`, `turn_friction_tanh_gain = 5.0335`, `turn_damping_ke_ratio = 0.1812`); gerilim doyumunda dengeye öncelik verilir.
 
 Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([run_optuna_pipeline.py](analysis/run_optuna_pipeline.py) ve [optimize_controllers.py](analysis/controllers/optimize_controllers.py)) yapılır. Katsayılar ve optimizasyonun kapsamı [optimizasyon kılavuzunda](docs/pid_optimization.md), motor modelinin varsayımları [gerilim modeli belgesinde](docs/voltage_model.md) açıklanır.
 
@@ -195,8 +195,8 @@ Mevcut kazançlar korunur; yeni ayar yalnız doğrudan Webots koşularıyla ([ru
 ### 8.1 Otomatik Test Paketi ve Şartname Doğrulaması
 
 ```bash
-pytest                                       # Tüm 117 testi (111 birim/entegrasyon + 6 Webots simülasyon) koşar
-pytest -m "not simulation"                   # Yalnızca 111 simülasyon-dışı testi hızlıca (~12 sn) koşar
+pytest                                       # Tüm 119 testi (113 birim/parite + 6 Webots simülasyon) koşar
+pytest -m "not simulation"                   # Yalnızca 113 simülasyon-dışı testi hızlıca (~15 sn) koşar
 python tests/webots/test_simulation_pid.py   # Bağımsız simülasyon test koşucuları (pasif ön-test + denge)
 python tests/webots/test_simulation_pid_driving.py
 python tests/webots/test_simulation_pid_turning.py
@@ -222,7 +222,7 @@ python tests/webots/test_simulation_lqi.py
 
 ![6 Alt Sistem Webots Optuna TPE Yakınsama Eğrileri](analysis/figures/python/webots_optuna_convergence_all6.png)
 
-2 aşamalı kanonik Webots TPE optimizasyonu (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`, Webots `30 * d`, Python presweep `60 * d`) sonucunda birleşik gerçekçi donanım modeli üzerinde **v2.3 Sensör Füzyonu (Trial #97)** (`3.5443 -> 3.0938`, `-12.7%`, ortak `PID+LQI` değerlendirmesinde), **Kaskad PID (Trial #154)** (`2.0407 -> 1.7866`, `-12.5%`), **5-Durumlu LQI (Trial #145)** (`2.4378 -> 1.8822`, `-22.8%`) ile canlı `[M]` geçişi ve opsiyonel **DOB (Trial #115)** (`2.3879 -> 2.3420`) desteği sağlanmış; `turning` (**Trial #91**: `1.9613 -> 1.9034`) ve etkin `dock_align_tolerance_rad` (`0.0539 rad`) ile yeniden ayarlanan 3 pozlu `homing` (**Trial #19**: `1.7006 -> 1.3553`, `-20.3%`) tüm şartname isterlerini net payla karşılamıştır.
+2 aşamalı kanonik Webots TPE optimizasyonu (`STUDY_ORDER = ("fusion", "pid", "lqi", "dob", "turning", "homing")`, Webots `30 * d`, Python presweep `60 * d`) sonucunda `v3.0` (`1100 g / 2.5 cm`) gerçekçi donanım modeli üzerinde **Sensör Füzyonu (Trial #97, üst tavanlı yenilik terimli)**, **Kaskad PID (Trial #164)** (`KP_VOLT = 25.4201`, `KD_VOLT = 0.9766`), **5-Durumlu LQI (Trial #111)** (`k_x = 12.4370`, `k_v = 31.0978`, `k_theta = 26.3069`, `k_theta_dot = 0.9549`, `k_i = 5.8755`) ile canlı `[M]` geçişi ve opsiyonel **DOB (Trial #115)** desteği sağlanmış; `turning` (**Trial #38**: `kp_turn = 1.4081`, `ki_turn = 11.0468`, `kp_yaw_hold = 4.9710`) ve `homing` (**Trial #19**, `1100 g` uyarlamalı `creep_speed_mps = 0.0700`) tüm şartname isterlerini net payla karşılamıştır.
 
 ### 8.3 Doğrulama ve Performans Figürleri (`analysis/figures/python/`)
 
@@ -313,7 +313,7 @@ Proje ortamını Windows'ta `setup_env.bat`, Linux/macOS'ta `./setup_env.sh` ile
 
 ### Gereksinimler ve Kurulum
 
-1. **Python 3.10 - 3.12 ve Modüler Paketleme (`pyproject.toml`):**
+1. **Python 3.10 - 3.14 ve Modüler Paketleme (`pyproject.toml`):**
    Çekirdek `self_balancing_robot` paketi **sıfır harici bağımlılığa** sahiptir (saf Python standart kütüphanesi). İhtiyaca göre yalnızca istediğiniz grubu veya tüm araçları kurabilirsiniz:
    - **Windows tek tık tam kurulum:** `setup_env.bat` (`.[all]` + `.env` + Webots `runtime.ini`)
    - **Linux / macOS tam kurulum:** `chmod +x setup_env.sh && ./setup_env.sh`
@@ -367,7 +367,7 @@ Simülasyon penceresine tıkladıktan sonra aşağıdaki tuşlarla robot kontrol
 
 ```text
 self-balancing-robot/
-├── .github/workflows/ci.yml              # Python 3.10-3.12 test, ruff ve PlatformIO CI hattı
+├── .github/workflows/ci.yml              # Python 3.10-3.13 + Windows test, ruff ve PlatformIO CI hattı
 ├── analysis/                             # Kontrol, telemetri ve Webots optimizasyon araçları
 │   ├── README.md                         # Analiz ve doğrulama araçları kılavuzu
 │   ├── optuna_registry.py                # 2 aşamalı Optuna SSOT kayıt defteri ve kanonik yol yöneticisi
@@ -403,7 +403,9 @@ self-balancing-robot/
 │   └── pid_optimization.md               # Doğrudan Webots Optuna PID optimizasyon kılavuzu
 ├── esp32/                                # Gömülü yazılımlar (ESP32)
 │   ├── build_firmware.py                 # Çapraz platform PlatformIO derleme/yükleme yardımcısı
-│   └── robot/                            # Denge robotu FreeRTOS / PID / LQI / DOB / IR Homing firmware'i
+│   ├── robot/                            # Denge robotu FreeRTOS / PID / LQI / DOB / WebPanel / WS / IR Homing firmware'i
+│   ├── station/                          # Şarj istasyonu çift hüzmeli 38 kHz IR verici (ESP32-C3 / DevKit)
+│   └── glove/                            # Giyilebilir eldiven ESP-NOW verici taslağı (eldiven_verici/)
 ├── logs/                                 # Tarihli telemetri, doğrulama ve deney kayıtları
 │   ├── optuna/                           # Kanonik (`canonical/`) ve arşivli 2 aşamalı Optuna aramaları ve raporları
 │   ├── telemetry/pid_balance/            # Webots varsayılan çalışma telemetrisi

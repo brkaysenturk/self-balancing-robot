@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0] - 2026-12-28
+
+### Added
+- **ESP32 Wi-Fi WebPanel, WebSocket Bridge & NVS Tuning (`esp32/robot/include/web_panel.h`, `web_panel.cpp`, `ws_bridge.h`, `ws_bridge.cpp`, `wifi_secrets.example.h`):** Added SoftAP/STA HTTP control panel (`http://192.168.4.1`, port `80`) with safe manual ARM/STOP, keyboard/web driving, live PID/LQI gain editing persisted in NVS flash, and a 50 Hz RAM ring-buffer CSV telemetry recorder (30 s / 1500 samples, auto-freezing 0.5 s after E-Stop). Added `WsBridge` JSON WebSocket server on port `81` (`ping`/`tel`/`cmd` + 5 Hz push) and gitignored `wifi_secrets.h` support with `wifi_secrets.example.h`.
+- **Station & Glove Companion Firmware (`esp32/station/`, `esp32/glove/eldiven_verici/eldiven_verici.ino`):** Added dedicated dual-beam 38 kHz IR transmitter firmware (`esp32-c3-supermini` default, `esp32doit-devkit-v1` optional) transmitting clip-resistant `2x600 us` pulse pairs (`1.2 ms` left / `2.4 ms` right), plus ESP-NOW gesture glove transmitter sketch (`GlovePacket_t`, 20 Hz, teachable calibration).
+- **Expanded C++/Python Parity & Kalman Tests (`tests/control/test_cpp_python_parity.py`, `tests/control/test_sensor_fusion.py`):** Added unit and `g++` parity tests covering `WsBridge`, pulse-pair IR homing, updated driver behavior, and capped Kalman innovation (`119` total tests: `113` non-simulation + `6` Webots).
+- **Hardware Battery ADC & Magnetic Dock Cutoff (`esp32/robot/include/robot_config.h`, `esp32/robot/src/main.cpp`):** Enabled `VBAT_ADC` on `GPIO 32` (`ADC1_CH4`, calibrated divider `5.68`), optional `PIN_CHG_DETECT` (`GPIO 19`), automatic IR homing trigger when the beacon is detected continuously, and `1000 ms` settle-verified magnetic dock motor cutoff.
+
+### Changed
+- **1100 g / 2.5 cm Measured Plant & Retuned SSOT Gains (`self_balancing_robot/config.py`, `esp32/robot/include/robot_config.h`, `analysis/controllers/lqi/lqi_gains.json`, `analysis/controllers/lqi/design_lqi.py`, `webots/worlds/self_balancing_robot.wbt`, `docs/hardware_measurements.md`):** Updated the digital twin and state-space plant to the weighed full-hardware robot (`1.100 kg` total: `0.885 kg` body + `0.025 kg` box + `2x 0.095 kg` wheels, total CoM `2.5 cm` / Webots `0.0272 m`, `i_body = 0.0021 kg*m^2`) and promoted retuned Webots Optuna gains:
+  - **Cascade PID (`Trial #164`):** `KP_VOLT = 25.4201`, `KD_VOLT = 0.9766`, `KV_VEL = 0.9957`, `KP_POS = 0.4300`, `KP_VEL_DRIVE = 0.9954`, `KI_VEL_TRIM = 0.0725`.
+  - **5-State LQI (`Trial #111`):** `k_x = 12.4370`, `k_v = 31.0978`, `k_theta = 26.3069`, `k_theta_dot = 0.9549`, `k_i = 5.8755`.
+  - **Differential Turning (`Trial #38`):** `KP_TURN = 1.4081`, `KI_TURN = 11.0468`, `KP_YAW_HOLD = 4.9710`, `TURN_FRICTION_TANH_GAIN = 5.0335`, `TURN_DAMPING_KE_RATIO = 0.1812`.
+  - **38 kHz IR Homing (`Trial #19` + 1100 g adjustment):** `creep_speed_mps = 0.0700` (other `Trial #19` gains retained).
+- **Updated ESP32 Pin Map & Pulse-Pair IR Decoding (`esp32/robot/include/robot_config.h`, `esp32/robot/src/ir_homing.cpp`, `component_test/include/bench_config.h`):** Swapped `PIN_TB6612_STBY` (`GPIO 25`) and `PIN_MOTOR_L_PWM` (`GPIO 4`), moved `PIN_TSOP_LEFT` to `GPIO 18` to free `GPIO 32` for `VBAT_ADC`, and migrated TSOP2238 decoding to clip-resistant `2x600 us` pulse-pair intervals.
+- **First Production Release (`v3.0`), Diagrams & Docs (`pyproject.toml`, `docs/assets/*.svg`, `analysis/generate_diagrams.py`, `esp32/robot/README.md`, `docs/pid_optimization.md`, `README.md`, `AGENTS.md`, `CITATION.cff`):** Promoted package status to `5 - Production/Stable`, regenerated architecture/flowchart SVGs for `v3.0`, synced all pin/control documentation, and removed obsolete backup JSONs, temporary glove receiver test sketch, and legacy NE556 beacon diagram.
+
+### Fixed
+- **Capped Kalman Innovation Term (`self_balancing_robot/sensor_fusion.py`, `esp32/robot/src/sensor_fusion.cpp`):** Clamped `(innov / 0.030)^2` at `25.0` to prevent excessive accelerometer rejection under large transient shocks or tilt disturbances.
+- **Windows CI Pip Cache & Station Build (`.github/workflows/ci.yml`, `esp32/build_firmware.py`):** Removed incompatible `cache: pip` from the `windows-setup` job (where `setup_env.bat` disables pip cache), added `pio run -d esp32/station` to the `firmware` CI job, and updated `build_firmware.py` error messaging and `robot_config.h` STBY comment.
+
 ## [2.3] - 2026-12-02
 
 ### Added
