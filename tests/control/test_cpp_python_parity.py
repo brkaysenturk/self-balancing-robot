@@ -391,6 +391,9 @@ struct StubWire {
     uint8_t regs[256] = {};
     uint8_t cur_reg = 0;
     bool fail_next = false;
+    int16_t gyro_seq[16] = {};
+    size_t gyro_seq_len = 0;
+    size_t gyro_seq_idx = 0;
     uint8_t tx_buf[16] = {};
     size_t tx_pos = 0;
     size_t tx_len = 0;
@@ -407,6 +410,12 @@ struct StubWire {
             tx_buf[0] = regs[cur_reg];
         } else {
             for (int i = 0; i < len && i < 16; ++i) tx_buf[i] = regs[(uint8_t)(cur_reg + i)];
+            if (cur_reg == 0x3B && len == 14 && gyro_seq_len > 0) {
+                int16_t gx = gyro_seq[gyro_seq_idx % gyro_seq_len];
+                gyro_seq_idx++;
+                tx_buf[8] = (uint8_t)((gx >> 8) & 0xFF);
+                tx_buf[9] = (uint8_t)(gx & 0xFF);
+            }
         }
         return len;
     }
@@ -418,10 +427,26 @@ extern StubWire Wire;
 _WIFI_STUB_H = r"""
 #pragma once
 #include <cstdint>
+#include <string>
 #define WIFI_STA 0
+#define WIFI_AP_STA 3
+#define WL_CONNECTED 3
+#define WIFI_POWER_15dBm 60
+struct StubIP {
+    std::string toString() const { return "192.168.4.1"; }
+};
 struct StubWiFi {
     void mode(int) {}
-    void disconnect() {}
+    void persistent(bool) {}
+    void setSleep(bool) {}
+    void setAutoReconnect(bool) {}
+    void begin(const char*, const char*) {}
+    int status() const { return 0; }
+    void disconnect(bool = false, bool = false) {}
+    void setTxPower(int) {}
+    bool softAP(const char*, const char*, int = 1, int = 0, int = 4) { return true; }
+    StubIP softAPIP() const { return {}; }
+    StubIP localIP() const { return {}; }
     void macAddress(uint8_t mac[6]) { for (int i = 0; i < 6; ++i) mac[i] = (uint8_t)i; }
 };
 extern StubWiFi WiFi;
@@ -441,6 +466,7 @@ _DRIVERS_HARNESS_CPP = r"""
 #include <cstdio>
 #include "soc/gpio_struct.h"
 #include "robot_comm.h"
+#include "ws_bridge.h"
 #include "ir_homing.h"
 #include "encoder_reader.h"
 #include "motor_driver.h"
@@ -481,6 +507,25 @@ int main() {
     float tv = 0.0f, tt = 0.0f;
     comm.getSmoothedCommand(&tv, &tt, &tcmd);
     assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f && tv > 0.0f);
+    assert(comm.consumeManualOverride());
+
+    // Eldiven 20 Hz STOP paketi manual_override_flag_ set etmemeli (homing/cooldown bozulmasin)
+    GlovePacket_t p_stop = {0, 0, 0, 0, 11};
+    p_stop.checksum = gloveCsum(p_stop);
+    RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&p_stop), (int)sizeof(p_stop));
+    comm.update();
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(!comm.consumeManualOverride());
+    assert(fabsf(tcmd.desired_velocity) < 1e-6f);
+
+    // Sonraki sequence kontrolleri icin tekrar ileri surus komutu gonder (seq=12)
+    GlovePacket_t p_fwd2 = {1, 0, 0, 0, 12};
+    p_fwd2.checksum = gloveCsum(p_fwd2);
+    RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&p_fwd2), (int)sizeof(p_fwd2));
+    comm.update();
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f);
+    assert(comm.consumeManualOverride());
 
     // Eski sequence replay reddedilmeli (seq=9 -> deselected, hız değişmez)
     GlovePacket_t p_old = {2, 0, 0, 0, 9};
@@ -491,50 +536,263 @@ int main() {
     assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f);
 
     // Bozuk checksum reddedilmeli
-    GlovePacket_t p_bad = {2, 0, 0, (uint8_t)(gloveCsum(p_old) ^ 0x55), 11};
+    GlovePacket_t p_bad = {2, 0, 0, (uint8_t)(gloveCsum(p_old) ^ 0x55), 13};
     RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&p_bad), (int)sizeof(p_bad));
     comm.update();
     comm.getSmoothedCommand(&tv, &tt, &tcmd);
     assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f);
 
-    // 600 ms zaman aşımı failsafe sıfırlaması
-    g_stub_millis += 650u;
+    // 500 ms zaman asimi failsafe sifirlamasi (400 ms'de aktif kalir, 500 ms'de sifirlanir)
+    g_stub_millis += 400u;
+    comm.update();
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f);
+    g_stub_millis += 100u;
     comm.update();
     comm.getSmoothedCommand(&tv, &tt, &tcmd);
     assert(fabsf(tcmd.desired_velocity) < 1e-6f);
 
-    // Serial '+' 100 kez -> +/-10 deg clamp, 'e' E-Stop toggle ve 'r' reset
-    Serial.push("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++er");
+    // Istasyon ESP-NOW akim sensoru sarj paketi (6-byte, magic='S', timeout fallback)
+    auto stationCsum = [](const StationChargePacket_t& p) -> uint8_t {
+        return (uint8_t)(p.magic ^ p.charging ^ (uint8_t)(p.current_ma & 0xFFu) ^ (uint8_t)((p.current_ma >> 8) & 0xFFu) ^ p.seq);
+    };
+    assert(!comm.hasStationChargeTelemetry() && !comm.isStationCharging() && comm.getStationCurrentMa() == 0u);
+    StationChargePacket_t sp = {STATION_CHG_MAGIC, 1u, 850u, 1u, 0u};
+    sp.checksum = stationCsum(sp);
+    RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&sp), (int)sizeof(sp));
+    comm.update();
+    assert(comm.hasStationChargeTelemetry() && comm.isStationCharging() && comm.getStationCurrentMa() == 850u);
+    // Bozuk checksum paketi (charging=0) reddedilmeli
+    StationChargePacket_t sp_bad = {STATION_CHG_MAGIC, 0u, 0u, 2u, (uint8_t)(stationCsum(sp) ^ 0xAAu)};
+    RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&sp_bad), (int)sizeof(sp_bad));
+    comm.update();
+    assert(comm.hasStationChargeTelemetry() && comm.isStationCharging() && comm.getStationCurrentMa() == 850u);
+    // Gecerli charging=0 paketi sarji kapatir ama telemetri aktif kalir
+    StationChargePacket_t sp_off = {STATION_CHG_MAGIC, 0u, 10u, 3u, 0u};
+    sp_off.checksum = stationCsum(sp_off);
+    RobotComm::onDataRecv(nullptr, reinterpret_cast<const uint8_t*>(&sp_off), (int)sizeof(sp_off));
+    comm.update();
+    assert(comm.hasStationChargeTelemetry() && !comm.isStationCharging() && comm.getStationCurrentMa() == 10u);
+    // Zaman asimi sonrasi fallback'e donmeli
+    g_stub_millis += (uint32_t)STATION_CHG_TIMEOUT_MS + 100u;
+    assert(!comm.hasStationChargeTelemetry() && !comm.isStationCharging() && comm.getStationCurrentMa() == 0u);
+
+    // Serial '+' 100 kez -> +/-10 deg clamp, 'e' E-Stop toggle, 'r' reset ve 'c' gyro cal
+    Serial.push("++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++erc");
     comm.update();
     assert(fabsf(comm.getPitchTrimStaticDeg() - PITCH_TRIM_STATIC_LIMIT_DEG) < 1e-4f);
     assert(!comm.isEstopToggled());
+    assert(!comm.isResetRequested());
+    assert(comm.consumeGyroCalibrateRequest());
+    assert(!comm.consumeGyroCalibrateRequest());
+    Serial.push("r");
+    comm.update();
     assert(comm.isResetRequested());
+    comm.clearResetRequest();
 
-    // 2. ir_homing.cpp: 650 us Sol LED + 1400 us Sağ LED ISR decode, 3.5s blind creep, 20s dock timeout, TCRT5000 DOCK
+    // 1b. ws_bridge.cpp: WebSocket JSON protokolu (ping/tel, push, ir/mot/dock/hw_chg, cmd/dock, test ignore, disconnect stop)
+    WsBridge ws_bridge(WS_SERVER_PORT);
+    ws_bridge.setComm(&comm);
+    IMUState_t ws_imu = {};
+    ws_imu.pitch_deg = -2.4f;
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_BALANCING, 11.9f);
+    char ws_reply[256] = {};
+    const char* ping1 = "{\"t\":\"ping\",\"seq\":17}";
+    assert(ws_bridge.handleTextMessage(ping1, strlen(ping1), ws_reply, sizeof(ws_reply)));
+    assert(strcmp(ws_reply, "{\"t\":\"tel\",\"seq\":17,\"bat\":91,\"chg\":0,\"tilt\":-2.4,\"v\":11.9,\"ir\":0,\"mot\":\"idle\",\"dock\":0,\"state\":\"BALANCING\"}") == 0);
+
+    // Bosluklu / farkli siradaki ping + MODE_DOCKED (chg:1, dock:1) + -0.0 tilt normalizasyonu
+    ws_imu.pitch_deg = -0.01f;
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_DOCKED, 12.1f);
+    const char* ping2 = "{ \"seq\" : 42 , \"t\" : \"ping\" }";
+    assert(ws_bridge.handleTextMessage(ping2, strlen(ping2), ws_reply, sizeof(ws_reply)));
+    assert(strcmp(ws_reply, "{\"t\":\"tel\",\"seq\":42,\"bat\":100,\"chg\":1,\"tilt\":0.0,\"v\":12.1,\"ir\":0,\"mot\":\"idle\",\"dock\":1,\"state\":\"DOCKED\"}") == 0);
+
+    // ir bitmask eslemesi (0x01->1, 0x04->4, 0x05->2, 0x10->dock:1)
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_HOMING, 12.1f, 0x01U, 0.0f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strcmp(ws_reply, "{\"t\":\"tel\",\"bat\":100,\"chg\":0,\"tilt\":0.0,\"v\":12.1,\"ir\":1,\"mot\":\"idle\",\"dock\":0,\"state\":\"HOMING\"}") == 0);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_HOMING, 12.1f, 0x04U, 0.0f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"ir\":4,\"mot\":\"idle\",\"dock\":0") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_HOMING, 12.1f, 0x05U, 0.10f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"ir\":2,\"mot\":\"fwd\",\"dock\":0") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_BALANCING, 12.1f, 0x10U, 0.0f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"ir\":0,\"mot\":\"idle\",\"dock\":1") != nullptr);
+
+    // mot eslemesi (back, left, right, ve DISARMED/ESTOP/DOCKED iken idle)
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_DRIVING, 12.1f, 0x00U, -0.15f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"mot\":\"back\"") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_TURNING, 12.1f, 0x00U, 0.0f, -0.8f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"mot\":\"left\"") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_TURNING, 12.1f, 0x00U, 0.0f, 0.8f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"mot\":\"right\"") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_DISARMED, 12.1f, 0x00U, 0.2f, 0.8f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"mot\":\"idle\"") != nullptr);
+
+    // hw_chg_override mod bilgisinden oncelikli olmali
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_DOCKED, 12.1f, 0x10U, 0.0f, 0.0f, 0);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"chg\":0,") != nullptr);
+
+    ws_bridge.updateLiveSnapshot(ws_imu, MODE_BALANCING, 12.1f, 0x00U, 0.0f, 0.0f, 1);
+    assert(ws_bridge.formatTelemetryJson(ws_reply, sizeof(ws_reply), false, 0));
+    assert(strstr(ws_reply, "\"chg\":1,") != nullptr);
+
+    // cmd: fwd / back / left / right / stop / dock
+    const char* cmd_fwd = "{\"t\":\"cmd\",\"c\":\"fwd\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_fwd, strlen(cmd_fwd), ws_reply, sizeof(ws_reply)));
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity - DRIVE_SPEED_MPS) < 1e-4f && fabsf(tcmd.desired_turn) < 1e-6f);
+    assert(comm.consumeManualOverride());
+
+    const char* cmd_back = "{\"t\":\"cmd\",\"c\":\"back\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_back, strlen(cmd_back), ws_reply, sizeof(ws_reply)));
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity + DRIVE_SPEED_MPS) < 1e-4f && fabsf(tcmd.desired_turn) < 1e-6f);
+    assert(comm.consumeManualOverride());
+
+    const char* cmd_left = "{\"t\":\"cmd\",\"c\":\"left\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_left, strlen(cmd_left), ws_reply, sizeof(ws_reply)));
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity) < 1e-6f && fabsf(tcmd.desired_turn + TURN_SPEED_RADPS) < 1e-4f);
+    assert(comm.consumeManualOverride());
+
+    const char* cmd_right = "{\"t\":\"cmd\",\"c\":\"right\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_right, strlen(cmd_right), ws_reply, sizeof(ws_reply)));
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity) < 1e-6f && fabsf(tcmd.desired_turn - TURN_SPEED_RADPS) < 1e-4f);
+    assert(comm.consumeManualOverride());
+
+    // stopRemoteDriveOnly manual_override bayragini tetiklemeden hiz/donusu sifirlamali
+    comm.stopRemoteDriveOnly();
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity) < 1e-6f && fabsf(tcmd.desired_turn) < 1e-6f);
+    assert(!comm.consumeManualOverride());
+
+    const char* cmd_fwd_again = "{\"t\":\"cmd\",\"c\":\"fwd\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_fwd_again, strlen(cmd_fwd_again), ws_reply, sizeof(ws_reply)));
+    assert(comm.consumeManualOverride());
+    const char* cmd_stop = "{\"t\":\"cmd\",\"c\":\"stop\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_stop, strlen(cmd_stop), ws_reply, sizeof(ws_reply)));
+    comm.getSmoothedCommand(&tv, &tt, &tcmd);
+    assert(fabsf(tcmd.desired_velocity) < 1e-6f && fabsf(tcmd.desired_turn) < 1e-6f);
+    assert(comm.consumeManualOverride());
+
+    // test mesaji yoksayilmali (durumu ve homing bayragini etkilememeli)
+    const char* test_ev = "{\"t\":\"test\",\"ev\":\"start\",\"mode\":\"MOD1\"}";
+    assert(!ws_bridge.handleTextMessage(test_ev, strlen(test_ev), ws_reply, sizeof(ws_reply)));
+    assert(!comm.isHomingRequested());
+    assert(!comm.consumeManualOverride());
+
+    // dock homing bayragini set etmeli, manual_override set etmemeli
+    const char* cmd_dock = "{\"t\":\"cmd\",\"c\":\"dock\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_dock, strlen(cmd_dock), ws_reply, sizeof(ws_reply)));
+    assert(comm.isHomingRequested());
+    assert(!comm.consumeManualOverride());
+    comm.clearHomingRequest();
+
+    // cmd: arm / disarm / cal (mobil uygulama BASLAT / DURDUR / Kalibre)
+    const char* cmd_arm = "{\"t\":\"cmd\",\"c\":\"arm\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_arm, strlen(cmd_arm), ws_reply, sizeof(ws_reply)));
+    assert(comm.isResetRequested());
+    comm.clearResetRequest();
+
+    const char* cmd_disarm = "{\"t\":\"cmd\",\"c\":\"disarm\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_disarm, strlen(cmd_disarm), ws_reply, sizeof(ws_reply)));
+    assert(comm.isEstopToggled());
+    comm.clearEstopFlag();
+
+    const char* cmd_cal = "{\"t\":\"cmd\",\"c\":\"cal\"}";
+    assert(!ws_bridge.handleTextMessage(cmd_cal, strlen(cmd_cal), ws_reply, sizeof(ws_reply)));
+    assert(comm.consumeGyroCalibrateRequest());
+    assert(!comm.consumeGyroCalibrateRequest());
+
+    // 2. ir_homing.cpp: 2x600 us cift-darbe araligi (Sol: 1200 us pitch, Sag: 2400 us pitch), 3.5s blind creep, 20s timeout, TCRT5000 DOCK
     for (int i = 0; i < 64; ++i) g_pin_levels[i] = HIGH;
     IRHomingController ir;
     ir.begin();
+    auto emitPairOnEye = [](int pin, void (*isr)(), int64_t burst_us, int64_t pitch_us) {
+        setGpioPin(pin, 0); isr();
+        g_stub_micros += burst_us;
+        setGpioPin(pin, 1); isr();
+        g_stub_micros += (pitch_us - burst_us);
+        setGpioPin(pin, 0); isr();
+        g_stub_micros += burst_us;
+        setGpioPin(pin, 1); isr();
+    };
+    // Reddedilen kisa darbe (180 us) bile IRDiag_t icinde gorunmeli ve sayaci artirmali
+    setGpioPin(PIN_TSOP_LEFT, 0); IRHomingController::isrLeftTSOP();
+    g_stub_micros += 180;
+    setGpioPin(PIN_TSOP_LEFT, 1); IRHomingController::isrLeftTSOP();
+    assert(!ir.isBeaconDetected());
+    {
+        IRDiag_t d = ir.getLiveDiag();
+        assert(d.l_width_us == 180u && d.l_cnt == 1u && d.l_dt_us == 0u);
+    }
+    g_stub_micros += 10000;
+
+    // Tekil kirpilmis/parazit 600 us darbe ASLA sahte SOL/SAG tetiklememeli
+    assert(!ir.isBeaconDetected());
+    assert(ir.getLiveSensorMask() == 0x00u);
+    setGpioPin(PIN_TSOP_LEFT, 0); IRHomingController::isrLeftTSOP();
+    g_stub_micros += 600;
+    setGpioPin(PIN_TSOP_LEFT, 1); IRHomingController::isrLeftTSOP();
+    assert(!ir.isBeaconDetected());
+    assert(ir.getLiveSensorMask() == 0x00u);
+    g_stub_micros += 10000;
+
+    // Sol goz Sol LED ciftini (2x600 us, 1200 us pitch) gorur -> 0x01
+    emitPairOnEye(PIN_TSOP_LEFT, IRHomingController::isrLeftTSOP, 600, 1200);
+    assert(ir.isBeaconDetected());
+    assert(ir.getLiveSensorMask() == 0x01u);
+
+    // Sag goz zayif/kirpilmis Sag LED ciftini (2x320 us darbe olsa bile 2400 us pitch!) + TCRT5000 LOW gorur -> 0x08 | 0x10 (sahte SOL uretmez!)
+    emitPairOnEye(PIN_TSOP_RIGHT, IRHomingController::isrRightTSOP, 320, 2400);
+    g_pin_levels[PIN_TCRT5000] = LOW;
+    assert(ir.getLiveSensorMask() == (0x01u | 0x08u | 0x10u));
+    {
+        IRDiag_t d = ir.getLiveDiag();
+        assert(d.l_width_us == 600u && d.l_dt_us == 1200u);
+        assert(d.r_width_us == 320u && d.r_dt_us == 2400u);
+    }
+    g_pin_levels[PIN_TCRT5000] = HIGH;
+    g_stub_micros += (int64_t)(IR_SEEN_TIMEOUT_MS + 20u) * 1000LL;
+    assert(!ir.isBeaconDetected());
+    assert((ir.getLiveSensorMask() & 0x0Fu) == 0x00u);
+    g_stub_micros += 360000LL; // > 350 ms -> diag tazelik suresi dolunca w/dt sifirlanmali
+    {
+        IRDiag_t d = ir.getLiveDiag();
+        assert(d.l_width_us == 0u && d.l_dt_us == 0u && d.r_width_us == 0u && d.r_dt_us == 0u);
+    }
+
     ir.startHoming();
     float iv = 0.0f, it = 0.0f;
-    // Left eye sees Left LED (650 us), Right eye sees Right LED (1400 us)
-    setGpioPin(PIN_TSOP_LEFT, 0);
-    setGpioPin(PIN_TSOP_RIGHT, 0);
-    g_stub_micros += 650;
-    IRHomingController::isrLeftTSOP();
-    g_stub_micros += 750;
-    setGpioPin(PIN_TSOP_LEFT, 1);
-    IRHomingController::isrLeftTSOP();
-    g_stub_micros += 1000;
-    setGpioPin(PIN_TSOP_RIGHT, 1);
-    IRHomingController::isrRightTSOP();
-    // Tekrar darbe vererek corridor'a sok & in_creep_ aktiflestir
+    // Left eye sees Left LED pair (1200 us pitch), Right eye sees Right LED pair (2400 us pitch)
+    emitPairOnEye(PIN_TSOP_LEFT, IRHomingController::isrLeftTSOP, 600, 1200);
+    g_stub_micros += 5000;
+    emitPairOnEye(PIN_TSOP_RIGHT, IRHomingController::isrRightTSOP, 600, 2400);
+    // Tekrar cift-darbe vererek corridor'a sok & in_creep_ aktiflestir
     for (int k = 0; k < 5; ++k) {
         g_stub_micros += 20000;
-        setGpioPin(PIN_TSOP_LEFT, 0); setGpioPin(PIN_TSOP_RIGHT, 0);
-        IRHomingController::isrLeftTSOP(); IRHomingController::isrRightTSOP();
-        g_stub_micros += 650; setGpioPin(PIN_TSOP_LEFT, 1); IRHomingController::isrLeftTSOP();
-        g_stub_micros += 750; setGpioPin(PIN_TSOP_RIGHT, 1); IRHomingController::isrRightTSOP();
+        emitPairOnEye(PIN_TSOP_LEFT, IRHomingController::isrLeftTSOP, 600, 1200);
+        g_stub_micros += 5000;
+        emitPairOnEye(PIN_TSOP_RIGHT, IRHomingController::isrRightTSOP, 600, 2400);
         ir.update(&iv, &it);
+        assert(iv <= (HOMING_CRUISE_SPEED_MPS * HOMING_HW_SPEED_SCALE) + 1e-4f);
+        assert(fabsf(it) <= (HOMING_MAX_TURN_RATE * HOMING_HW_TURN_SCALE) + 1e-4f);
     }
     // TCRT5000 LOW (2.5 cm temas) -> HOMING_STATE_DOCK
     g_pin_levels[PIN_TCRT5000] = LOW;
@@ -581,21 +839,47 @@ int main() {
     md.emergencyStop();
     assert(!md.isEnabled() && g_pin_levels[PIN_TB6612_STBY] == LOW);
 
-    // 5. mpu6050_driver.cpp: WHO_AM_I (0x70 kabul, 0x00 red), big-endian okuma & calibrateGyro fail
+    // 5. mpu6050_driver.cpp: WHO_AM_I (0x70 kabul, 0x00 red), big-endian okuma & hareketsizlik dogrulamali calibrateGyro
     MPU6050Driver mpu;
     Wire.regs[0x75] = 0x70;
     assert(mpu.begin());
     Wire.regs[0x75] = 0x00;
     assert(!mpu.begin());
+
+    // 5a. I2C hatasinda kalibrasyon basarisiz olur
     Wire.fail_next = true;
-    mpu.calibrateGyro(5);
-    assert(fabsf(mpu.getGyroXBias()) < 1e-6f);
+    assert(!mpu.calibrateGyro(5, 100));
+    assert(!mpu.isCalibrated() && fabsf(mpu.getGyroXBias()) < 1e-6f);
     Wire.fail_next = false;
+
+    // 5b. Duragan gyro ofseti (905 LSB -> ~+6.91 deg/s) kabul edilir
+    Wire.gyro_seq_len = 0;
+    Wire.regs[0x43] = (uint8_t)((905 >> 8) & 0xFF);
+    Wire.regs[0x44] = (uint8_t)(905 & 0xFF);
+    assert(mpu.calibrateGyro(10, 500));
+    const float expected_bias = (905.0f / 131.0f) * 0.0174532925f;
+    assert(mpu.isCalibrated() && fabsf(mpu.getGyroXBias() - expected_bias) < 1e-4f);
+
+    // 5c. Hareketli gyro okumasi (spread > 4 deg/s) reddedilir ve onceki gecerli ofset korunur
+    Wire.gyro_seq[0] = 0;
+    Wire.gyro_seq[1] = 800; // ~6.1 deg/s yayilim
+    Wire.gyro_seq_len = 2;
+    Wire.gyro_seq_idx = 0;
+    assert(!mpu.calibrateGyro(10, 120));
+    assert(mpu.isCalibrated() && fabsf(mpu.getGyroXBias() - expected_bias) < 1e-4f);
+
+    // 5d. Asiri sabit donus / ofset (> 25 deg/s, 4500 LSB ~34.4 deg/s) reddedilir ve onceki ofset korunur
+    Wire.gyro_seq_len = 0;
+    Wire.regs[0x43] = (uint8_t)((4500 >> 8) & 0xFF);
+    Wire.regs[0x44] = (uint8_t)(4500 & 0xFF);
+    assert(!mpu.calibrateGyro(10, 120));
+    assert(mpu.isCalibrated() && fabsf(mpu.getGyroXBias() - expected_bias) < 1e-4f);
+
     Wire.regs[0x3D] = 0x20; Wire.regs[0x3E] = 0x00; // ay raw = 8192 (0.5g)
     Wire.regs[0x3F] = 0x40; Wire.regs[0x40] = 0x00; // az raw = 16384 (1.0g)
     IMUState_t imu = {};
     assert(mpu.readSensor(&imu));
-    assert(imu.imu_healthy && fabsf(imu.raw_az_mps2 - 9.80665f) < 1e-3f);
+    assert(imu.imu_healthy && fabsf(imu.raw_az_mps2 - (9.80665f * IMU_Z_SIGN)) < 1e-3f);
 
     std::printf("ALL_ESP32_DRIVER_TESTS_PASSED\n");
     return 0;
@@ -628,6 +912,7 @@ def test_esp32_cpp_comm_homing_encoder_motor_and_imu_drivers(tmp_path: Path):
         f"-I{ESP_INC}",
         str(harness_cpp),
         str(ESP_SRC / "robot_comm.cpp"),
+        str(ESP_SRC / "ws_bridge.cpp"),
         str(ESP_SRC / "ir_homing.cpp"),
         str(ESP_SRC / "encoder_reader.cpp"),
         str(ESP_SRC / "motor_driver.cpp"),

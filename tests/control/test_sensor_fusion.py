@@ -135,3 +135,20 @@ def test_sensor_fusion_edge_guards_clamps_and_adaptive_r_eff():
     p_q, _ = sf_quiet.update(0.0, 0.8, 9.81, 0.01, linear_accel_y=0.0)
     p_s, _ = sf_shock.update(0.0, 0.8 + 2.0 * math.cos(0.0), 9.81, 0.01, linear_accel_y=2.0)
     assert abs(p_s) < abs(p_q)
+
+
+def test_kalman_large_innovation_cap_recovers_pitch():
+    """Buyuk inovasyon (0.5 rad) sonrasinda r_eff tavani sayesinde aci kestirimi ivmeolcere geri donmelidir."""
+    sf = SensorFusion.from_config(CONFIG)
+    sf.update(0.0, 0.0, 9.81, 0.01)
+    # Tahmin sifirda kalirken gercek ivmeolcer acisi 0.5 rad olarak gozleniyor
+    sf.pitch_est = 0.0
+    p_prev = 0.0
+    ay = 9.81 * math.sin(0.5)
+    az = 9.81 * math.cos(0.5)
+    for _ in range(150):
+        p_cur, _ = sf.update(0.0, ay, az, 0.01)
+        assert p_cur >= p_prev - 1e-9
+        p_prev = p_cur
+    # Sinirsiz r_eff olsaydi (~278x ceza) cok yavas suruklenirdi; 25x tavanla belirgin yakinsar
+    assert sf.pitch_est > 0.25
