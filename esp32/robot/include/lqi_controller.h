@@ -37,6 +37,11 @@ public:
 
     void reset();
 
+    // Canli kazanc guncelleme ve okuma (guvenli sinirlarla)
+    void setGains(const LQIGains_t& gains);
+    LQIGains_t getGains() const { return gains_; }
+    void resetGainsToDefaults();
+
     // Kaskad PID'den darbesiz (bumpless) canli gecis devri
     void syncFromPID(const PIDController& pid);
 
@@ -65,6 +70,7 @@ private:
     bool last_ref_saturated_;
     bool was_turning_;
     int8_t last_turn_sign_;
+    LQIGains_t gains_;
     DisturbanceObserver dob_;
 
     static float clamp(float val, float min_val, float max_val);

@@ -4,10 +4,22 @@
 
 volatile uint32_t IRHomingController::fall_us_left_ = 0;
 volatile uint32_t IRHomingController::fall_us_right_ = 0;
+volatile uint32_t IRHomingController::prev_fall_us_left_ = 0;
+volatile uint32_t IRHomingController::prev_fall_us_right_ = 0;
 volatile uint32_t IRHomingController::last_l_eye_l_led_ms_ = 0;
 volatile uint32_t IRHomingController::last_l_eye_r_led_ms_ = 0;
 volatile uint32_t IRHomingController::last_r_eye_l_led_ms_ = 0;
 volatile uint32_t IRHomingController::last_r_eye_r_led_ms_ = 0;
+volatile uint16_t IRHomingController::diag_l_width_us_ = 0;
+volatile uint16_t IRHomingController::diag_l_dt_us_ = 0;
+volatile uint16_t IRHomingController::diag_l_cnt_ = 0;
+volatile uint32_t IRHomingController::diag_l_pulse_ms_ = 0;
+volatile uint32_t IRHomingController::diag_l_dt_ms_ = 0;
+volatile uint16_t IRHomingController::diag_r_width_us_ = 0;
+volatile uint16_t IRHomingController::diag_r_dt_us_ = 0;
+volatile uint16_t IRHomingController::diag_r_cnt_ = 0;
+volatile uint32_t IRHomingController::diag_r_pulse_ms_ = 0;
+volatile uint32_t IRHomingController::diag_r_dt_ms_ = 0;
 portMUX_TYPE IRHomingController::ir_mux_ = portMUX_INITIALIZER_UNLOCKED;
 
 namespace {
@@ -22,21 +34,51 @@ inline void IRAM_ATTR handlePulseEdge(uint8_t level,
                                       uint32_t now_us,
                                       uint32_t now_ms,
                                       volatile uint32_t* fall_us,
+                                      volatile uint32_t* prev_fall_us,
                                       volatile uint32_t* last_l_led_ms,
-                                      volatile uint32_t* last_r_led_ms) {
+                                      volatile uint32_t* last_r_led_ms,
+                                      volatile uint16_t* diag_width_us,
+                                      volatile uint16_t* diag_dt_us,
+                                      volatile uint16_t* diag_cnt,
+                                      volatile uint32_t* diag_pulse_ms,
+                                      volatile uint32_t* diag_dt_ms) {
     if (level == 0U) {
-        // Aktif-LOW darbe baslangici
-        *fall_us = now_us;
+        // Aktif-LOW darbe baslangici (0 rezerv degerinden kacin)
+        *fall_us = (now_us != 0U) ? now_us : 1U;
         return;
     }
-    if (*fall_us == 0U) return;
-    uint32_t width_us = now_us - *fall_us;
+    const uint32_t start_us = *fall_us;
+    if (start_us == 0U) return;
     *fall_us = 0U;
-    if (width_us >= IR_LEFT_MIN_US && width_us <= IR_LEFT_MAX_US) {
-        *last_l_led_ms = now_ms;
-    } else if (width_us >= IR_RIGHT_MIN_US && width_us <= IR_RIGHT_MAX_US) {
-        *last_r_led_ms = now_ms;
+
+    const uint32_t width_us = now_us - start_us;
+    *diag_width_us = (width_us > 65535U) ? 65535U : (uint16_t)width_us;
+    *diag_pulse_ms = (now_ms != 0U) ? now_ms : 1U;
+    *diag_cnt = (uint16_t)(*diag_cnt + 1U);
+
+    if (width_us < IR_BURST_MIN_US || width_us > IR_BURST_MAX_US) {
+        return;
     }
+
+    const uint32_t prev_start = *prev_fall_us;
+    if (prev_start != 0U) {
+        const uint32_t pair_dt_us = start_us - prev_start;
+        if (pair_dt_us <= 6000U) {
+            *diag_dt_us = (uint16_t)pair_dt_us;
+            *diag_dt_ms = (now_ms != 0U) ? now_ms : 1U;
+        }
+        if (pair_dt_us >= IR_PAIR_LEFT_MIN_US && pair_dt_us <= IR_PAIR_LEFT_MAX_US) {
+            *last_l_led_ms = (now_ms != 0U) ? now_ms : 1U;
+            *prev_fall_us = 0U;
+            return;
+        }
+        if (pair_dt_us >= IR_PAIR_RIGHT_MIN_US && pair_dt_us <= IR_PAIR_RIGHT_MAX_US) {
+            *last_r_led_ms = (now_ms != 0U) ? now_ms : 1U;
+            *prev_fall_us = 0U;
+            return;
+        }
+    }
+    *prev_fall_us = start_us;
 }
 } // namespace
 
@@ -46,7 +88,11 @@ void IRAM_ATTR IRHomingController::isrLeftTSOP() {
     uint32_t now_us = (uint32_t)now_us_64;
     uint32_t now_ms = (uint32_t)((uint64_t)now_us_64 / 1000ULL);
     portENTER_CRITICAL_ISR(&ir_mux_);
-    handlePulseEdge(level, now_us, now_ms, &fall_us_left_, &last_l_eye_l_led_ms_, &last_l_eye_r_led_ms_);
+    handlePulseEdge(level, now_us, now_ms,
+                    &fall_us_left_, &prev_fall_us_left_,
+                    &last_l_eye_l_led_ms_, &last_l_eye_r_led_ms_,
+                    &diag_l_width_us_, &diag_l_dt_us_, &diag_l_cnt_,
+                    &diag_l_pulse_ms_, &diag_l_dt_ms_);
     portEXIT_CRITICAL_ISR(&ir_mux_);
 }
 
@@ -56,7 +102,11 @@ void IRAM_ATTR IRHomingController::isrRightTSOP() {
     uint32_t now_us = (uint32_t)now_us_64;
     uint32_t now_ms = (uint32_t)((uint64_t)now_us_64 / 1000ULL);
     portENTER_CRITICAL_ISR(&ir_mux_);
-    handlePulseEdge(level, now_us, now_ms, &fall_us_right_, &last_r_eye_l_led_ms_, &last_r_eye_r_led_ms_);
+    handlePulseEdge(level, now_us, now_ms,
+                    &fall_us_right_, &prev_fall_us_right_,
+                    &last_r_eye_l_led_ms_, &last_r_eye_r_led_ms_,
+                    &diag_r_width_us_, &diag_r_dt_us_, &diag_r_cnt_,
+                    &diag_r_pulse_ms_, &diag_r_dt_ms_);
     portEXIT_CRITICAL_ISR(&ir_mux_);
 }
 
@@ -87,16 +137,90 @@ void IRHomingController::begin() {
     Serial.println("[IR_HOMING] 38 kHz TSOP2238 darbe genisligi kesmeleri ve TCRT5000 (2.5 cm) baslatildi");
 }
 
-void IRHomingController::startHoming() {
-    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+void IRHomingController::clearBeaconTimestamps() {
     portENTER_CRITICAL(&ir_mux_);
     fall_us_left_ = 0;
     fall_us_right_ = 0;
+    prev_fall_us_left_ = 0;
+    prev_fall_us_right_ = 0;
     last_l_eye_l_led_ms_ = 0;
     last_l_eye_r_led_ms_ = 0;
     last_r_eye_l_led_ms_ = 0;
     last_r_eye_r_led_ms_ = 0;
+    diag_l_width_us_ = 0;
+    diag_l_dt_us_ = 0;
+    diag_l_cnt_ = 0;
+    diag_l_pulse_ms_ = 0;
+    diag_l_dt_ms_ = 0;
+    diag_r_width_us_ = 0;
+    diag_r_dt_us_ = 0;
+    diag_r_cnt_ = 0;
+    diag_r_pulse_ms_ = 0;
+    diag_r_dt_ms_ = 0;
     portEXIT_CRITICAL(&ir_mux_);
+}
+
+IRDiag_t IRHomingController::getLiveDiag() const {
+    uint16_t lw, ld, lc, rw, rd, rc;
+    uint32_t lpm, ldm, rpm, rdm;
+    portENTER_CRITICAL(&ir_mux_);
+    lw = diag_l_width_us_;
+    ld = diag_l_dt_us_;
+    lc = diag_l_cnt_;
+    lpm = diag_l_pulse_ms_;
+    ldm = diag_l_dt_ms_;
+    rw = diag_r_width_us_;
+    rd = diag_r_dt_us_;
+    rc = diag_r_cnt_;
+    rpm = diag_r_pulse_ms_;
+    rdm = diag_r_dt_ms_;
+    portEXIT_CRITICAL(&ir_mux_);
+
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    const auto isFresh = [now_ms](uint32_t ts) -> bool {
+        return (ts != 0U) && (now_ms >= ts) && ((now_ms - ts) <= 300U);
+    };
+
+    IRDiag_t out;
+    out.l_width_us = isFresh(lpm) ? lw : 0U;
+    out.l_dt_us = isFresh(ldm) ? ld : 0U;
+    out.l_cnt = lc;
+    out.r_width_us = isFresh(rpm) ? rw : 0U;
+    out.r_dt_us = isFresh(rdm) ? rd : 0U;
+    out.r_cnt = rc;
+    return out;
+}
+
+uint8_t IRHomingController::getLiveSensorMask() const {
+    uint32_t ll_ms, lr_ms, rl_ms, rr_ms;
+    portENTER_CRITICAL(&ir_mux_);
+    ll_ms = last_l_eye_l_led_ms_;
+    lr_ms = last_l_eye_r_led_ms_;
+    rl_ms = last_r_eye_l_led_ms_;
+    rr_ms = last_r_eye_r_led_ms_;
+    portEXIT_CRITICAL(&ir_mux_);
+
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    const auto isFresh = [now_ms](uint32_t ts) -> bool {
+        return (ts != 0U) && (now_ms >= ts) && ((now_ms - ts) <= IR_SEEN_TIMEOUT_MS);
+    };
+
+    uint8_t mask = 0U;
+    if (isFresh(ll_ms)) mask |= (1U << 0);
+    if (isFresh(lr_ms)) mask |= (1U << 1);
+    if (isFresh(rl_ms)) mask |= (1U << 2);
+    if (isFresh(rr_ms)) mask |= (1U << 3);
+    if (isDockProximityDetected()) mask |= (1U << 4);
+    return mask;
+}
+
+bool IRHomingController::isBeaconDetected() const {
+    return (getLiveSensorMask() & 0x0FU) != 0U;
+}
+
+void IRHomingController::startHoming() {
+    uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000ULL);
+    clearBeaconTimestamps();
 
     state_ = HOMING_STATE_SCAN;
     start_time_ms_ = now_ms;
@@ -169,6 +293,9 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     ir_right_filt_ = 0.65f * ir_right_filt_ + 0.35f * (right_eye_seen ? 1.0f : 0.0f);
     const float ir_sum = ir_left_filt_ + ir_right_filt_;
 
+    const float max_turn_rate = HOMING_MAX_TURN_RATE * HOMING_HW_TURN_SCALE;
+    const float search_turn_rate = HOMING_SEARCH_TURN_RATE * HOMING_HW_TURN_SCALE;
+
     // Durum 1 - Yakin alan 28 mm bolme golgesi korumasi ve SCAN geri donusu
     if (!left_eye_seen && !right_eye_seen && ir_sum < 0.05f) {
         if (in_creep_ && (now_ms - last_seen_ir_ms_) <= HOMING_CREEP_BLIND_MS) {
@@ -184,10 +311,10 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         if (now_ms - last_seen_ir_ms_ > 250U) {
             state_ = HOMING_STATE_SCAN;
             *desired_v = 0.0f;
-            *desired_turn = (float)search_direction_ * HOMING_SEARCH_TURN_RATE;
+            *desired_turn = (float)search_direction_ * search_turn_rate;
         } else {
             *desired_v = 0.0f;
-            *desired_turn = (float)search_direction_ * HOMING_SEARCH_TURN_RATE * 0.5f;
+            *desired_turn = (float)search_direction_ * search_turn_rate * 0.5f;
         }
         return true;
     }
@@ -210,9 +337,9 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
     const int r_votes = (int)l_eye_sees_r + (int)r_eye_sees_r;
     float target_bias = 0.0f;
     if (l_votes > r_votes) {
-        target_bias = (r_votes == 0) ? 0.65f : 0.42f;
+        target_bias = ((r_votes == 0) ? 0.65f : 0.42f) * HOMING_HW_BIAS_SCALE;
     } else if (r_votes > l_votes) {
-        target_bias = (l_votes == 0) ? -0.65f : -0.42f;
+        target_bias = -((l_votes == 0) ? 0.65f : 0.42f) * HOMING_HW_BIAS_SCALE;
     } else if (l_votes == 1 && r_votes == 1 && fabsf(ir_diff) >= 0.35f &&
                fabsf(corridor_bias_filt_) > 0.12f) {
         target_bias = corridor_bias_filt_;
@@ -243,10 +370,10 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         ? HOMING_KP_IR_TURN
         : HOMING_KP_BEARING_TURN;
     float raw_turn = turn_gain * turn_err;
-    if (raw_turn > HOMING_MAX_TURN_RATE) {
-        raw_turn = HOMING_MAX_TURN_RATE;
-    } else if (raw_turn < -HOMING_MAX_TURN_RATE) {
-        raw_turn = -HOMING_MAX_TURN_RATE;
+    if (raw_turn > max_turn_rate) {
+        raw_turn = max_turn_rate;
+    } else if (raw_turn < -max_turn_rate) {
+        raw_turn = -max_turn_rate;
     }
 
     if (straighten_cooldown_steps_ > 0) {
@@ -280,7 +407,7 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         if (corridor_gate < 0.32f) corridor_gate = 0.32f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
-        const float v_cmd = HOMING_CREEP_SPEED_MPS * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
+        const float v_cmd = (HOMING_CREEP_SPEED_MPS * HOMING_HW_SPEED_SCALE) * corridor_gate * fmaxf(0.35f, cosf(turn_err * 2.0f));
         *desired_v = fmaxf(0.020f, v_cmd);
         *desired_turn = raw_turn;
     } else {
@@ -289,8 +416,8 @@ bool IRHomingController::update(float* desired_v, float* desired_turn) {
         if (corridor_gate < 0.35f) corridor_gate = 0.35f;
         if (corridor_gate > 1.0f) corridor_gate = 1.0f;
 
-        const float v_cmd = HOMING_CRUISE_SPEED_MPS * corridor_gate * fmaxf(0.35f, cosf(turn_err * 1.5f));
-        *desired_v = fmaxf(0.024f, v_cmd);
+        const float v_cmd = (HOMING_CRUISE_SPEED_MPS * HOMING_HW_SPEED_SCALE) * corridor_gate * fmaxf(0.35f, cosf(turn_err * 1.5f));
+        *desired_v = fmaxf(0.020f, v_cmd);
         *desired_turn = raw_turn;
     }
 

@@ -17,7 +17,21 @@ PIDController::PIDController()
       is_holding_pos_(true),
       was_turning_(false),
       last_turn_sign_(0),
+      gains_{KP_VOLT, KD_VOLT, KP_POS, KV_VEL, KP_VEL_DRIVE, KI_VEL_TRIM},
       dob_() {
+}
+
+void PIDController::setGains(const PIDGains_t& gains) {
+    if (isfinite(gains.kp_volt))      gains_.kp_volt = clamp(gains.kp_volt, 0.0f, 150.0f);
+    if (isfinite(gains.kd_volt))      gains_.kd_volt = clamp(gains.kd_volt, 0.0f, 15.0f);
+    if (isfinite(gains.kp_pos))       gains_.kp_pos = clamp(gains.kp_pos, 0.0f, 5.0f);
+    if (isfinite(gains.kv_vel))       gains_.kv_vel = clamp(gains.kv_vel, 0.0f, 5.0f);
+    if (isfinite(gains.kp_vel_drive)) gains_.kp_vel_drive = clamp(gains.kp_vel_drive, 0.0f, 5.0f);
+    if (isfinite(gains.ki_vel_trim))  gains_.ki_vel_trim = clamp(gains.ki_vel_trim, 0.0f, 2.0f);
+}
+
+void PIDController::resetGainsToDefaults() {
+    gains_ = {KP_VOLT, KD_VOLT, KP_POS, KV_VEL, KP_VEL_DRIVE, KI_VEL_TRIM};
 }
 
 void PIDController::reset() {
@@ -42,8 +56,9 @@ void PIDController::syncFromLQI(const LQIController& lqi) {
     was_turning_ = lqi.wasTurning();
     last_turn_sign_ = lqi.lastTurnSign();
 
-    // LQI +LQI_K_I*z_int voltaji, LQI_K_THETA*pitch_trim_ esdegerine karsilik gelir
-    const float eq_trim = (-LQI_K_I * lqi.getZIntegral()) / fmaxf(LQI_K_THETA, 1e-6f);
+    // LQI +k_i*z_int voltaji, k_theta*pitch_trim_ esdegerine karsilik gelir
+    const LQIGains_t lg = lqi.getGains();
+    const float eq_trim = (-lg.k_i * lqi.getZIntegral()) / fmaxf(lg.k_theta, 1e-6f);
     pitch_trim_ = clamp(eq_trim, -MAX_PITCH_TRIM_RAD, MAX_PITCH_TRIM_RAD);
     target_pitch_ = pitch_trim_;
     dob_.syncFrom(lqi.getDob());
@@ -87,9 +102,9 @@ void PIDController::compute(float pitch_angle_rad,
         hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
 
         // Ileri kaydiysa (pos_err > 0) geri donmek icin arkaya yat (-pitch)
-        const float hold_pitch = -((KP_POS * pos_err) + (KV_VEL * vel));
+        const float hold_pitch = -((gains_.kp_pos * pos_err) + (gains_.kv_vel * vel));
         // Ileri hizlanmak icin (target_v > vel) one yat (+pitch)
-        const float drive_pitch = KP_VEL_DRIVE * (target_velocity_mps - vel);
+        const float drive_pitch = gains_.kp_vel_drive * (target_velocity_mps - vel);
         const float dyn_pitch = clamp(
             hold_blend_ * hold_pitch + (1.0f - hold_blend_) * drive_pitch,
             -MAX_PITCH_TARGET_RAD,
@@ -103,7 +118,7 @@ void PIDController::compute(float pitch_angle_rad,
         if (quasi_steady &&
             (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
              trim_err * pitch_trim_ < 0.0f)) {
-            const float trim_gain = dob_.isEnabled() ? (0.25f * KI_VEL_TRIM) : KI_VEL_TRIM;
+            const float trim_gain = dob_.isEnabled() ? (0.25f * gains_.ki_vel_trim) : gains_.ki_vel_trim;
             pitch_trim_ = clamp(
                 pitch_trim_ + trim_gain * trim_err * dt,
                 -MAX_PITCH_TRIM_RAD,
@@ -117,7 +132,7 @@ void PIDController::compute(float pitch_angle_rad,
         target_pos_ = odometry.linear_position_m;
 
         const float vel_err = target_velocity_mps - vel;
-        const float dyn_pitch = clamp(KP_VEL_DRIVE * vel_err, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
+        const float dyn_pitch = clamp(gains_.kp_vel_drive * vel_err, -MAX_PITCH_TARGET_RAD, MAX_PITCH_TARGET_RAD);
 
         // Hiz rampasi oturduktan sonra kalici hiz hatasini sifirlamak icin trim integrali
         const bool ramp_settled = (fabsf(target_velocity_mps - desired_v_mps) < 0.005f);
@@ -125,7 +140,7 @@ void PIDController::compute(float pitch_angle_rad,
             (fabsf(target_pitch_) < MAX_TOTAL_PITCH_TARGET_RAD - 1e-4f ||
              vel_err * pitch_trim_ < 0.0f)) {
             pitch_trim_ = clamp(
-                pitch_trim_ + 2.0f * KI_VEL_TRIM * vel_err * dt,
+                pitch_trim_ + 2.0f * gains_.ki_vel_trim * vel_err * dt,
                 -MAX_PITCH_TRIM_RAD,
                 MAX_PITCH_TRIM_RAD
             );
@@ -138,8 +153,8 @@ void PIDController::compute(float pitch_angle_rad,
     // -------------------------------------------------------------------------
     const float pitch_eff = pitch_angle_rad + d_theta_hat;
     const float pitch_error = pitch_eff - target_pitch_;
-    const float u_prop = KP_VOLT * pitch_error;
-    const float u_balance = u_prop + (KD_VOLT * filtered_rate_rads);
+    const float u_prop = gains_.kp_volt * pitch_error;
+    const float u_balance = u_prop + (gains_.kd_volt * filtered_rate_rads);
     const float u_stiction = computeSpeedGatedStiction(
         u_balance, odometry.omega_left_rads, odometry.omega_right_rads
     );

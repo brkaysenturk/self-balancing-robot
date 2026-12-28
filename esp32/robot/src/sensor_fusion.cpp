@@ -72,10 +72,15 @@ void SensorFusion::update(float gyro_x_rads,
     float p10_pred = p10_ - dt * p11_;
     float p11_pred = p11_ + q_bias_ * dt_scale;
 
-    // 2. Adaptif Olcum Varyansi (Darbe ve Yuksek Ivme Kapisi)
+    // 2. Adaptif Olcum Varyansi (Darbe ve Yuksek Ivme Kapisi, ust tavanli)
     float innov = accel_pitch - pitch_pred;
-    float r_eff = r_accel_ * (1.0f + (linear_accel_y_mps2 / 0.25f) * (linear_accel_y_mps2 / 0.25f)
-                              + (innov / 0.030f) * (innov / 0.030f));
+    float innov_ratio = innov / 0.030f;
+    float innov_term = innov_ratio * innov_ratio;
+    if (innov_term > 25.0f) {
+        innov_term = 25.0f;
+    }
+    float accel_ratio = linear_accel_y_mps2 / 0.25f;
+    float r_eff = r_accel_ * (1.0f + accel_ratio * accel_ratio + innov_term);
 
     // 3. Kalman Kazanci ve Durum/Kovaryans Guncellemesi
     float s = p00_pred + r_eff;

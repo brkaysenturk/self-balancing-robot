@@ -3,7 +3,7 @@
 ================================================================================
 MODUL: CAPRAZ PLATFORM ESP32 PLATFORMIO DERLEME / YUKLEME YARDIMCISI
 ================================================================================
-`esp32/robot` ve `component_test` PlatformIO projelerini Windows, Linux ve macOS
+`esp32/robot`, `esp32/station` ve `component_test` PlatformIO projelerini Windows, Linux ve macOS
 uzerinde tek komutla derler, yukler ve seri monitoru acar.
 ================================================================================
 """
@@ -20,6 +20,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS: dict[str, Path] = {
     "robot": ROOT / "esp32" / "robot",
+    "station": ROOT / "esp32" / "station",
     "component_test": ROOT / "component_test",
 }
 
@@ -60,11 +61,11 @@ def find_platformio_cmd(project_root: Path = ROOT) -> list[str]:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="build_firmware",
-        description="Cross-platform ESP32 PlatformIO builder/uploader for robot & component_test",
+        description="Cross-platform ESP32 PlatformIO builder/uploader for robot, station & component_test",
     )
     parser.add_argument(
         "--target",
-        choices=("robot", "component_test", "all"),
+        choices=("robot", "station", "component_test", "all"),
         default="robot",
         help="Hedef PlatformIO projesi (varsayilan: robot)",
     )

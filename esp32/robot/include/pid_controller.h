@@ -38,6 +38,11 @@ public:
     // Kontrolcu durumunu, integralleri ve konum kilidini sifirla
     void reset();
 
+    // Canli kazanc guncelleme ve okuma (guvenli sinirlarla)
+    void setGains(const PIDGains_t& gains);
+    PIDGains_t getGains() const { return gains_; }
+    void resetGainsToDefaults();
+
     // 5-durumlu LQI'den darbesiz (bumpless) canli gecis devri
     void syncFromLQI(const LQIController& lqi);
 
@@ -67,6 +72,7 @@ private:
     bool is_holding_pos_;
     bool was_turning_;
     int8_t last_turn_sign_;
+    PIDGains_t gains_;
     DisturbanceObserver dob_;
 
     static float clamp(float val, float min_val, float max_val);

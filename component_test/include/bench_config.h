@@ -10,8 +10,8 @@ static constexpr int PIN_I2C_SDA     = 21;
 static constexpr int PIN_I2C_SCL     = 22;
 static constexpr uint32_t I2C_HZ     = 400000;
 
-static constexpr int PIN_TB6612_STBY = 4;
-static constexpr int PIN_MOTOR_L_PWM = 25;
+static constexpr int PIN_TB6612_STBY = 25;
+static constexpr int PIN_MOTOR_L_PWM = 4;
 static constexpr int PIN_MOTOR_L_IN1 = 26;
 static constexpr int PIN_MOTOR_L_IN2 = 27;
 static constexpr int PIN_MOTOR_R_PWM = 14;

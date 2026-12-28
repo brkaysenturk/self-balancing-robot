@@ -25,7 +25,9 @@
 // 0. FIZIKSEL MONTAJ YON VE POLARITE KALIBRASYONU
 // ================================================================================
 #define IMU_PITCH_SIGN          1.0f        // MPU-6050 X-ekseni ters monte edildiyse -1.0f yapin
-#define MOTOR_L_DIR             1           // Sol motor ileri yonu ters ise -1 yapin
+#define IMU_GYRO_SIGN           -1.0f       // MPU-6050 Y-ekseni etrafinda ters montaj (gx ters)
+#define IMU_Z_SIGN              -1.0f       // MPU-6050 ters (cip asagi) monteli ise -1.0f yapin
+#define MOTOR_L_DIR             -1          // Sol motor ileri yonu ters ise -1 yapin
 #define MOTOR_R_DIR             1           // Sag motor ileri yonu ters ise -1 yapin
 #define ENC_L_DIR               1           // Sol enkoder ileri donuste eksiliyorsa -1 yapin
 #define ENC_R_DIR               -1          // Sag motor ayna simetrik montaj (-1 veya +1)
@@ -42,22 +44,22 @@
 // ================================================================================
 // 2. KASKAD PID, 5-DURUMLU LQI VE PAYLASILAN DOB KONTROLCU KAZANCLARI
 // ================================================================================
-// Birlesik Gercekci Donanim Profili (Webots Optuna Spec-Aligned PID #154 + LQI #145).
+// Birlesik Gercekci Donanim Profili (Webots Optuna 1100 g / 2.5 cm: PID #164 + LQI #111).
 // ESP32 varsayilan olarak PID (CTRL_PID) modunda kalkar; [M] ile canli LQI'ye gecilir.
-// Ic ve Dis Dongu Kaskad PID (100 Hz - Webots Optuna Spec-Aligned Trial #154)
-#define KP_VOLT                 24.7725f    // Donanim aci kazanci (V/rad) ~0.43 V/derece
-#define KD_VOLT                 0.6354f     // Donanim acisal hiz sonumleme kazanci (V/(rad/s))
-#define KP_POS                  0.3392f     // Durusta konumdan hedef egim kazanci (rad/m)
-#define KV_VEL                  0.6864f     // Durusta hiz sonumleme kazanci (rad/(m/s))
-#define KP_VEL_DRIVE            0.8252f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
-#define KI_VEL_TRIM             0.0757f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
+// Ic ve Dis Dongu Kaskad PID (100 Hz - Webots Optuna 1100 g / 2.5 cm Trial #164)
+#define KP_VOLT                 25.4201f    // Donanim aci kazanci (V/rad) ~0.44 V/derece
+#define KD_VOLT                 0.9766f     // Donanim acisal hiz sonumleme kazanci (V/(rad/s))
+#define KP_POS                  0.4300f     // Durusta konumdan hedef egim kazanci (rad/m)
+#define KV_VEL                  0.9957f     // Durusta hiz sonumleme kazanci (rad/(m/s))
+#define KP_VEL_DRIVE            0.9954f     // Surus esnasinda hiz hatasi egim kazanci (rad/(m/s))
+#define KI_VEL_TRIM             0.0725f     // IMU montaj ofseti / hiz hatasi trim integrali (rad/m)
 
-// 5-Durumlu Ayrik Zamanli LQI (Webots Optuna Spec-Aligned Trial #145, [M])
-#define LQI_K_X                 11.4386f    // Donanim LQI konum geri beslemesi (V/m)
-#define LQI_K_V                 28.3310f    // Donanim LQI dogrusal hiz geri beslemesi (V/(m/s))
-#define LQI_K_THETA             29.2071f    // Donanim LQI govde egim acisi geri beslemesi (V/rad)
-#define LQI_K_THETA_DOT         0.9776f     // Donanim LQI govde acisal hiz sonumlemesi (V/(rad/s))
-#define LQI_K_I                 3.8641f     // Donanim LQI 5. durum konum/ofset integrali (V/(m*s))
+// 5-Durumlu Ayrik Zamanli LQI (Webots Optuna 1100 g / 2.5 cm Trial #111, [M])
+#define LQI_K_X                 12.4370f    // Donanim LQI konum geri beslemesi (V/m)
+#define LQI_K_V                 31.0978f    // Donanim LQI dogrusal hiz geri beslemesi (V/(m/s))
+#define LQI_K_THETA             26.3069f    // Donanim LQI govde egim acisi geri beslemesi (V/rad)
+#define LQI_K_THETA_DOT         0.9549f     // Donanim LQI govde acisal hiz sonumlemesi (V/(rad/s))
+#define LQI_K_I                 5.8755f     // Donanim LQI 5. durum konum/ofset integrali (V/(m*s))
 
 // Paylasilan Acisal-Momentum Bozucu Gozlemleyicisi (DOB Optuna Trial #115, Varsayilan Kapali)
 #define ENABLE_DOB_DEFAULT      false       // Varsayilan olarak kapali ([O] tusuyla canli acilir)
@@ -82,15 +84,15 @@
 #define BREAKAWAY_OMEGA_RADPS   0.1500f     // Statik surtunme gecis tekerlek hiz esigi (rad/s)
 #define BACK_EMF_FF_RATIO       0.8500f     // Tekerlek basina ters EMK ileri besleme orani (%85)
 
-// Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu (Optuna Trial #91)
-#define KP_TURN                 1.6694f     // Donus hiz hatasi kazanci (V/(rad/s))
-#define KI_TURN                 11.5009f    // Donus integral kazanci (V/rad)
-#define KP_YAW_HOLD             4.3313f     // Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
+// Enkoder Geri Beslemeli Diferansiyel PI Donus ve Duz Gidis Yonelim Kontrolu (Webots Optuna 1100 g / 2.5 cm Trial #38)
+#define KP_TURN                 1.4081f     // Donus hiz hatasi kazanci (V/(rad/s))
+#define KI_TURN                 11.0468f    // Donus integral kazanci (V/rad)
+#define KP_YAW_HOLD             4.9710f     // Duz gidiste diferansiyel yonelim tutma kazanci (V/rad)
 #define YAW_HOLD_MAX_ERR_RAD    0.5000f     // Duz gidis yonelim cipasi azami sapma siniri (rad)
 #define MAX_TURN_VOLTS          3.0000f     // Donus icin ayrilan tavan gerilim (V)
 #define TURN_INTEGRAL_LIMIT     2.6000f     // Donus anti-windup tavan gerilimi (V)
-#define TURN_FRICTION_TANH_GAIN 13.5592f    // Donus Coulomb surtunme tanh katsayisi
-#define TURN_DAMPING_KE_RATIO   0.3815f     // Donus viskoz/EMK sonumleme orani
+#define TURN_FRICTION_TANH_GAIN 5.0335f     // Donus Coulomb surtunme tanh katsayisi
+#define TURN_DAMPING_KE_RATIO   0.1812f     // Donus viskoz/EMK sonumleme orani
 
 // Komut Rampasi ve Yumusatma
 #define CMD_VEL_ALPHA           0.0400f     // Dogrusal hiz komut rampasi EMA katsayisi
@@ -117,12 +119,14 @@
 #define IMU_MAX_CONSECUTIVE_FAILS 5         // Ardisik I2C IMU okuma hatasinda E-Stop esigi
 
 // Batarya gerilim bolucu ADC okuma ayari:
-// Not: ADC1 pinleri (GPIO 32-39) su an enkoder ve TSOP2238 alicilarina atanidir;
-// fiziksel gerilim olcumu icin bos bir ADC1 pini (or. GPIO 32/33 bosaltilarak) acilip
-// ENABLE_VBAT_ADC 1 yapilabilir. Varsayilan 0 iken V_BATTERY_NOMINAL kullanilir.
-#define ENABLE_VBAT_ADC         0
+// PIN_TSOP_LEFT GPIO 18'e tasindigi icin GPIO 32 (ADC1_CH4) batarya olcumune ayrilmistir.
+// Gerilim bolucu orani: (R1 + R2) / R2. Varsayilan 47 kOhm / 10 kOhm -> 5.7f
+// (Alternatifler: 33k/10k -> 4.3f, 100k/22k -> 5.545f, 30k/10k -> 4.0f)
+#define ENABLE_VBAT_ADC         1
 #define PIN_VBAT_ADC            32
-#define VBAT_DIVIDER_RATIO      4.0f        // Ornek 30k / 10k gerilim bolucu orani
+#define VBAT_DIVIDER_RATIO      5.68f       // Multimetre kalibrasyonu: 11.85 V gercek / 11.99 V okuma * 5.75 = 5.68
+#define VBAT_EMPTY_VOLTS        9.9f        // 3S Li-ion %0 gerilim esigi (V)
+#define VBAT_FULL_VOLTS         12.1f       // 3S Li-ion %100 gerilim esigi (V)
 
 // ================================================================================
 // 4. MPU-6050 2-DURUMLU KALMAN SENSOR FUZYONU VE FILTRE PARAMETRELERI
@@ -138,13 +142,17 @@
 #define PITCH_TRIM_STEP_DEG     0.2f        // Seri '+' / '-' canli kalibrasyon adimi (derece)
 #define PITCH_TRIM_STATIC_LIMIT_DEG 10.0f   // Statik kalibrasyon guvenlik siniri (+/- derece)
 #define GYRO_CALIBRATION_SAMPLES 300        // Baslangic jiroskop ofset kalibrasyon ornek sayisi
+#define GYRO_CAL_SAMPLE_DELAY_MS 3U         // Her pencere ornegi arasi bekleme (~0.9 s / pencere)
+#define GYRO_CAL_MAX_WAIT_MS    8000U       // Hareketsizlik bekleme ust zaman asimi (ms)
+#define GYRO_CAL_MAX_SPREAD_DPS 4.0f        // Pencere ici maks tepe-tepe dalgalanma (deg/s)
+#define GYRO_CAL_MAX_BIAS_DPS   25.0f       // Kabul edilen azami sabit gyro ofseti (+/- deg/s)
 #define I2C_TIMEOUT_MS          5           // 400 kHz I2C kilitlenme zaman asimi (ms)
 
 // ================================================================================
 // 5. MODUL C: OTONOM 38 KHZ IR YANASMA (HOMING - Optuna Trial #19) PARAMETRELERI
 // ================================================================================
 #define HOMING_CRUISE_SPEED_MPS 0.1029f     // Koridor disi yaklasma hizi (m/s)
-#define HOMING_CREEP_SPEED_MPS  0.0814f     // Merkez koridor (<30 cm) hassas yanasma hizi (m/s)
+#define HOMING_CREEP_SPEED_MPS  0.0700f     // Merkez koridor (<30 cm) hassas yanasma hizi (m/s)
 #define HOMING_FINAL_CREEP_MPS  0.013f      // Son 5.5 cm bolme golgesi sirasinda hold esigi ustu son surunme (m/s)
 #define HOMING_CREEP_BLIND_MS   3500U       // Son 5.5 cm yakin alan kor nokta duz surunme koruma penceresi (ms)
 #define HOMING_SEARCH_TURN_RATE 1.10f       // IR isigi gorulmediginde tarama donus hizi (rad/s)
@@ -152,12 +160,20 @@
 #define HOMING_KP_BEARING_TURN  4.1886f     // Koridor disi merkeze yonlendirme donus kazanci (rad/s / rad)
 #define HOMING_MAX_TURN_RATE    1.5643f     // Yanasma sirasinda azami donus siniri (rad/s)
 #define HOMING_DOCK_ALIGN_TOL_RAD 0.0539f   // Hizalanma tamamlanma aci toleransi (~3.09 derece)
+#define HOMING_HW_SPEED_SCALE    0.58f      // Gercek donanim yaklasma/surunme hiz olcegi (~6.0 / 4.7 cm/s)
+#define HOMING_HW_TURN_SCALE     0.55f      // Gercek donanim donus hizi siniri olcegi (~0.86 rad/s = 49 deg/s)
+#define HOMING_HW_BIAS_SCALE     0.65f      // Gercek ikili TSOP S-egrisi iceri kirilma yumusatma (0.42 / 0.27)
 #define HOMING_DOCK_TIMEOUT_MS  20000       // Otonom yanasma azami guvenlik zaman asimi (ms)
-#define IR_LEFT_MIN_US          400U        // Sol LED kisa burst alt suresi (us) - nominal 600 us
-#define IR_LEFT_MAX_US          900U        // Sol LED kisa burst ust suresi (us)
-#define IR_RIGHT_MIN_US         1100U       // Sag LED uzun burst alt suresi (us) - nominal 1400 us
-#define IR_RIGHT_MAX_US         1700U       // Sag LED uzun burst ust suresi (us)
-#define IR_SEEN_TIMEOUT_MS      80U         // TSOP burst gorunurluk zaman asimi penceresi (ms)
+#define HOMING_AUTO_ENABLE      1           // 1: 30 cm / 90 deg bolgesinde IR gorunce eldivensiz otomatik homing
+#define HOMING_AUTO_DETECT_MS   400U        // Otomatik homing icin kesintisiz IR darbe onay suresi (ms)
+#define HOMING_AUTO_COOLDOWN_MS 3000U       // Manuel surus/iptal sonrasi otomatik homing bekleme suresi (ms)
+#define IR_BURST_MIN_US         250U        // Tekil kisa IR darbe alt suresi (us) - nominal 600 us
+#define IR_BURST_MAX_US         1050U       // Tekil kisa IR darbe ust suresi (us) - VS1838B/TSOP uyumlu
+#define IR_PAIR_LEFT_MIN_US     850U        // Sol LED cift-darbe baslangic araligi alt siniri (us) - nominal 1200 us
+#define IR_PAIR_LEFT_MAX_US     1650U       // Sol LED cift-darbe baslangic araligi ust siniri (us)
+#define IR_PAIR_RIGHT_MIN_US    1950U       // Sag LED cift-darbe baslangic araligi alt siniri (us) - nominal 2400 us
+#define IR_PAIR_RIGHT_MAX_US    2950U       // Sag LED cift-darbe baslangic araligi ust siniri (us)
+#define IR_SEEN_TIMEOUT_MS      90U         // TSOP cift-darbe gorunurluk zaman asimi penceresi (ms)
 
 // ================================================================================
 // 6. DONANIM VE PIN TANIMLARI (ESP32 DevKit V1 - Doğrudan Pin Bağlantısı)
@@ -170,8 +186,8 @@
 // TB6612FNG Motor Surucu (Katman 1 Taban - 3 cm Kisa Hatlar)
 // Donanim Notu: GPIO 14 boot sirasinda kisa PWM darbesi uretebildiginden,
 // TB6612 STBY (GPIO 4) hattina fiziksel 10 kOhm harici pull-down direnci baglayin.
-#define PIN_TB6612_STBY         4           // Surucu Standby (HIGH = Aktif, LOW = Torku Kes)
-#define PIN_MOTOR_L_PWM         25          // Sol Motor LEDC PWM (Kanal 0)
+#define PIN_TB6612_STBY         25          // Surucu Standby (HIGH = Aktif, LOW = Torku Kes)
+#define PIN_MOTOR_L_PWM         4           // Sol Motor LEDC PWM (Kanal 0)
 #define PIN_MOTOR_L_IN1         26          // Sol Motor Yon Girisi 1
 #define PIN_MOTOR_L_IN2         27          // Sol Motor Yon Girisi 2
 #define PIN_MOTOR_R_PWM         14          // Sag Motor LEDC PWM (Kanal 1)
@@ -194,10 +210,14 @@
 // Not: GPIO 13 ADC2 blogundadir ve Wi-Fi/ESP-NOW aktifken analog okuma yapamaz;
 // bu nedenle TCRT5000 modulu trimpotu 2.5 cm esigine ayarlanmis dijital DO (Aktif LOW)
 // cikisi olarak kullanilir. Ileride analog V_bat eklenirse bos ADC1 hatti tercih edilmelidir.
-#define PIN_TSOP_LEFT           32          // Sol TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
-#define PIN_TSOP_RIGHT          33          // Sag TSOP2238 IR Alicisi (Aktif LOW, kesme tabanli)
+#define PIN_TSOP_LEFT           18          // Sol TSOP2238 IR Alicisi (Robotun arkasindan bakinca sol, Aktif LOW, kesme tabanli)
+#define PIN_TSOP_RIGHT          33          // Sag TSOP2238 IR Alicisi (Robotun arkasindan bakinca sag, Aktif LOW, kesme tabanli)
 #define PIN_TCRT5000            13          // On Alt TCRT5000 Yakinlik Sensoru (2.5 cm Esik, Dijital DO Aktif LOW)
 #define PIN_STATUS_LED          2           // Katman 4 Durum / Sarj LED'i (Dahili LED uyumlu)
+// Donanimsal Sarj Temas Pedi Algilama (Schottky diyot oncesi 47k/10k gerilim bolucu -> GPIO 19)
+// Devreyi baglayinca ENABLE_CHG_DETECT_PIN degerini 1 yapin (0 iken gecici olarak MODE_DOCKED kullanilir).
+#define ENABLE_CHG_DETECT_PIN   0
+#define PIN_CHG_DETECT          19          // Bos GPIO, INPUT_PULLDOWN (12.6 V -> 47k/10k -> ~2.2 V = HIGH)
 
 // ================================================================================
 // 7. GERCEK ZAMANLI ZAMANLAMA VE FREERTOS AYARLARI
@@ -214,5 +234,30 @@
 #define TELEOP_TASK_PRIORITY    1
 
 #define SERIAL_BAUD_RATE        115200      // USB Seri Port Hizlandirilmis Hizi
+
+// ================================================================================
+// 8. WI-FI SOFTAP KONTROL PANELI, CANLI TUNING VE TELEMETRI KAYIT AYARLARI
+// ================================================================================
+#define REQUIRE_MANUAL_ARM      1           // 1: Acilista motorlar kapali (BASLAT tusunu bekler)
+#define WIFI_AP_SSID            "DengeRobot_AP"
+#define WIFI_AP_PASS            ""          // Acik ag (sifresiz; iOS/Windows WPA2 el sikisma sorununu onler)
+#define WIFI_AP_CHANNEL         1
+#define WIFI_MDNS_HOST          "denge"     // Yerel agda http://denge.local adresi
+#define WEB_SERVER_PORT         80
+#define WS_SERVER_PORT          81
+#define WS_TELEMETRY_PUSH_MS    200U        // WebSocket istemcilerine 5 Hz proaktif telemetri itme periyodu (ms)
+#define CMD_TIMEOUT_MS          500U        // Surus komutu gelmezse guvenli durma suresi (ms)
+#define WEB_TASK_CORE           0
+#define WEB_TASK_PRIORITY       1
+#define TELEMETRY_LOG_CAPACITY  1500        // 50 Hz'de 30 saniyelik RAM halka tamponu (~96 KB)
+#define TELEMETRY_LOG_DIVIDER   2           // 100 Hz / 2 = 50 Hz telemetri kayit hizi
+
+// Manyetik Dock Stabilizasyon ve Motor Kapatma (Sartname Sayfa 4: Stabil -> Motorlar Durur)
+#define DOCK_MOTOR_CUTOFF_ENABLED  1           // 1: Miknatis kilitlenip stabil olunca motorlari kapat
+#define DOCK_SETTLE_TIME_MS        1000U       // TCRT5000 + stabil durus onay suresi (ms)
+#define DOCK_SETTLE_VEL_MPS        0.025f      // Stabil sayilacak azami tekerlek hizi (m/s)
+#define DOCK_SETTLE_RATE_RADPS     0.15f       // Stabil sayilacak azami govde acisal hizi (~8.6 deg/s)
+#define DOCK_SETTLE_MAX_PITCH_DEG  14.0f       // Miknatis kilitli dik/hafif yasli egim ust siniri (deg)
+#define DOCK_UNDOCK_DEBOUNCE_MS    200U        // Istasyondan ayrilma TCRT5000 onay suresi (ms)
 
 #endif // ROBOT_CONFIG_H

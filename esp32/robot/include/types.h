@@ -26,8 +26,28 @@ typedef enum {
     CMD_SOURCE_NONE = 0,
     CMD_SOURCE_SERIAL,      // Bilgisayar USB Klavye (W/S/A/D/Space/H)
     CMD_SOURCE_ESPNOW,      // Giyilebilir Kontrol Eldiveni
+    CMD_SOURCE_WIFI,        // Wi-Fi SoftAP Web Kontrol Paneli
     CMD_SOURCE_AUTONOMOUS   // Otonom Homing Kontrolcusu
 } CommandSource_t;
+
+// Canli ayarlanabilir PID kazanclari (saf C++ yapi)
+typedef struct {
+    float kp_volt;
+    float kd_volt;
+    float kp_pos;
+    float kv_vel;
+    float kp_vel_drive;
+    float ki_vel_trim;
+} PIDGains_t;
+
+// Canli ayarlanabilir 5-durumlu LQI kazanclari (saf C++ yapi)
+typedef struct {
+    float k_x;
+    float k_v;
+    float k_theta;
+    float k_theta_dot;
+    float k_i;
+} LQIGains_t;
 
 // Eldiven veya Bilgisayardan Gelen Surus Komut Paketi
 typedef struct {

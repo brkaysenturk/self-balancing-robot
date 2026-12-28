@@ -26,6 +26,18 @@ typedef struct __attribute__((packed)) {
     uint32_t sequence_num;      // Paket sira numarasi
 } GlovePacket_t;
 
+// Istasyondan Robota Gonderilen 6-Byte ESP-NOW Akim Sensoru Sarj Durum Paketi
+// (8-byte GlovePacket_t ile boyut + magic baytiyla %100 ayrisir)
+#define STATION_CHG_MAGIC       0x53U       // 'S'
+#define STATION_CHG_TIMEOUT_MS  2500U       // 2.5 sn paket gelmezse fallback'e don
+typedef struct __attribute__((packed)) {
+    uint8_t  magic;         // Sabit 0x53 ('S')
+    uint8_t  charging;      // 0: Sarj Yok, 1: Akim Sensoru Sarj Algiladi
+    uint16_t current_ma;    // Olculen sarj akimi (mA)
+    uint8_t  seq;           // Paket sira sayaci
+    uint8_t  checksum;      // XOR: magic ^ charging ^ (current_ma & 0xFF) ^ (current_ma >> 8) ^ seq
+} StationChargePacket_t;
+
 class RobotComm {
 public:
     RobotComm();
@@ -57,6 +69,24 @@ public:
     bool consumeControllerToggle();
     bool consumeDobToggle();
     float getPitchTrimStaticDeg() const;
+    bool hasStationChargeTelemetry() const;
+    bool isStationCharging() const;
+    uint16_t getStationCurrentMa() const;
+
+    // Wi-Fi Web Kontrol Paneli ve WebSocket Koprusu icin thread-safe uzak komut arayuzu
+    void setRemoteDrive(float v_mps, float turn_rads);
+    void stopRemoteDriveOnly();
+    void requestHoming();
+    void requestStartArm();
+    void requestStopDisarm();
+    void requestGyroCalibrate();
+    bool consumeGyroCalibrateRequest();
+    void clearEstopFlag();
+    void setPitchTrimStaticDeg(float deg);
+    void requestControllerSelect(ControllerType_t ctrl);
+    bool consumeControllerSelect(ControllerType_t* out);
+    void requestDobSelect(bool enabled);
+    bool consumeDobSelect(bool* out);
 
 private:
     float raw_target_v_;
@@ -70,20 +100,35 @@ private:
     bool has_glove_seq_;
     bool homing_flag_;
     bool reset_flag_;
+    bool gyro_cal_flag_;
     bool estop_flag_;
     bool manual_override_flag_;
     bool controller_toggle_flag_;
     bool dob_toggle_flag_;
+    bool ctrl_select_pending_;
+    ControllerType_t ctrl_select_target_;
+    bool dob_select_pending_;
+    bool dob_select_target_;
     bool plotter_mode_;
+    bool sta_connected_logged_;
+    bool mdns_started_;
+    bool station_chg_active_;
+    uint16_t station_current_ma_;
+    uint32_t last_station_chg_rx_ms_;
     mutable portMUX_TYPE comm_mux_;
 
     static GlovePacket_t latest_glove_pkt_;
     static volatile bool new_glove_pkt_received_;
+    static StationChargePacket_t latest_station_pkt_;
+    static volatile bool new_station_pkt_received_;
     static portMUX_TYPE isr_pkt_mux_;
 
     static bool verifyChecksum(const GlovePacket_t& pkt);
+    static bool verifyStationChecksum(const StationChargePacket_t& pkt);
     void processSerialInput();
     void processGlovePacket();
+    void processStationPacket();
+    void updateStaConnection();
     void printHelpMenu();
 };
 

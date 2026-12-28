@@ -23,14 +23,17 @@ public:
     // I2C veri yolunu ve MPU-6050 registerlarini baslatir
     bool begin(int sda_pin = PIN_I2C_SDA, int scl_pin = PIN_I2C_SCL, uint32_t frequency = I2C_CLOCK_SPEED_HZ);
 
-    // Duragan halde jiroskop ofsetini kalibre eder
-    void calibrateGyro(uint16_t samples = GYRO_CALIBRATION_SAMPLES);
+    // Duragan halde (hareketsizlik dogrulamali) jiroskop ofsetini kalibre eder
+    bool calibrateGyro(uint16_t samples = GYRO_CALIBRATION_SAMPLES,
+                       uint32_t max_wait_ms = GYRO_CAL_MAX_WAIT_MS);
 
     // 100 Hz cevrimde tek bir I2C isleminde tum eksenleri okur (< 0.4 ms)
     bool readSensor(IMUState_t* imu_state);
 
-    // Ham jiroskop ofset degerleri
+    // Ham jiroskop ofset degerleri ve kalibrasyon durumu
     float getGyroXBias() const { return gyro_x_bias_; }
+    float getGyroXBiasDegS() const { return gyro_x_bias_ * 57.2957795f; }
+    bool isCalibrated() const { return is_calibrated_; }
 
 private:
     uint8_t addr_;

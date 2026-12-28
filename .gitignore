@@ -15,6 +15,7 @@ venv/
 .env
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
 
 # PlatformIO & Embedded
 .pio/
@@ -24,6 +25,7 @@ build/
 *.bin
 *.elf
 *.hex
+esp32/robot/include/wifi_secrets.h
 
 # VSCode (keep extensions and settings, ignore local state)
 .vscode/*.log
@@ -58,3 +60,6 @@ recordings/
 *.slxc
 slprj/
 *.autosave
+
+# Local mobile app fork
+app/

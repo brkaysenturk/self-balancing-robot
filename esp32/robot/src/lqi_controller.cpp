@@ -17,7 +17,20 @@ LQIController::LQIController()
       last_ref_saturated_(false),
       was_turning_(false),
       last_turn_sign_(0),
+      gains_{LQI_K_X, LQI_K_V, LQI_K_THETA, LQI_K_THETA_DOT, LQI_K_I},
       dob_() {
+}
+
+void LQIController::setGains(const LQIGains_t& gains) {
+    if (isfinite(gains.k_x))         gains_.k_x = clamp(gains.k_x, 0.0f, 80.0f);
+    if (isfinite(gains.k_v))         gains_.k_v = clamp(gains.k_v, 0.0f, 100.0f);
+    if (isfinite(gains.k_theta))     gains_.k_theta = clamp(gains.k_theta, 0.0f, 200.0f);
+    if (isfinite(gains.k_theta_dot)) gains_.k_theta_dot = clamp(gains.k_theta_dot, 0.0f, 15.0f);
+    if (isfinite(gains.k_i))         gains_.k_i = clamp(gains.k_i, 0.0f, 30.0f);
+}
+
+void LQIController::resetGainsToDefaults() {
+    gains_ = {LQI_K_X, LQI_K_V, LQI_K_THETA, LQI_K_THETA_DOT, LQI_K_I};
 }
 
 void LQIController::reset() {
@@ -43,9 +56,9 @@ void LQIController::syncFromPID(const PIDController& pid) {
     was_turning_ = pid.wasTurning();
     last_turn_sign_ = pid.lastTurnSign();
 
-    const float z_int_max = (LQI_K_THETA * MAX_PITCH_TRIM_RAD) / fmaxf(LQI_K_I, 1e-6f);
-    const float eq_volts = -LQI_K_THETA * pid.getPitchTrim();
-    z_integral_ = clamp(eq_volts / fmaxf(LQI_K_I, 1e-6f), -z_int_max, z_int_max);
+    const float z_int_max = (gains_.k_theta * MAX_PITCH_TRIM_RAD) / fmaxf(gains_.k_i, 1e-6f);
+    const float eq_volts = -gains_.k_theta * pid.getPitchTrim();
+    z_integral_ = clamp(eq_volts / fmaxf(gains_.k_i, 1e-6f), -z_int_max, z_int_max);
     dob_.syncFrom(pid.getDob());
 }
 
@@ -66,9 +79,9 @@ void LQIController::compute(float pitch_angle_rad,
         odometry.linear_velocity_mps, pitch_angle_rad, filtered_rate_rads, dt
     );
 
-    const float u_outer_max = LQI_K_THETA * MAX_PITCH_TARGET_RAD;
-    const float u_total_max = LQI_K_THETA * MAX_TOTAL_PITCH_TARGET_RAD;
-    const float z_int_max = (LQI_K_THETA * MAX_PITCH_TRIM_RAD) / fmaxf(LQI_K_I, 1e-6f);
+    const float u_outer_max = gains_.k_theta * MAX_PITCH_TARGET_RAD;
+    const float u_total_max = gains_.k_theta * MAX_TOTAL_PITCH_TARGET_RAD;
+    const float z_int_max = (gains_.k_theta * MAX_PITCH_TRIM_RAD) / fmaxf(gains_.k_i, 1e-6f);
 
     // -------------------------------------------------------------------------
     // 1. DIS DURUMLAR (KONUM, HIZ, 5. INTEGRAL DURUMU z_int)
@@ -90,13 +103,13 @@ void LQIController::compute(float pitch_angle_rad,
         );
 
         hold_blend_ = fminf(1.0f, hold_blend_ + dt / 0.25f);
-        const float hold_u = (LQI_K_X * pos_err) + (LQI_K_V * vel);
-        const float drive_u = LQI_K_V * (vel - target_velocity_mps);
+        const float hold_u = (gains_.k_x * pos_err) + (gains_.k_v * vel);
+        const float drive_u = gains_.k_v * (vel - target_velocity_mps);
         const float u_outer_raw = hold_blend_ * hold_u + (1.0f - hold_blend_) * drive_u;
         u_outer = clamp(u_outer_raw, -u_outer_max, u_outer_max);
 
         // Ofset-bagil yari-kararli kontrol + DOB koordinasyonlu anti-windup
-        const float eq_trim_pitch = (-LQI_K_I * z_integral_) / fmaxf(LQI_K_THETA, 1e-6f);
+        const float eq_trim_pitch = (-gains_.k_i * z_integral_) / fmaxf(gains_.k_theta, 1e-6f);
         const bool quasi_steady = (fabsf(pitch_angle_rad - eq_trim_pitch) < 0.045f &&
                                    fabsf(filtered_rate_rads) < 0.25f);
         if (quasi_steady && (!last_ref_saturated_ || pos_err * z_integral_ < 0.0f)) {
@@ -109,7 +122,7 @@ void LQIController::compute(float pitch_angle_rad,
         target_pos_ = odometry.linear_position_m;
 
         const float v_err = vel - target_velocity_mps;
-        u_outer = clamp(LQI_K_V * v_err, -u_outer_max, u_outer_max);
+        u_outer = clamp(gains_.k_v * v_err, -u_outer_max, u_outer_max);
 
         // Suruste rampa oturduktan sonra kalici hiz hatasini sifirlamak icin integral trimi
         const bool ramp_settled = (fabsf(target_velocity_mps - desired_v_mps) < 0.005f);
@@ -119,7 +132,7 @@ void LQIController::compute(float pitch_angle_rad,
         }
     }
 
-    const float u_ref_raw = u_outer + LQI_K_I * z_integral_;
+    const float u_ref_raw = u_outer + gains_.k_i * z_integral_;
     const float u_ref_total = clamp(u_ref_raw, -u_total_max, u_total_max);
     last_ref_saturated_ = (fabsf(u_ref_raw) >= u_total_max - 1e-4f);
 
@@ -127,8 +140,8 @@ void LQIController::compute(float pitch_angle_rad,
     // 2. TAM DURUM GERI BESLEMESI + DOB TELAFISI + HIZ-KAPILI SURTUNME TELAFISI
     // -------------------------------------------------------------------------
     const float pitch_eff = pitch_angle_rad + d_theta_hat;
-    const float u_prop_fwd = (LQI_K_THETA * pitch_eff) + u_ref_total;
-    const float u_balance = u_prop_fwd + (LQI_K_THETA_DOT * filtered_rate_rads);
+    const float u_prop_fwd = (gains_.k_theta * pitch_eff) + u_ref_total;
+    const float u_balance = u_prop_fwd + (gains_.k_theta_dot * filtered_rate_rads);
     const float u_stiction_fwd = computeSpeedGatedStiction(
         u_balance, odometry.omega_left_rads, odometry.omega_right_rads
     );
@@ -159,8 +172,8 @@ void LQIController::compute(float pitch_angle_rad,
         &pwm_r
     );
 
-    const float eq_target_pitch = -u_ref_total / fmaxf(LQI_K_THETA, 1e-6f);
-    const float eq_trim_pitch = (-LQI_K_I * z_integral_) / fmaxf(LQI_K_THETA, 1e-6f);
+    const float eq_target_pitch = -u_ref_total / fmaxf(gains_.k_theta, 1e-6f);
+    const float eq_trim_pitch = (-gains_.k_i * z_integral_) / fmaxf(gains_.k_theta, 1e-6f);
 
     output->pitch_target_rad = clamp(eq_target_pitch, -MAX_TOTAL_PITCH_TARGET_RAD, MAX_TOTAL_PITCH_TARGET_RAD);
     output->pitch_trim_rad = clamp(eq_trim_pitch, -MAX_PITCH_TRIM_RAD, MAX_PITCH_TRIM_RAD);
