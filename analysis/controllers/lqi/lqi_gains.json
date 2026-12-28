@@ -1,8 +1,8 @@
 {
-  "mode": "direct_gains",
-  "k_x": 11.4386,
-  "k_v": 28.3310,
-  "k_theta": 29.2071,
-  "k_theta_dot": 0.9776,
-  "k_i": 3.8641
+    "mode": "direct_gains",
+    "k_x": 12.4370,
+    "k_v": 31.0978,
+    "k_theta": 26.3069,
+    "k_theta_dot": 0.9549,
+    "k_i": 5.8755
 }

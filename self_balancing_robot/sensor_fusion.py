@@ -115,10 +115,11 @@ class SensorFusion:
         p10_pred = self.p10 - dt * self.p11
         p11_pred = self.p11 + self.kf_q_bias * dt_scale
 
-        # 2. Adaptif Ölçüm Varyansı (Darbe ve Yüksek İvme Kapısı)
+        # 2. Adaptif Ölçüm Varyansı (Darbe ve Yüksek İvme Kapısı, üst tavanlı)
         innov = accel_pitch - pitch_pred
+        innov_term = min(25.0, (innov / 0.030) ** 2)
         r_eff = self.kf_r_accel * (
-            1.0 + (linear_accel_y / 0.25) ** 2 + (innov / 0.030) ** 2
+            1.0 + (linear_accel_y / 0.25) ** 2 + innov_term
         )
 
         # 3. Kalman Kazancı ve Durum/Kovaryans Güncellemesi

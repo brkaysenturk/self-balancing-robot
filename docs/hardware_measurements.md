@@ -28,13 +28,11 @@ Bu dosya, fiziksel donanım parçalarının gerçek ölçümlerini ve montaj yö
 - **`accel_noise_std`:** `0.02615 – 0.02732 m/s^2` (kod varsayılanı `0.01200 m/s^2`)
 - **Yerçekimi Normu:** `9.781 – 9.890 m/s^2` (beklenen `9.807 m/s^2`)
 
-### Kesin Fiziksel Montaj Yönü (Katman 3 — `IMU_PITCH_SIGN = +1.0f`)
+### Kesin Fiziksel Montaj Yönü (Katman 3 — Güncel Fiziksel Durum)
 
-- **Siyah çip:** Yukarı bakacak
-- **`INT` pini ucu:** **Robotun ÖNÜNE (`+Y`)** bakacak (öne eğilince `Pitch` pozitif `+` artar)
-- **`VCC` pini ucu:** **Robotun ARKASINA (`-Y`)** bakacak
-- **Pinlerin dizili olduğu uzun kenar:** **Robotun SOLUNA (`-X`)** bakacak
-- **Sabitleme kararı:** Jumper kablolar çekme yaptığı için çift taraflı bant yerine **2 adet M3 vida + ince pul/spacer ile Katman 3'e rijit vidalanacak**, kablolar da hemen yanından sabitlenecek (strain relief).
+- **Gerçek Montaj (04.12):** Kullanıcı tarafından **siyah çip AŞAĞI, pinler YUKARI** bakacak şekilde (havada, yere değmeden) `M3` vidalarla rijit vidalandı.
+- **Yazılım Notu:** Çip baş aşağı olduğu için `Z` ekseni ters (`-9.81 m/s^2`) okunacaktır; robotu bağladığımızda [mpu6050_driver.cpp](file:///c:/YTU/self-balancing-robot/esp32/robot/src/mpu6050_driver.cpp) içinde `raw_az` (ve `i` testiyle teyit edilecek `raw_ay / raw_gx`) işaretleri güncellenecektir. Sökmeye gerek yoktur.
+- **Sabitleme kararı:** Jumper kablolar çekme yaptığı için çift taraflı bant yerine **2 adet M3 vida + somun ile Katman 3'e rijit vidalandı**, kablolar da hemen yanından sabitlenecek (strain relief).
 
 ---
 
@@ -64,5 +62,6 @@ Bu dosya, fiziksel donanım parçalarının gerçek ölçümlerini ve montaj yö
 - [ ] `MOTOR_L_DIR`, `MOTOR_R_DIR`, `ENC_L_DIR`, `ENC_R_DIR` (tekerlekler yerdeyken ileri yön doğrulaması)
 - [ ] `v` komutu ile şasi üzerinde motor titreşimli IMU gürültüsü (`vib_gyro_std`)
 - [ ] `b` komutu ile şasi üzerinde IMU -> motor denge tepki yönü + 36 derece E-Stop doğrulaması
-- [ ] Gerçek kütle (`m_body`, pil/ağırlık dahil), `com_height`, `track_width` ve `PITCH_TRIM_STATIC_DEG`
+- [x] Gerçek kütle (`m_body`, pil/ağırlık dahil) ve `com_height`: Toplam `1100 g` (`885 g` şasi + `25 g` ilaç kutusu + `2x 95 g` tekerlek = `1.100 kg`), toplam CoM mil yüksekliği `2.5 cm` (`0.025 m`; gövde+yük efektif `com_height = 0.0302 m`, Webots gövde `centerOfMass Z = 0.0272 m`, `i_body = 0.0021 kg*m^2`).
+- [ ] `track_width` ve `PITCH_TRIM_STATIC_DEG` (son donanım montajı sonrası ince ayar)
 - [ ] Modül C: `TCRT5000` (`2.5 cm` trimpot) ve `2x TSOP2238` darbe genişliği testi

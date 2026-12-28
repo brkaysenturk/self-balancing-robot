@@ -34,11 +34,11 @@ from self_balancing_robot import CONFIG  # noqa: E402
 class PlantParameters:
     """Webots iki tekerlekli denge robotunun fiziksel durum-uzayi parametreleri."""
 
-    m_body: float = 0.855        # Govde (0.83 kg) + ilac kutusu (0.025 kg)
-    m_wheel: float = 0.070       # Tek tekerlek kutlesi (kg); webots/worlds/self_balancing_robot.wbt ile eslesir (fiziksel pirinc kaplinli olcum: 0.095 kg, docs/hardware_measurements.md)
+    m_body: float = 0.910        # Govde + ilac kutusu (1100 g toplam - 2x 95 g tekerlek)
+    m_wheel: float = 0.095       # Tek tekerlek + pirinc kaplin kutlesi (kg); webots/worlds/self_balancing_robot.wbt ile eslesir
     wheel_radius: float = CONFIG.mechanics.wheel_radius  # 0.0425 m
-    com_height: float = 0.056    # Tekerlek milinden efektif CoM yuksekligi (m)
-    i_body: float = 0.0022       # Govde yunuslama (pitch) eylemsizlik momenti (kg*m^2)
+    com_height: float = 0.0302   # Tekerlek milinden efektif govde+yuk CoM yuksekligi (m); toplam CoM = 0.025 m
+    i_body: float = 0.0021       # 1100 g tam donanimli govde yunuslama (pitch) eylemsizlik momenti (kg*m^2)
     gravity: float = 9.81
     r_total: float = CONFIG.motor.r_armature + CONFIG.motor.driver_resistance  # 4.7 Ohm
     kt_wheel: float = CONFIG.motor.kt_motor * CONFIG.motor.gear_ratio * CONFIG.motor.efficiency
