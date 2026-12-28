@@ -185,7 +185,7 @@
 
 // TB6612FNG Motor Surucu (Katman 1 Taban - 3 cm Kisa Hatlar)
 // Donanim Notu: GPIO 14 boot sirasinda kisa PWM darbesi uretebildiginden,
-// TB6612 STBY (GPIO 4) hattina fiziksel 10 kOhm harici pull-down direnci baglayin.
+// TB6612 STBY (GPIO 25) hattina fiziksel 10 kOhm harici pull-down direnci baglayin.
 #define PIN_TB6612_STBY         25          // Surucu Standby (HIGH = Aktif, LOW = Torku Kes)
 #define PIN_MOTOR_L_PWM         4           // Sol Motor LEDC PWM (Kanal 0)
 #define PIN_MOTOR_L_IN1         26          // Sol Motor Yon Girisi 1

@@ -62,8 +62,6 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: "3.12"
-        cache: pip
-        cache-dependency-path: pyproject.toml
 
     - name: Run setup_env.bat
       shell: cmd
@@ -114,4 +112,5 @@ jobs:
     - name: Build ESP32 Firmware & Bench Tests
       run: |
         pio run -d esp32/robot
+        pio run -d esp32/station
         pio run -d component_test

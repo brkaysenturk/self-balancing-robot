@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
         return subprocess.run([*pio_cmd, "device", "list"], cwd=str(ROOT), env=env, check=False).returncode
 
     if args.action in ("upload", "monitor", "upload-monitor") and args.target == "all":
-        print("[HATA] upload/monitor islemleri icin tek bir hedef secin (--target robot veya component_test).", file=sys.stderr)
+        print("[HATA] upload/monitor islemleri icin tek bir hedef secin (--target robot, station veya component_test).", file=sys.stderr)
         return 2
 
     for name, proj_dir in _selected_targets(args.target):
